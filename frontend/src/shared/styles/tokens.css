@@ -6,24 +6,39 @@
    more than once, add a token here.
    ============================================================================ */
 
-:root {
+/* Radix Themes also defines --color-background, --color-surface and
+   --default-font-family on every .radix-themes element, so ours are set there
+   too. --radius-pill avoids Radix's own --radius-full. */
+:root,
+.radix-themes {
+  --sidebar-width: 228px;
+  --color-wellness-light: #e0f2ea;
+  --color-wellness: #0a7050;
+  --color-sick-light: #fbe7e2;
+  --color-sick: #b03223;
+  --color-text-three: #33363a;
+  --color-border-strong: #cdcdca;
+  --color-surface-elevated: #ffffff;
+  --color-surface-subtle: #fafaf9;
+  --color-surface-hover: #ebebe9;
+  --color-link: color-mix(in srgb, var(--accent-11) 84%, black);
   /* Colors – Primary */
-  --color-primary: #2563eb;
-  --color-primary-hover: #1d4ed8;
-  --color-primary-light: #dbeafe;
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
-  --color-primary-400: #60a5fa;
-  --color-primary-500: #3b82f6;
-  --color-primary-600: #2563eb;
-  --color-primary-700: #1d4ed8;
-  --color-primary-900: #1e3a8a;
-  --color-accent-muted: rgba(37, 99, 235, 0.45);
-  --color-accent-muted-fill: rgba(37, 99, 235, 0.08);
+  --color-primary: var(--accent-9);
+  --color-primary-hover: var(--accent-10);
+  --color-primary-light: var(--accent-3);
+  --color-primary-50: var(--accent-2);
+  --color-primary-100: var(--accent-3);
+  --color-primary-400: var(--accent-8);
+  --color-primary-500: var(--accent-9);
+  --color-primary-600: var(--accent-9);
+  --color-primary-700: var(--accent-10);
+  --color-primary-900: var(--accent-12);
+  --color-accent-muted: var(--accent-a7);
+  --color-accent-muted-fill: var(--accent-a3);
 
   /* Accent for visit pills (navy) */
-  --color-visit-accent: #0b3d91;
-  --color-visit-accent-2: #0f4bb3;
+  --color-visit-accent: var(--accent-9);
+  --color-visit-accent-2: var(--accent-10);
 
   /* Secondary */
   --color-secondary: #64748b;
@@ -34,12 +49,12 @@
   --color-success-light: #d1fae5;
   --color-warning: #f59e0b;
   --color-warning-light: #fef3c7;
-  --color-vision: #10b981;
-  --color-vision-light: rgba(16, 185, 129, 0.08);
-  --color-dental: #06b6d4;
-  --color-dental-light: rgba(6, 182, 212, 0.08);
-  --color-injury: #f97316;
-  --color-injury-light: rgba(249, 115, 22, 0.1);
+  --color-vision: #6240b5;
+  --color-vision-light: #ece8fa;
+  --color-dental: #0b6478;
+  --color-dental-light: #dff0f5;
+  --color-injury: #8f4a05;
+  --color-injury-light: #fbecd8;
   --color-info: #06b6d4;
   --color-info-light: #cffafe;
   --color-danger: #ef4444;
@@ -60,16 +75,16 @@
   --color-gray-900: #111827;
 
   /* Background (light) */
-  --color-background: #f5f5f5;
-  --color-background-card: #ffffff;
-  --entry-background-color: #f0f0f0;
-  --color-surface: #f8fafc;
-  --color-border: #e2e8f0;
+  --color-background: #ffffff;
+  --color-background-card: #f6f6f5;
+  --entry-background-color: #ffffff;
+  --color-surface: #f0f0ee;
+  --color-border: #e5e5e3;
 
   /* Text (light) */
-  --color-text-primary: #0f172a;
-  --color-text-secondary: #64748b;
-  --color-text-inverse: #ffffff;
+  --color-text-primary: #1a1c1f;
+  --color-text-secondary: #5d6167;
+  --color-text-inverse: var(--accent-contrast);
 
   /* Typography */
   --font-size-2xs: 0.6875rem;
@@ -141,13 +156,13 @@
   --radius-md-alt: 0.625rem;
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
-  --radius-full: 9999px;
+  --radius-pill: 9999px;
 
   /* Elevation */
   --elevation-0: none;
-  --elevation-1: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --elevation-2: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
-  --elevation-3: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  --elevation-1: none;
+  --elevation-2: none;
+  --elevation-3: none;
   --elevation-4: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
   --elevation-5: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
 
@@ -171,9 +186,10 @@
   --z-tooltip: 1070;
 
   /* Font family */
-  --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  --font-family: 'Figtree Variable', system-ui, -apple-system, sans-serif;
+  --default-font-family: var(--font-family);
+  --cursor-button: pointer;
+  --cursor-menu-item: pointer;
 
   /* Icon stroke (visit-type icons) */
   --icon-stroke-default: 1px;
@@ -210,26 +226,39 @@
 }
 
 /* Dark theme overrides */
-[data-theme="dark"] {
-  --color-background: #0a0a0a;
-  --color-background-card: #121212;
-  --entry-background-color: #0f0f0f;
-  --color-surface: #1a1a1a;
-  --color-surface-subtle: #161616;
-  --color-surface-elevated: #1c1c1c;
-  --color-border: #2a2a2a;
-  --color-border-strong: #333;
+[data-theme="dark"],
+[data-theme="dark"] .radix-themes {
+  --color-wellness-light: #1c332a;
+  --color-wellness: #7cc9a6;
+  --color-dental-light: #1b3238;
+  --color-dental: #84c7d6;
+  --color-vision-light: #2c2740;
+  --color-vision: #bbaae8;
+  --color-injury-light: #392b1b;
+  --color-injury: #e5b27a;
+  --color-sick-light: #3d2421;
+  --color-sick: #f0a093;
+  --color-surface-hover: #25282d;
+  --color-link: var(--accent-11);
+  --color-background: #121315;
+  --color-background-card: #1a1c1f;
+  --entry-background-color: #121315;
+  --color-surface: #212429;
+  --color-surface-subtle: #17191b;
+  --color-surface-elevated: #25282d;
+  --color-border: #282b2f;
+  --color-border-strong: #43474d;
 
-  --color-text-primary: #ffffff;
-  --color-text-secondary: #a0a0a0;
-  --color-text-three: #e0e0e0;
+  --color-text-primary: #f0f0ee;
+  --color-text-secondary: #a6aab0;
+  --color-text-three: #d6d7d8;
 
-  --color-primary: #3b82f6;
-  --color-primary-hover: #60a5fa;
-  --color-primary-light: rgba(59, 130, 246, 0.1);
-  --color-accent-muted: rgba(96, 165, 250, 0.45);
-  --color-accent-muted-fill: rgba(59, 130, 246, 0.08);
-  --color-accent-glow: rgba(59, 130, 246, 0.25);
+  --color-primary: var(--accent-9);
+  --color-primary-hover: var(--accent-10);
+  --color-primary-light: var(--accent-3);
+  --color-accent-muted: var(--accent-a7);
+  --color-accent-muted-fill: var(--accent-a3);
+  --color-accent-glow: var(--accent-a5);
 
   --color-success: #10b981;
   --color-success-light: rgba(16, 185, 129, 0.15);
@@ -253,9 +282,9 @@
   --color-log-debug: #f97316;
   --color-log-warn-dark: #b45309;
 
-  --elevation-1: 0 1px 3px 0 rgba(0, 0, 0, 0.5), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
-  --elevation-2: 0 3px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -1px rgba(0, 0, 0, 0.4);
-  --elevation-3: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.4);
+  --elevation-1: none;
+  --elevation-2: none;
+  --elevation-3: none;
   --elevation-4: 0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 10px 10px -5px rgba(0, 0, 0, 0.4);
   --elevation-5: 0 25px 50px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.05);
 
@@ -264,4 +293,9 @@
   --shadow-lg: var(--elevation-4);
 
   --color-focus-ring: var(--color-primary);
+}
+
+/* These accents are too light for white text */
+:is([data-accent-color='blue'], [data-accent-color='crimson'], [data-accent-color='orange'], [data-accent-color='amber'], [data-accent-color='jade']) {
+  --accent-contrast: #0b1015;
 }

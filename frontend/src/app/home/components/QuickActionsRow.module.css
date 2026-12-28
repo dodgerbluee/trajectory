@@ -35,7 +35,7 @@
 .iconWrap {
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -49,7 +49,7 @@
 
 .iconVisit {
   background: var(--color-primary-light);
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .iconIllness {

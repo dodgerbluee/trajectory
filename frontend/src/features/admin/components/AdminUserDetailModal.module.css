@@ -61,7 +61,7 @@
   height: 6rem;
   border-radius: 50%;
   background: var(--color-primary-light);
-  color: var(--color-primary);
+  color: var(--color-link);
   display: flex;
   align-items: center;
   justify-content: center;

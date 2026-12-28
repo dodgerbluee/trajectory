@@ -6,8 +6,6 @@ import PersonCardSkeleton from '@features/people/components/PersonCardSkeleton';
 import { SelfRecordPromptModal } from '@features/people/components';
 import { useSelfRecordPrompt } from '@features/people/hooks';
 import Notification from '@shared/components/Notification';
-import Card from '@shared/components/Card';
-import Tabs from '@shared/components/Tabs';
 import { AllIllnessesView } from '@features/illnesses';
 import { AllVisitsView } from '@features/visits';
 import { MetricsView, MobileTrendsView, TrendsSidebar } from '@features/medical';
@@ -112,22 +110,18 @@ function HomePage() {
   const tabs = [
     {
       id: 'family',
-      label: 'Family',
       content: familyContent,
     },
     {
       id: 'visits',
-      label: 'Visits',
       content: <AllVisitsView />,
     },
     {
       id: 'illnesses',
-      label: 'Illness',
       content: <AllIllnessesView />,
     },
     {
       id: 'trends',
-      label: 'Trends',
       content: isMobile ? (
         <MobileTrendsView />
       ) : (
@@ -186,20 +180,8 @@ function HomePage() {
           </button>
         </div>
       )}
-      {isMobile ? (
-        // Mobile: render the active tab's content directly (no page-level
-        // Card). The mobile views supply their own card-style frame inside
-        // PullToRefresh so the whole body translates together when pulling.
-        tabs.find((t) => t.id === activeTab)?.content ?? null
-      ) : (
-        <Card>
-          <Tabs
-            tabs={tabs}
-            activeTab={activeTab}
-            onTabChange={(tabId) => setActiveTab(tabId as HomeTab)}
-          />
-        </Card>
-      )}
+      {/* The sidebar (desktop) and bottom bar (mobile) switch between these. */}
+      {tabs.find((t) => t.id === activeTab)?.content ?? null}
       {/* Visit type modal triggered via navigation state (no URL query) on the Home page */}
       <VisitTypeModal
         isOpen={!!((location.state as { openAddVisit?: boolean })?.openAddVisit)}

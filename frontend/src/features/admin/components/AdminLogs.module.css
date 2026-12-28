@@ -249,5 +249,5 @@
 
 .logLevelError { color: var(--color-danger); }
 .logLevelWarn { color: var(--color-log-warn-dark); }
-.logLevelInfo { color: var(--color-primary); }
+.logLevelInfo { color: var(--color-link); }
 .logLevelDebug { color: var(--color-text-secondary); }

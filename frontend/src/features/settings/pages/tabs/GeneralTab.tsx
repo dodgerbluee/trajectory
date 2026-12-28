@@ -3,19 +3,25 @@ import FormField from '@shared/components/FormField';
 import Button from '@shared/components/Button';
 import layout from '@shared/styles/SettingsLayout.module.css';
 import s from '../SettingsPage.module.css';
-import { LuSun, LuMoon, LuLaptop, LuSave } from 'react-icons/lu';
+import { LuCheck, LuSun, LuMoon, LuLaptop, LuSave } from 'react-icons/lu';
 import { useTheme } from '@/contexts/ThemeContext';
 import { usePreferences } from '@/contexts/PreferencesContext';
+import { ACCENTS, type Accent } from '@lib/accents';
 import { type DateFormat } from '@lib/date-utils';
 import type { NotifyFn } from './types';
 
 export default function GeneralTab({ notify }: { notify: NotifyFn }) {
   const { theme, setTheme } = useTheme();
-  const { dateFormat, setDateFormat } = usePreferences();
+  const { accent, setAccent, dateFormat, setDateFormat } = usePreferences();
 
   const handleThemeChange = (newTheme: 'light' | 'dark' | 'system') => {
     setTheme(newTheme);
     notify({ message: 'Theme preference saved', type: 'success' });
+  };
+
+  const handleAccentChange = (newAccent: Accent) => {
+    setAccent(newAccent);
+    notify({ message: 'Accent color saved on this device', type: 'success' });
   };
 
   const handleDateFormatChange = (newFormat: DateFormat) => {
@@ -51,6 +57,27 @@ export default function GeneralTab({ notify }: { notify: NotifyFn }) {
               <LuLaptop className={s.themeOptionIcon} />
               <span className={s.themeOptionLabel}>System</span>
             </button>
+          </div>
+        </div>
+
+        <div className={s.section}>
+          <span className={s.label} id="accent-label">Accent color</span>
+          <p className={s.description}>Used for buttons, links and selection</p>
+          <div className={s.accentSelector} role="group" aria-labelledby="accent-label">
+            {ACCENTS.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                className={s.accentOption}
+                data-accent-color={id}
+                aria-label={label}
+                aria-pressed={accent === id}
+                title={label}
+                onClick={() => handleAccentChange(id)}
+              >
+                {accent === id && <LuCheck aria-hidden="true" />}
+              </button>
+            ))}
           </div>
         </div>
 

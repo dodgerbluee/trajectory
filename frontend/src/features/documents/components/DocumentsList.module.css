@@ -96,7 +96,7 @@
 }
 
 .visitLink {
-  color: var(--color-primary);
+  color: var(--color-link);
   text-decoration: none;
   transition: color 0.2s;
 }
@@ -155,11 +155,11 @@
 }
 
 .btnDownload:hover {
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .btnEdit:hover {
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .btnDelete:hover {

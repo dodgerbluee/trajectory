@@ -302,7 +302,7 @@ export default function OnboardingOverlay() {
               <Card className={styles.promptCard}>
                 <h2 className={styles.promptTitle}>Open Family</h2>
                 <p className={styles.promptCopy}>
-                  Click the <strong>down arrow (▼)</strong> next to your name in the top right, then choose <strong>Family</strong>.
+                  Click <strong>your name</strong> in the bottom left, then choose <strong>Family</strong>.
                 </p>
                 <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
               </Card>
@@ -319,7 +319,7 @@ export default function OnboardingOverlay() {
             <Card className={styles.promptCard}>
               <h2 className={styles.promptTitle}>Create a family</h2>
               <p className={styles.promptCopy}>
-                Open <strong>Family</strong> from the menu in the top right to add a family.
+                Open <strong>Family</strong> from the menu under your name to add a family.
               </p>
               <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
             </Card>

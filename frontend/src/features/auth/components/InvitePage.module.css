@@ -117,7 +117,7 @@
   font-size: inherit;
   font-family: inherit;
   cursor: pointer;
-  color: var(--color-primary);
+  color: var(--color-link);
   text-decoration: none;
   font-weight: var(--font-weight-medium);
 }

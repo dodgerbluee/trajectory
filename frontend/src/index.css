@@ -4,6 +4,20 @@
    Component and page styles live in CSS Modules. See REFACTOR_STYLING_ACTION_PLAN.md.
    ============================================================================ */
 
+@import '@fontsource-variable/figtree';
+@import '@radix-ui/themes/tokens/base.css';
+@import '@radix-ui/themes/tokens/colors/slate.css';
+@import '@radix-ui/themes/tokens/colors/gray.css';
+@import '@radix-ui/themes/tokens/colors/red.css';
+@import '@radix-ui/themes/tokens/colors/indigo.css';
+@import '@radix-ui/themes/tokens/colors/blue.css';
+@import '@radix-ui/themes/tokens/colors/violet.css';
+@import '@radix-ui/themes/tokens/colors/plum.css';
+@import '@radix-ui/themes/tokens/colors/crimson.css';
+@import '@radix-ui/themes/tokens/colors/orange.css';
+@import '@radix-ui/themes/tokens/colors/amber.css';
+@import '@radix-ui/themes/tokens/colors/jade.css';
+@import '@radix-ui/themes/components.css';
 @import './shared/styles/reset.css';
 @import './shared/styles/tokens.css';
 @import './shared/styles/base.css';

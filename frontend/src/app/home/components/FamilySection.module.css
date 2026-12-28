@@ -22,20 +22,8 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
   gap: var(--spacing-md);
-}
-
-@media (max-width: 1200px) {
-  .grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-@media (max-width: 1024px) {
-  .grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
 }
 
 @media (max-width: 768px) {
@@ -131,7 +119,7 @@
 
 .arrow {
   font-size: 1.25rem;
-  color: var(--color-primary);
+  color: var(--color-link);
   position: absolute;
   bottom: var(--spacing-xs);
   right: var(--spacing-sm);

@@ -222,11 +222,11 @@
 }
 
 .overviewVisitRow:hover .overviewVisitDate {
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .overviewVisitRowNext .overviewVisitLabel {
-  color: var(--color-primary);
+  color: var(--color-link);
   font-weight: 600;
 }
 

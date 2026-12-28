@@ -149,7 +149,7 @@
 .attachmentFilenameLink {
   background: none;
   border: none;
-  color: var(--color-primary);
+  color: var(--color-link);
   text-decoration: none;
   cursor: pointer;
   font-size: inherit;
@@ -164,7 +164,7 @@
 }
 
 .attachmentFilename {
-  color: var(--color-primary);
+  color: var(--color-link);
   text-decoration: none;
   font-weight: var(--font-weight-medium);
   word-break: break-word;
@@ -189,7 +189,7 @@
 .attachmentFilenameLinkCompact {
   background: none;
   border: none;
-  color: var(--color-primary);
+  color: var(--color-link);
   text-decoration: none;
   cursor: pointer;
   font-size: var(--font-size-sm);

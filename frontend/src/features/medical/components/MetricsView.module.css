@@ -72,7 +72,7 @@
 .summaryValue {
   font-size: var(--font-size-lead);
   font-weight: var(--font-weight-bold);
-  color: var(--color-primary);
+  color: var(--color-link);
   margin-bottom: var(--spacing-xs);
 }
 

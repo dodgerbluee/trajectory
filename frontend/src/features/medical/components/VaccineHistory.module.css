@@ -29,7 +29,7 @@
 .summaryValue {
   font-size: var(--font-size-icon-lg);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .list {
@@ -129,7 +129,7 @@
 }
 
 .doseItem:hover .doseArrow {
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .reportsSection {
@@ -180,7 +180,7 @@
   display: block;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
-  color: var(--color-primary);
+  color: var(--color-link);
   text-decoration: none;
   cursor: pointer;
   background: none;
@@ -285,11 +285,11 @@
 }
 
 .btnDownload:hover {
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .btnEdit:hover {
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .btnDelete:hover {

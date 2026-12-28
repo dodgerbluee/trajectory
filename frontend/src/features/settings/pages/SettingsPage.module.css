@@ -216,7 +216,7 @@
 
 .expandableIcon {
   font-size: var(--font-size-lg);
-  color: var(--color-primary);
+  color: var(--color-link);
   flex-shrink: 0;
 }
 
@@ -665,7 +665,7 @@
 
 .familyAddCard:hover .familyAddAvatar {
   border-color: var(--color-primary);
-  color: var(--color-primary);
+  color: var(--color-link);
   background-color: var(--color-primary-light);
 }
 
@@ -861,4 +861,29 @@
     padding-left: 0;
     padding-right: 0;
   }
+}
+
+/* Accent color swatches; each sets its own data-accent-color */
+.accentSelector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm-plus);
+  padding: 4px;
+}
+
+.accentOption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background-color: var(--accent-9);
+  color: var(--accent-contrast);
+  cursor: pointer;
+}
+
+.accentOption[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--color-background-card), 0 0 0 4px var(--color-text-primary);
 }

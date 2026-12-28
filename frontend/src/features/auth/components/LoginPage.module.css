@@ -206,7 +206,7 @@
 }
 
 .registerLink {
-  color: var(--color-primary);
+  color: var(--color-link);
   text-decoration: none;
   font-weight: var(--font-weight-medium);
   background: none;
@@ -227,7 +227,7 @@
 }
 
 .registerLink.buttonAsLink {
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .registerLink.buttonAsLink:hover {

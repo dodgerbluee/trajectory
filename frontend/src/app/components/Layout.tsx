@@ -1,13 +1,14 @@
 import { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '@/contexts/AuthContext';
 import { useHomeTabRequest } from '@/contexts/HomeTabRequestContext';
 import { useIsMobile, useScrollRestoration } from '@shared/hooks';
-import { ThemeToggle, AboutDropdown, VersionFooter } from '@features/theme';
+import { VersionFooter } from '@features/theme';
 import { IllnessNotification } from '@features/illnesses';
 import OnboardingOverlay from '@features/onboarding/components/OnboardingOverlay';
+import LogoMark from '@shared/components/LogoMark';
 import BottomTabBar from './BottomTabBar';
 import MoreMenuSheet from './MoreMenuSheet';
+import Sidebar from './Sidebar';
 import OfflineIndicator from '@shared/components/OfflineIndicator';
 import UpdateToast from '@shared/components/UpdateToast';
 import styles from './Layout.module.css';
@@ -17,7 +18,6 @@ interface LayoutProps {
 }
 
 function Layout({ children }: LayoutProps) {
-  const { user } = useAuth();
   const navigate = useNavigate();
   const homeTabRequest = useHomeTabRequest();
   const isMobile = useIsMobile();
@@ -30,51 +30,35 @@ function Layout({ children }: LayoutProps) {
   };
 
   return (
-    <div className={`${styles.container} ${isMobile ? styles.containerMobile : ''}`}>
+    <div className={isMobile ? styles.containerMobile : styles.container}>
       <OfflineIndicator />
       <UpdateToast />
       <OnboardingOverlay />
-      <header className={styles.header}>
-        <div className={styles.headerContent}>
+      {isMobile ? (
+        <header className={styles.header}>
           <Link to="/" className={styles.headerBrand} onClick={handleLogoClick}>
-            <img
-              src="/logo/trajectory.png"
-              alt="Trajectory Logo"
-              className={styles.appLogo}
-            />
-            <h1 className={styles.appTitle}>Trajectory</h1>
+            <LogoMark size={24} />
+            Trajectory
           </Link>
           <div className={styles.headerActions}>
-            {user && (
-              <span className={`${styles.userName} ${styles.hideOnMobile}`} title={user.email}>
-                {user.username}
-              </span>
-            )}
             <IllnessNotification />
-            {/* About + theme toggle live in the More sheet on mobile to free up
-                header space; keep them visible on tablet+. */}
-            <span className={styles.hideOnMobile}>
-              <AboutDropdown />
-            </span>
-            <span className={styles.hideOnMobile}>
-              <ThemeToggle />
-            </span>
-            {/* Mobile-only: dropdown menu (replaces former drawer-from-top sheet). */}
-            {isMobile ? <MoreMenuSheet /> : null}
+            <MoreMenuSheet />
           </div>
-        </div>
-      </header>
+        </header>
+      ) : (
+        <Sidebar />
+      )}
 
-      <main className={styles.main}>
-        <div className={styles.contentWrapper}>
-          {children}
-        </div>
-      </main>
-      <div className={`${styles.footerWrapper} ${styles.hideOnMobile}`}>
-        <VersionFooter />
+      <div className={styles.content}>
+        <main className={styles.main}>{children}</main>
+        {!isMobile && (
+          <div className={styles.footerWrapper}>
+            <VersionFooter />
+          </div>
+        )}
       </div>
 
-      {isMobile ? <BottomTabBar /> : null}
+      {isMobile && <BottomTabBar />}
     </div>
   );
 }

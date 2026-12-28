@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState, ReactNode } from 'react';
+import { Theme as RadixTheme } from '@radix-ui/themes';
 import { usePreferences } from './PreferencesContext';
 
 export type Theme = 'light' | 'dark' | 'system';
@@ -13,7 +14,7 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const { theme, setTheme } = usePreferences();
+  const { theme, accent, setTheme } = usePreferences();
 
   const [effectiveTheme, setEffectiveTheme] = useState<'light' | 'dark'>(() => {
     if (theme === 'system') {
@@ -43,9 +44,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [theme]);
 
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', effectiveTheme);
-  }, [effectiveTheme]);
+  // The root element carries the Radix attributes too, so our own tokens can use
+  // its color scales, and dialogs portalled to <body> are themed like the rest.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', effectiveTheme);
+    root.classList.add('radix-themes');
+    root.classList.toggle('dark', effectiveTheme === 'dark');
+    root.classList.toggle('light', effectiveTheme === 'light');
+    root.setAttribute('data-accent-color', accent);
+    root.setAttribute('data-gray-color', 'slate');
+    root.setAttribute('data-radius', 'large');
+    root.setAttribute('data-scaling', '110%');
+  }, [effectiveTheme, accent]);
 
   const toggleTheme = () => {
     const newTheme = effectiveTheme === 'light' ? 'dark' : 'light';
@@ -54,7 +65,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   return (
     <ThemeContext.Provider value={{ theme, effectiveTheme, setTheme, toggleTheme }}>
-      {children}
+      <RadixTheme
+        appearance={effectiveTheme}
+        accentColor={accent}
+        grayColor="slate"
+        radius="large"
+        scaling="110%"
+        panelBackground="solid"
+        hasBackground={false}
+      >
+        {children}
+      </RadixTheme>
     </ThemeContext.Provider>
   );
 }

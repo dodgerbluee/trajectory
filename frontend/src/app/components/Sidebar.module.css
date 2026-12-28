@@ -1,0 +1,165 @@
+/* Sidebar and its account menu – desktop only */
+
+.root {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  flex: 0 0 var(--sidebar-width);
+  height: 100vh;
+  height: 100dvh;
+  padding: var(--spacing-md-plus) var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md-plus);
+  background-color: var(--color-background-card);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  font-size: 1.1875rem;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+/* Only the links scroll in a short window; the account row stays put */
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.heading {
+  padding: 0 var(--spacing-sm-plus) var(--spacing-6);
+  font-size: var(--font-size-sm-tight);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-secondary);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm-plus);
+  min-height: 38px;
+  padding: 0 var(--spacing-sm-plus);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-touch);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.item:hover,
+.account:hover,
+.account[data-state='open'] {
+  background-color: var(--color-surface-hover);
+}
+
+.item[aria-current='page'] {
+  background-color: var(--color-primary-light);
+  color: var(--color-link);
+  font-weight: var(--font-weight-bold);
+}
+
+.item:focus-visible,
+.account:focus-visible {
+  outline-offset: -2px;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.personName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sick {
+  margin-left: auto;
+  padding: 2px var(--spacing-sm);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-sm-tight);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-sick);
+  background-color: var(--color-sick-light);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 0.6875rem;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-size-touch);
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.initial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-vision);
+  background-color: var(--color-vision-light);
+}
+
+.accountName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.accountChevron {
+  color: var(--color-text-secondary);
+}
+
+.accountMenu {
+  width: 220px;
+}
+
+.accountEmail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

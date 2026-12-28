@@ -154,7 +154,7 @@
 
 .footerLink:hover,
 .footerLink:focus-visible {
-  color: var(--color-primary);
+  color: var(--color-link);
   outline: none;
 }
 

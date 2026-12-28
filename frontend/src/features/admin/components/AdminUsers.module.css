@@ -95,7 +95,7 @@
 
 .roleBadgeUser {
   background: var(--color-primary-light);
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 /* ----- Mobile (<768px): tighter cells; table keeps horizontal scroll ----- */

@@ -66,7 +66,7 @@
 }
 
 /* Per-type colors */
-.iconWellness { color: var(--color-primary); }
+.iconWellness { color: var(--color-link); }
 .iconSick { color: var(--color-danger); }
 .iconInjury { color: var(--color-injury); }
 .iconVision { color: var(--color-vision); }
@@ -77,7 +77,7 @@
   color: var(--color-visit-accent-2);
 }
 
-:global([data-theme="dark"]) .iconWellness { color: var(--color-primary); }
+:global([data-theme="dark"]) .iconWellness { color: var(--color-link); }
 :global([data-theme="dark"]) .iconSick { color: var(--color-danger); }
 :global([data-theme="dark"]) .iconInjury { color: var(--color-injury); }
 :global([data-theme="dark"]) .iconVision { color: var(--color-vision); }

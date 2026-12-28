@@ -22,7 +22,7 @@
   padding: 0.15em 0.5em;
   border-radius: var(--radius-sm);
   background: var(--color-primary-light, rgba(0 0 0 / 0.06));
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .headerDate {
@@ -50,7 +50,7 @@
   display: inline-block;
   padding: 4px 12px;
   background: var(--color-primary-light);
-  color: var(--color-primary);
+  color: var(--color-link);
   border-radius: var(--radius-md);
   font-size: 0.875rem;
   font-weight: 500;
@@ -121,7 +121,7 @@
 
 .measurementCardPercentile {
   font-size: 0.75rem;
-  color: var(--color-primary);
+  color: var(--color-link);
   font-weight: 500;
 }
 
@@ -149,7 +149,7 @@
   display: inline-block;
   padding: 2px 8px;
   background: var(--color-primary-light);
-  color: var(--color-primary);
+  color: var(--color-link);
   border-radius: var(--radius-sm);
   font-size: 0.75rem;
   font-weight: 500;
@@ -397,7 +397,7 @@
   padding: var(--spacing-xs) var(--spacing-sm);
   background-color: var(--color-primary-500);
   color: var(--color-text-inverse);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-pill);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   border: 2px solid var(--color-primary-500);
@@ -512,7 +512,7 @@
   height: 36px;
   padding: 0;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: 1rem;
@@ -531,7 +531,7 @@
 .iconAction:hover,
 .iconAction:focus-visible {
   background: var(--color-primary-light);
-  color: var(--color-primary);
+  color: var(--color-link);
   border-color: var(--color-primary);
 }
 

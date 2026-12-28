@@ -53,8 +53,8 @@
   transition: color var(--transition-fast);
 }
 
-.tab:active { color: var(--color-primary); }
-.tab.active { color: var(--color-primary); }
+.tab:active { color: var(--color-link); }
+.tab.active { color: var(--color-link); }
 
 .icon {
   width: 22px;
@@ -86,7 +86,7 @@
   border: 0;
   width: 56px;
   height: 56px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
   color: var(--color-text-inverse);
   display: flex;

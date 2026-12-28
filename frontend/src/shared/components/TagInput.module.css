@@ -47,7 +47,7 @@
   padding: var(--spacing-xs) var(--spacing-sm);
   background-color: var(--color-primary-500);
   color: var(--color-text-inverse);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-pill);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   border: 2px solid var(--color-primary-500);
@@ -68,7 +68,7 @@
   justify-content: center;
   width: var(--spacing-md);
   height: var(--spacing-md);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-pill);
   transition: background-color var(--transition-base);
 }
 
