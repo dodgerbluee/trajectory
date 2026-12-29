@@ -10,9 +10,9 @@ import {
   latest,
   ordinal,
 } from '@lib/health';
-import type { GrowthMetric } from '@lib/health';
 import type { Person, Visit } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
+import { GROWTH_PANELS, growthScale } from './growth-metrics';
 import styles from './GrowthPanels.module.css';
 
 interface GrowthPanelsProps {
@@ -20,34 +20,6 @@ interface GrowthPanelsProps {
   visits: Visit[];
   /** Drawn in gray at the same age, for comparison. */
   siblings?: Person[];
-}
-
-interface Panel {
-  title: string;
-  metric: GrowthMetric;
-  format: (value: number) => string;
-  formatTick?: (value: number) => string;
-  ySteps?: number[];
-  percentile?: boolean;
-}
-
-const feet = (inches: number) => (inches % 12 ? `${inches}″` : `${inches / 12} ft`);
-const plain = (n: number) => String(n);
-
-const PANELS: Panel[] = [
-  { title: 'Height', metric: 'height', format: formatHeight, formatTick: feet, ySteps: [2, 6, 12, 24] },
-  { title: 'Weight', metric: 'weight', format: (v) => formatWeight(v), formatTick: plain },
-  { title: 'Height percentile', metric: 'heightPercentile', format: ordinal, percentile: true },
-  { title: 'Weight percentile', metric: 'weightPercentile', format: ordinal, percentile: true },
-  { title: 'BMI', metric: 'bmi', format: (v) => v.toFixed(1), formatTick: plain },
-  { title: 'BMI percentile', metric: 'bmiPercentile', format: ordinal, percentile: true },
-  { title: 'Head size', metric: 'head', format: (v) => `${v}″`, formatTick: (v) => `${v}″` },
-  { title: 'Head size percentile', metric: 'headPercentile', format: ordinal, percentile: true },
-];
-
-function ageTick(age: number): string {
-  if (age === 0) return 'Birth';
-  return Number.isInteger(age) ? `${age} yr${age === 1 ? '' : 's'}` : `${Math.round(age * 12)} mo`;
 }
 
 /** Every growth chart we have data for, plus the numbers behind them. */
@@ -72,7 +44,7 @@ function GrowthPanels({ person, visits, siblings = [] }: GrowthPanelsProps) {
 
   return (
     <div className={styles.grid}>
-      {PANELS.map((panel) => {
+      {GROWTH_PANELS.map((panel) => {
         const own = points.filter((p) => p[panel.metric] != null);
         // Birth on its own says nothing about growth.
         if (own.length === 0 || (own.length === 1 && own[0].age === 0)) return null;
@@ -96,12 +68,7 @@ function GrowthPanels({ person, visits, siblings = [] }: GrowthPanelsProps) {
                       )
                       .filter((s) => s.length > 1)
               }
-              band={panel.percentile ? [25, 75] : undefined}
-              yTicks={panel.percentile ? [0, 25, 50, 75, 100] : undefined}
-              ySteps={panel.ySteps}
-              xSteps={[0.25, 0.5, 1, 2, 3, 5, 10, 20]}
-              formatY={panel.percentile ? plain : (panel.formatTick ?? panel.format)}
-              formatX={ageTick}
+              {...growthScale(panel)}
               describe={(p, i) => `${panel.format(p.y)}, ${formatDay(own[i].date)}`}
             />
           </Card>

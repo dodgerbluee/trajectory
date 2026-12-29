@@ -9,7 +9,9 @@ import PersonTabs from '@shared/components/PersonTabs';
 import { calculateAge } from '@lib/date-utils';
 import { formatHeight, formatWeight, growthPoints, latest } from '@lib/health';
 import type { Person } from '@shared/types/api';
+import GrowthCompare from '../components/GrowthCompare';
 import GrowthPanels from '../components/GrowthPanels';
+import { comparePeople } from '../components/growth-compare';
 import ui from '@shared/styles/ui.module.css';
 
 const isGrowing = (person: Person) => calculateAge(person.date_of_birth).years < 20;
@@ -22,6 +24,8 @@ function TrendsPage() {
     () => new Map(people.map((p) => [p.id, growthPoints(p, visits)])),
     [people, visits]
   );
+
+  const compared = useMemo(() => comparePeople(people, visits), [people, visits]);
 
   if (loading) return <PageSkeleton cards={4} />;
   if (error) return <ErrorMessage message={error} onRetry={reload} />;
@@ -39,6 +43,34 @@ function TrendsPage() {
         <Card>
           <p className={ui.empty}>Add someone to your family to start tracking growth.</p>
         </Card>
+      </div>
+    );
+  }
+
+  const canCompare = compared.length > 1;
+  const everyone = canCompare && !people.some((p) => p.id === wanted);
+  const tabs = (
+    <PersonTabs
+      people={people}
+      value={everyone ? null : person.id}
+      showEveryone={canCompare}
+      onChange={(id) => setParams(id ? { person: String(id) } : {}, { replace: true })}
+      detail={(id) => {
+        const h = id ? latest(newest.get(id) ?? [], 'height')?.height : null;
+        return h ? formatHeight(h) : '';
+      }}
+    />
+  );
+
+  if (everyone) {
+    return (
+      <div className={ui.page}>
+        <PageHeader
+          title="Everyone’s growth"
+          subtitle={`Lined up by age${compared.length < people.length && people.some((p) => !isGrowing(p)) ? ', up to 20' : ''}. Pick a name under a chart to hide or show that person. The shaded band is the middle half of kids.`}
+        />
+        {tabs}
+        <GrowthCompare people={compared} />
       </div>
     );
   }
@@ -63,16 +95,7 @@ function TrendsPage() {
             : undefined
         }
       />
-      <PersonTabs
-        people={people}
-        value={person.id}
-        showEveryone={false}
-        onChange={(id) => setParams(id ? { person: String(id) } : {}, { replace: true })}
-        detail={(id) => {
-          const h = id ? latest(newest.get(id) ?? [], 'height')?.height : null;
-          return h ? formatHeight(h) : '';
-        }}
-      />
+      {tabs}
       <GrowthPanels key={person.id} person={person} visits={visits} siblings={siblings} />
     </div>
   );

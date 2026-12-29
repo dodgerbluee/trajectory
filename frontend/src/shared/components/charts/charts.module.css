@@ -103,6 +103,50 @@
   clip-path: inset(50%);
 }
 
+.key {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--spacing-6);
+  border-radius: 50%;
+}
+
+/* Legend that also shows and hides people */
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-xs);
+  margin: var(--spacing-xs) 0 0 calc(-1 * var(--spacing-6));
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--spacing-6);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.person:hover {
+  background-color: var(--color-surface-hover);
+}
+
+.person[aria-pressed='false'] {
+  color: var(--color-text-secondary);
+  text-decoration: line-through;
+}
+
+.person[aria-pressed='false'] .key {
+  opacity: 0.35;
+}
+
 /* Heatmap */
 .heatScroll {
   overflow-x: auto;
