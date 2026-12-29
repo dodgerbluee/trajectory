@@ -1,0 +1,36 @@
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+}
+
+.head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: var(--font-weight-bold);
+}
+
+.title,
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--spacing-sm) var(--spacing-lg);
+  margin: 0;
+  font-size: var(--font-size-touch);
+}
+
+.facts dt {
+  color: var(--color-text-secondary);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

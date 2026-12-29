@@ -1,39 +1,41 @@
-/* Add visit page – actions */
-
-.visitDetailActions {
+.files {
   display: flex;
-  gap: var(--spacing-sm);
+  flex-direction: column;
+  gap: var(--spacing-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.files li {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  padding: var(--spacing-xs) var(--spacing-xs) var(--spacing-xs) var(--spacing-md);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-background-card);
 }
 
-/* The grid breakpoint in VisitFormLayout is 900px; mirror it so the
-   header/footer action visibility flips at the same threshold the layout
-   collapses from two-column to single-column. */
-@media (max-width: 900px) {
-  .visitDetailActions {
-    display: none;
-  }
+.files span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-/* Bottom actions: rendered at the end of the form. Visible only when the
-   layout is single-column (header is too cramped for buttons). On desktop
-   the top-right header row is the canonical action target. */
-.bottomActions {
-  display: none;
+.files button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
 }
 
-@media (max-width: 900px) {
-  .bottomActions {
-    display: flex;
-    gap: var(--spacing-sm);
-    justify-content: flex-end;
-    margin-top: var(--spacing-md);
-    padding-top: var(--spacing-md);
-    border-top: 1px solid var(--color-border);
-  }
-
-  .bottomActions > * {
-    flex: 1 1 0;
-    min-width: 0;
-  }
+.files button:hover {
+  color: var(--color-text-primary);
 }

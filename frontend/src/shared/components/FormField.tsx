@@ -74,7 +74,7 @@ export function FormFieldGroup({
           className={[styles.label, 'form-label', labelClassName].filter(Boolean).join(' ')}
         >
           {label}
-          {required && <span className={styles.requiredIndicator}>*</span>}
+          {required && <span className={styles.requiredIndicator} aria-hidden="true">*</span>}
         </label>
       )}
 
@@ -99,8 +99,8 @@ const DEFAULT_INPUT_MODE: Record<string, InputHTMLAttributes<HTMLInputElement>['
 
 function FormField({ label, error, required, hint, type = 'text', ...props }: FormFieldProps) {
   const inputId = props.id || (label ? `field-${label.toLowerCase().replace(/\s+/g, '-')}` : `field-${Math.random().toString(36).substr(2, 9)}`);
-  const inputClass = [styles.input, 'form-input', error && 'error'].filter(Boolean).join(' ');
-  const textareaClass = [styles.textarea, 'form-textarea', error && 'error'].filter(Boolean).join(' ');
+  const inputClass = ['form-input', error && 'error'].filter(Boolean).join(' ');
+  const textareaClass = ['form-textarea', error && 'error'].filter(Boolean).join(' ');
 
   return (
     <FormFieldGroup label={label} required={required} error={error} hint={hint} labelFor={inputId}>

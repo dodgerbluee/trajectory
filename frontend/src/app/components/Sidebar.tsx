@@ -3,65 +3,56 @@
  * and the account menu. Mobile uses BottomTabBar and MoreMenuSheet instead.
  */
 
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LuCalendarDays, LuHouse, LuPlus, LuThermometer, LuTrendingUp } from 'react-icons/lu';
-import { useHomeTabRequest } from '@/contexts/HomeTabRequestContext';
-import Button from '@shared/components/Button';
+import { Link, useLocation } from 'react-router-dom';
+import { LuPlus, LuSearch } from 'react-icons/lu';
+import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
+import { useHealthData } from '@/contexts/HealthDataContext';
+import Button, { LinkButton } from '@shared/components/Button';
 import LogoMark from '@shared/components/LogoMark';
 import { PersonAvatar } from '@features/people/components';
-import { useSidebarPeople } from '../hooks/useSidebarPeople';
 import AccountMenu from './AccountMenu';
+import { VIEWS, activeView } from './views';
 import styles from './Sidebar.module.css';
 
-const VIEWS = [
-  { tab: 'family', label: 'Home', Icon: LuHouse },
-  { tab: 'visits', label: 'Visits', Icon: LuCalendarDays },
-  { tab: 'illnesses', label: 'Illness', Icon: LuThermometer },
-  { tab: 'trends', label: 'Trends', Icon: LuTrendingUp },
-] as const;
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
-type View = (typeof VIEWS)[number]['tab'];
+function Sidebar({ onSearch }: { onSearch: () => void }) {
+  const { pathname } = useLocation();
+  const { canEdit } = useFamilyPermissions();
+  const { people, sickIds } = useHealthData();
 
-function activeView(pathname: string, stateTab?: string): View | null {
-  if (pathname === '/') return VIEWS.find((v) => v.tab === stateTab)?.tab ?? 'family';
-  if (pathname.startsWith('/visits')) return 'visits';
-  if (pathname.startsWith('/illnesses')) return 'illnesses';
-  return null;
-}
-
-function Sidebar() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const homeTabRequest = useHomeTabRequest();
-  const { people, sickIds } = useSidebarPeople();
-
-  const active = activeView(location.pathname, (location.state as { tab?: string } | null)?.tab);
-  const activePersonId = Number(/^\/people\/(\d+)/.exec(location.pathname)?.[1]);
-
-  const requestHome = () => homeTabRequest?.requestFamilyTab();
+  const active = activeView(pathname);
+  const activePersonId = Number(/^\/people\/(\d+)/.exec(pathname)?.[1]);
 
   return (
     <aside className={styles.root}>
-      <Link to="/" state={{ tab: 'family' }} className={styles.brand} onClick={requestHome}>
+      <Link to="/" className={styles.brand}>
         <LogoMark />
         Trajectory
       </Link>
 
-      <Button onClick={() => navigate('/visits/new')} fullWidth>
-        <LuPlus aria-hidden="true" />
-        Log a visit
-      </Button>
+      <div className={styles.actions}>
+        {canEdit && (
+          <LinkButton to="/visits/new" fullWidth>
+            <LuPlus aria-hidden="true" />
+            Log a visit
+          </LinkButton>
+        )}
+        <Button variant="secondary" fullWidth className={styles.search} onClick={onSearch}>
+          <LuSearch aria-hidden="true" />
+          Search
+          <kbd className={styles.shortcut}>{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>
+        </Button>
+      </div>
 
       <div className={styles.scroll}>
         <nav aria-label="Primary" className={styles.group}>
-          {VIEWS.map(({ tab, label, Icon }) => (
+          {VIEWS.map(({ to, label, Icon }) => (
             <Link
-              key={tab}
-              to="/"
-              state={{ tab }}
+              key={to}
+              to={to}
               className={styles.item}
-              aria-current={active === tab ? 'page' : undefined}
-              onClick={tab === 'family' ? requestHome : undefined}
+              aria-current={active === to ? 'page' : undefined}
             >
               <Icon className={styles.icon} aria-hidden="true" />
               {label}

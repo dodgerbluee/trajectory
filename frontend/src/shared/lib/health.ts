@@ -1,0 +1,375 @@
+/** Wording and arithmetic for visits, illnesses and growth. Pure functions only. */
+
+import type { Illness, IllnessType, Person, Visit, VisitType } from '@shared/types/api';
+import { formatTime, getDateFormat, isFutureDate } from './date-utils';
+import { VISIT_TYPE_LABELS } from './visit-labels';
+import { visitHasOutcomeData } from './visit-utils';
+
+// ---------------------------------------------------------------- Dates
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAY_MS = 86_400_000;
+
+/** Local midnight for the date part of an API date. */
+export function parseDay(value: string): Date {
+  const [y, m, d] = value.split('T')[0].split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function toDayKey(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function todayKey(): string {
+  return toDayKey(new Date());
+}
+
+/** Whole days from a to b. Rounds, so daylight saving changes don't lose a day. */
+export function daysBetween(a: string, b: string): number {
+  return Math.round((parseDay(b).getTime() - parseDay(a).getTime()) / DAY_MS);
+}
+
+/** "Nov 30", with the year when it isn't this one. Follows the date format preference. */
+export function formatDay(value: string): string {
+  const date = parseDay(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const format = getDateFormat();
+  if (format === 'YYYY-MM-DD') return toDayKey(date);
+  const month = MONTHS[date.getMonth()];
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  if (format === 'DD/MM/YYYY') {
+    return `${date.getDate()} ${month}${sameYear ? '' : ` ${date.getFullYear()}`}`;
+  }
+  return `${month} ${date.getDate()}${sameYear ? '' : `, ${date.getFullYear()}`}`;
+}
+
+/** "Today", "Yesterday", or the short date. */
+export function formatRelativeDay(value: string): string {
+  const ago = daysBetween(value, todayKey());
+  if (ago === 0) return 'Today';
+  if (ago === 1) return 'Yesterday';
+  if (ago === -1) return 'Tomorrow';
+  return formatDay(value);
+}
+
+/** "in 9 days" */
+export function formatDaysAway(value: string): string {
+  const days = daysBetween(todayKey(), value);
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  if (days < 0) return plural(-days, 'day') + ' ago';
+  if (days < 60) return `in ${days} days`;
+  return `in ${Math.round(days / 30.4)} months`;
+}
+
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+export function ordinal(n: number): string {
+  const whole = Math.round(n);
+  const tens = whole % 100;
+  if (tens >= 11 && tens <= 13) return `${whole}th`;
+  return `${whole}${['th', 'st', 'nd', 'rd'][whole % 10] ?? 'th'}`;
+}
+
+/** "Noah, Ella and Miguel" */
+export function joinNames(names: string[]): string {
+  if (names.length < 2) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+// ---------------------------------------------------------------- Measurements
+
+/** Inches as 4′10″, to the nearest quarter inch. */
+export function formatHeight(inches: number): string {
+  const rounded = Math.round(inches * 4) / 4;
+  const feet = Math.floor(rounded / 12);
+  const rest = rounded - feet * 12;
+  const fraction = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[rest % 1] ?? '';
+  const whole = Math.floor(rest);
+  const inchText = `${whole || !fraction ? whole : ''}${fraction}″`;
+  return feet > 0 ? `${feet}′${inchText}` : inchText;
+}
+
+/** Pounds, with ounces when they were recorded. */
+export function formatWeight(pounds: number, ounces?: number | null): string {
+  const whole = ounces ? Math.floor(pounds) : Math.round(pounds * 10) / 10;
+  return ounces ? `${whole} lb ${ounces} oz` : `${whole} lb`;
+}
+
+export interface GrowthPoint {
+  visitId: number | null;
+  date: string;
+  /** Age in years at the time, with a fraction. */
+  age: number;
+  height: number | null;
+  weight: number | null;
+  bmi: number | null;
+  head: number | null;
+  heightPercentile: number | null;
+  weightPercentile: number | null;
+  bmiPercentile: number | null;
+  headPercentile: number | null;
+}
+
+function ageAt(dateOfBirth: string, date: string): number {
+  return Math.max(0, daysBetween(dateOfBirth, date) / 365.25);
+}
+
+/** Everything measured for a person, oldest first, starting with birth when it was recorded. */
+export function growthPoints(person: Person, visits: Visit[]): GrowthPoint[] {
+  const points = visits
+    .filter(
+      (v) =>
+        v.person_id === person.id &&
+        (v.height_value != null ||
+          v.weight_value != null ||
+          v.bmi_value != null ||
+          v.head_circumference_value != null)
+    )
+    .map((v) => ({
+      visitId: v.id,
+      date: v.visit_date.split('T')[0],
+      age: ageAt(person.date_of_birth, v.visit_date),
+      height: v.height_value,
+      weight: v.weight_value == null ? null : v.weight_value + (v.weight_ounces ?? 0) / 16,
+      bmi: v.bmi_value,
+      head: v.head_circumference_value,
+      heightPercentile: v.height_percentile,
+      weightPercentile: v.weight_percentile,
+      bmiPercentile: v.bmi_percentile,
+      headPercentile: v.head_circumference_percentile,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const birthWeight =
+    person.birth_weight || person.birth_weight_ounces
+      ? Number(person.birth_weight ?? 0) + Number(person.birth_weight_ounces ?? 0) / 16
+      : null;
+  const birthHeight = person.birth_height ? Number(person.birth_height) : null;
+  if (birthWeight == null && birthHeight == null) return points;
+  return [
+    {
+      visitId: null,
+      date: person.date_of_birth.split('T')[0],
+      age: 0,
+      height: birthHeight,
+      weight: birthWeight,
+      bmi: null,
+      head: null,
+      heightPercentile: null,
+      weightPercentile: null,
+      bmiPercentile: null,
+      headPercentile: null,
+    },
+    ...points,
+  ];
+}
+
+export type GrowthMetric = Exclude<keyof GrowthPoint, 'visitId' | 'date' | 'age'>;
+
+/** Newest point that has this measurement. */
+export function latest(points: GrowthPoint[], metric: GrowthMetric): GrowthPoint | undefined {
+  return [...points].reverse().find((p) => p[metric] != null);
+}
+
+/** "11 y 10 m" */
+export function formatAgeShort(age: number): string {
+  const months = Math.floor(age * 12 + 0.02);
+  if (months < 1) return 'Birth';
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  if (years === 0) return `${rest} m`;
+  return rest ? `${years} y ${rest} m` : `${years} y`;
+}
+
+/** "11 years", "7 months" */
+export function formatAgeLong(dateOfBirth: string, on = todayKey()): string {
+  const birth = parseDay(dateOfBirth);
+  const at = parseDay(on);
+  let months = (at.getFullYear() - birth.getFullYear()) * 12 + at.getMonth() - birth.getMonth();
+  if (at.getDate() < birth.getDate()) months -= 1;
+  months = Math.max(0, months);
+  return months < 24 ? plural(months, 'month') : `${Math.floor(months / 12)} years`;
+}
+
+// ---------------------------------------------------------------- Illness
+
+export const ILLNESS_LABELS: Record<IllnessType, string> = {
+  strep: 'Strep throat',
+  flu: 'Flu',
+  cold: 'Cold',
+  ear_infection: 'Ear infection',
+  stomach_bug: 'Stomach bug',
+  covid: 'COVID',
+  rsv: 'RSV',
+  croup: 'Croup',
+  pink_eye: 'Pink eye',
+  hand_foot_mouth: 'Hand, foot and mouth',
+  other: 'Other illness',
+};
+
+/** Lowercases the first letter unless the word is an acronym. */
+export function lowerFirst(text: string): string {
+  return /^[A-Z]{2}/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+export function illnessTitle(types: IllnessType[] | null | undefined): string {
+  if (!types?.length) return 'Illness';
+  return types
+    .map((t) => ILLNESS_LABELS[t] ?? t.replace(/_/g, ' '))
+    .map((label, i) => (i === 0 ? label : lowerFirst(label)))
+    .join(' and ');
+}
+
+export function isSickNow(illness: Illness): boolean {
+  return !illness.end_date && !isFutureDate(illness.start_date);
+}
+
+/** Days sick so far, counting the first day as one. */
+export function illnessDays(illness: Illness): number {
+  const end = illness.end_date ?? todayKey();
+  return Math.max(1, daysBetween(illness.start_date, end) + 1);
+}
+
+/** "Oct 19 to 27", "Oct 30 to Nov 2" */
+export function illnessSpan(illness: Illness): string {
+  if (!illness.end_date) return isSickNow(illness) ? 'Sick now' : formatDay(illness.start_date);
+  const start = parseDay(illness.start_date);
+  const end = parseDay(illness.end_date);
+  if (start.getTime() === end.getTime()) return formatDay(illness.start_date);
+  const sameMonth =
+    start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
+  if (sameMonth && getDateFormat() === 'MM/DD/YYYY') {
+    const year = end.getFullYear() === new Date().getFullYear() ? '' : `, ${end.getFullYear()}`;
+    return `${MONTHS[start.getMonth()]} ${start.getDate()} to ${end.getDate()}${year}`;
+  }
+  return `${formatDay(illness.start_date)} to ${formatDay(illness.end_date)}`;
+}
+
+/** Who was sick on each day from `from` to `to`. Ongoing illnesses count through today. */
+export function sickDays(illnesses: Illness[], from: string, to: string): Map<string, Set<number>> {
+  const days = new Map<string, Set<number>>();
+  const today = todayKey();
+  for (const illness of illnesses) {
+    const start = illness.start_date.split('T')[0];
+    const end = (illness.end_date ?? today).split('T')[0];
+    const last = [end, to, today].sort()[0];
+    const day = parseDay(start > from ? start : from);
+    for (let key = toDayKey(day); key <= last; key = toDayKey(day)) {
+      const who = days.get(key) ?? new Set<number>();
+      who.add(illness.person_id);
+      days.set(key, who);
+      day.setDate(day.getDate() + 1);
+    }
+  }
+  return days;
+}
+
+// ---------------------------------------------------------------- Visits
+
+const DENTAL_LABELS: Record<string, string> = {
+  checkup: 'Dental checkup',
+  cleaning: 'Cleaning',
+  filling: 'Filling',
+  extraction: 'Extraction',
+  xray: 'Dental X-ray',
+  fluoride: 'Fluoride treatment',
+  sealant: 'Sealant',
+  orthodontic: 'Orthodontist',
+  emergency: 'Dental emergency',
+};
+
+const FALLBACK_TITLES: Record<VisitType, string> = {
+  wellness: 'Checkup',
+  sick: 'Sick visit',
+  injury: 'Injury visit',
+  vision: 'Eye exam',
+  dental: 'Dental visit',
+};
+
+/** What the visit was, in a few words: its title, or the illness, injury or procedure. */
+export function visitTitle(visit: Visit): string {
+  if (visit.title?.trim()) return visit.title.trim();
+  if (visit.visit_type === 'sick') {
+    const types = visit.illnesses?.length
+      ? visit.illnesses
+      : visit.illness_type
+        ? [visit.illness_type]
+        : [];
+    if (types.length) return illnessTitle(types);
+  }
+  if (visit.visit_type === 'injury' && visit.injury_type?.trim()) {
+    const text = visit.injury_type.trim();
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+  if (visit.visit_type === 'dental' && visit.dental_procedure_type) {
+    return DENTAL_LABELS[visit.dental_procedure_type] ?? FALLBACK_TITLES.dental;
+  }
+  return FALLBACK_TITLES[visit.visit_type] ?? 'Visit';
+}
+
+/** The one thing worth seeing in a list: time if it's coming up, otherwise the result. */
+export function visitFact(visit: Visit): string {
+  if (isUpcoming(visit)) return visit.visit_time ? formatTime(visit.visit_time) : '';
+  if (visit.temperature) return `${visit.temperature}°F`;
+  const size = [
+    visit.height_value ? formatHeight(visit.height_value) : '',
+    visit.weight_value ? formatWeight(visit.weight_value, visit.weight_ounces) : '',
+  ].filter(Boolean);
+  if (size.length) return size.join(', ');
+  if (visit.visit_type === 'dental' && visit.cavities_found != null) {
+    return visit.cavities_found === 0
+      ? 'No cavities'
+      : plural(visit.cavities_found, 'cavity', 'cavities');
+  }
+  if (visit.visit_type === 'injury' && visit.injury_location) return visit.injury_location;
+  if (visit.ordered_glasses) return 'Ordered glasses';
+  if (visit.ordered_contacts) return 'Ordered contacts';
+  return '';
+}
+
+export function visitPlace(visit: Visit): string {
+  return [visit.location, visit.doctor_name].filter(Boolean).join(', ');
+}
+
+/** Still ahead: a later date, or today or later with nothing recorded yet. */
+export function isUpcoming(visit: Visit): boolean {
+  if (isFutureDate(visit.visit_date)) return true;
+  return visit.visit_date.split('T')[0] === todayKey() && !visitHasOutcomeData(visit);
+}
+
+export function byDateDesc(a: Visit, b: Visit): number {
+  return (
+    b.visit_date.localeCompare(a.visit_date) ||
+    (b.visit_time ?? '').localeCompare(a.visit_time ?? '') ||
+    b.id - a.id
+  );
+}
+
+export function visitTypeLabel(type: VisitType): string {
+  return VISIT_TYPE_LABELS[type] ?? 'Visit';
+}
+
+// ---------------------------------------------------------------- Home
+
+/** One plain sentence about who is sick right now. */
+export function familyHeadline(people: Person[], illnesses: Illness[]): string {
+  const names = new Map(people.map((p) => [p.id, p.name]));
+  const sick = illnesses.filter((i) => isSickNow(i) && names.has(i.person_id));
+  const sickIds = [...new Set(sick.map((i) => i.person_id))];
+  if (people.length === 0) return 'Welcome to Trajectory';
+  if (sickIds.length === 0) {
+    return people.length === 1 ? `${people[0].name} is healthy` : 'Everyone is healthy';
+  }
+  if (sickIds.length > 1) {
+    return `${joinNames(sickIds.map((id) => names.get(id) as string))} are sick`;
+  }
+  const illness = sick[0];
+  const known = illness.illness_types?.some((t) => t !== 'other');
+  const what = known ? ` of ${lowerFirst(illnessTitle(illness.illness_types))}` : '';
+  const first = `${names.get(sickIds[0])} is on day ${illnessDays(illness)}${what || ' of being sick'}`;
+  return people.length === 1 ? first : `${first}. No one else is sick.`;
+}

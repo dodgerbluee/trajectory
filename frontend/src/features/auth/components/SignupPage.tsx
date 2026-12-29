@@ -1,282 +1,287 @@
-import { useState, FormEvent } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { useAuth as useAuthContext } from '../../../contexts/AuthContext';
-import FormField, { FormFieldHint } from '@shared/components/FormField';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { LuCheck, LuCircle } from 'react-icons/lu';
+import { useAuth } from '@/contexts/AuthContext';
 import Button from '@shared/components/Button';
-import ErrorMessage from '@shared/components/ErrorMessage';
-import Card from '@shared/components/Card';
-import { ApiClientError } from '@lib/api-client';
-import styles from './SignupPage.module.css';
+import FormField from '@shared/components/FormField';
+import LoadingSpinner from '@shared/components/LoadingSpinner';
+import PasswordField from '@shared/components/PasswordField';
+import { ApiClientError, authApi, completeOnboarding, invitesApi } from '@lib/api-client';
+import AuthLayout from './AuthLayout';
+import styles from './AuthLayout.module.css';
 
+const PASSWORD_RULES: [string, (p: string) => boolean][] = [
+  ['8 characters', (p) => p.length >= 8],
+  ['A lowercase letter', (p) => /[a-z]/.test(p)],
+  ['An uppercase letter', (p) => /[A-Z]/.test(p)],
+  ['A number', (p) => /[0-9]/.test(p)],
+  ['A symbol', (p) => /[^a-zA-Z0-9]/.test(p)],
+];
+
+const messageOf = (err: unknown, fallback: string) =>
+  err instanceof ApiClientError && err.message ? err.message : fallback;
+
+/**
+ * Creates an account. The very first one on a new server needs a code from the
+ * server's logs. With `?invite=` the new account joins that family.
+ */
 function SignupPage() {
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { isAuthenticated } = useAuth();
+  const [step, setStep] = useState<'checking' | 'code' | 'form'>('checking');
+  const [code, setCode] = useState<string>();
+  const [creating, setCreating] = useState(false);
+  const [codeProblem, setCodeProblem] = useState<string | null>(null);
+  const invite = useSearchParams()[0].get('invite');
 
-  const { register, isAuthenticated } = useAuthContext();
-  const navigate = useNavigate();
+  useEffect(() => {
+    let active = true;
+    const check = async () => {
+      try {
+        const { data } = await authApi.getRegistrationCodeRequired();
+        if (!active) return;
+        if (!data.requiresCode) return setStep('form');
+        setStep('code');
+        try {
+          await authApi.generateRegistrationCode();
+        } catch (err) {
+          if (active) setCodeProblem(messageOf(err, 'The server could not make a code. Check its logs.'));
+        }
+      } catch {
+        // Can't tell. The server still refuses if a code was needed.
+        if (active) setStep('form');
+      }
+    };
+    void check();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  if (isAuthenticated) {
-    navigate('/', { replace: true });
-    return null;
+  // While creating, the form decides where to go once the account exists
+  if (isAuthenticated && !creating) {
+    return <Navigate to={invite ? `/invite?token=${encodeURIComponent(invite)}` : '/'} replace />;
   }
 
-  const hasPassword = password.length > 0;
-  const hasConfirmPassword = confirmPassword.length > 0;
-  const passwordsMatch = hasPassword && hasConfirmPassword && password === confirmPassword;
-  const showPasswordMismatch = hasConfirmPassword && password !== confirmPassword;
-  const hasLowercase = /[a-z]/.test(password);
-  const hasUppercase = /[A-Z]/.test(password);
-  const hasNumber = /[0-9]/.test(password);
-  const hasSpecial = /[^a-zA-Z0-9]/.test(password);
-  const hasMinLength = password.length >= 8;
-  const passwordMeetsRequirements =
-    hasMinLength && hasLowercase && hasUppercase && hasNumber && hasSpecial;
-  const passwordRequirements = [
-    { label: 'At least 8 characters', met: hasMinLength },
-    { label: 'One lowercase letter', met: hasLowercase },
-    { label: 'One uppercase letter', met: hasUppercase },
-    { label: 'One number', met: hasNumber },
-    { label: 'One special character', met: hasSpecial },
-  ];
+  const signIn = (
+    <p className={styles.foot}>
+      Already have an account?{' '}
+      <Link
+        to="/login"
+        state={invite ? { from: `/invite?token=${encodeURIComponent(invite)}` } : undefined}
+      >
+        Sign in
+      </Link>
+    </p>
+  );
 
-  const validateForm = (): boolean => {
-    const newErrors: Record<string, string> = {};
-
-    if (!username.trim()) {
-      newErrors.username = 'Username is required';
-    } else if (username.trim().length < 2) {
-      newErrors.username = 'Username must be at least 2 characters';
-    }
-
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      newErrors.email = 'Invalid email format';
-    }
-
-    if (!password) {
-      newErrors.password = 'Password is required';
-    } else if (password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters';
-    } else {
-      const hasLower = /[a-z]/.test(password);
-      const hasUpper = /[A-Z]/.test(password);
-      const hasNumber = /[0-9]/.test(password);
-      const hasSpecial = /[^a-zA-Z0-9]/.test(password);
-
-      if (!hasLower || !hasUpper || !hasNumber || !hasSpecial) {
-        newErrors.password = 'Password must contain uppercase, lowercase, number, and special character';
-      }
-    }
-
-    if (!confirmPassword) {
-      newErrors.confirmPassword = 'Please confirm your password';
-    } else if (password !== confirmPassword) {
-      newErrors.confirmPassword = 'Passwords do not match';
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setError(null);
-    setErrors({});
-
-    if (!validateForm()) {
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      await register(email, password, username);
-      navigate('/', { replace: true, state: { justRegistered: true } });
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        if (err.statusCode === 409) {
-          setError('An account with this email already exists');
-        } else if (err.statusCode === 400) {
-          setError(err.message || 'Invalid registration data. Please check your input.');
-        } else {
-          setError(err.message || 'Registration failed. Please try again.');
+  if (step === 'checking') {
+    return (
+      <AuthLayout title="Create your account">
+        <LoadingSpinner />
+      </AuthLayout>
+    );
+  }
+  if (step === 'code') {
+    return (
+      <AuthLayout
+        title="Set up Trajectory"
+        subtitle={
+          <>
+            This is the first account, so it needs the code from the server’s logs. With Docker, run{' '}
+            <code>docker compose logs</code> and look for XXXX-XXXX-XXXX.
+          </>
         }
-      } else {
-        setError('An unexpected error occurred. Please try again.');
-      }
-    } finally {
-      setLoading(false);
+      >
+        <CodeForm
+          initialProblem={codeProblem}
+          onVerified={(verified) => {
+            setCode(verified);
+            setStep('form');
+          }}
+        />
+      </AuthLayout>
+    );
+  }
+  return (
+    <AuthLayout
+      title="Create your account"
+      subtitle={invite ? 'Then you’ll join the family that invited you.' : undefined}
+    >
+      <AccountForm code={code} invite={invite} creating={creating} setCreating={setCreating} />
+      {signIn}
+    </AuthLayout>
+  );
+}
+
+/** Characters the server uses in codes: none that look alike. */
+const CODE_CHARS = /[^2-9A-HJ-NP-Za-km-z]/g;
+
+function CodeForm({
+  initialProblem,
+  onVerified,
+}: {
+  initialProblem: string | null;
+  onVerified: (code: string) => void;
+}) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setProblem(null);
+    try {
+      await authApi.verifyRegistrationCode(code);
+      onVerified(code);
+    } catch (err) {
+      setProblem(messageOf(err, 'That code didn’t work.'));
+      setBusy(false);
     }
   };
 
   return (
-    <div className={styles.root}>
-      <div className={styles.container}>
-        <Card className={styles.card}>
-          <div className={styles.header}>
-            <img 
-              src="/logo/trajectory.png" 
-              alt="Trajectory Logo" 
-              className={styles.logo}
-            />
-            <h1 className={styles.title}>Create Account</h1>
-            <p className={styles.subtitle}>Sign up for Trajectory</p>
-          </div>
+    <form onSubmit={(e) => void submit(e)} className={styles.form} noValidate>
+      <FormField
+        label="Code"
+        type="text"
+        value={code}
+        placeholder="XXXX-XXXX-XXXX"
+        onChange={(e) =>
+          setCode((e.target.value.replace(CODE_CHARS, '').slice(0, 12).match(/.{1,4}/g) ?? []).join('-'))
+        }
+        autoComplete="one-time-code"
+        autoCapitalize="none"
+        autoFocus
+        disabled={busy}
+      />
+      {(problem ?? initialProblem) && (
+        <p role="alert" className={styles.alert}>
+          {problem ?? initialProblem}
+        </p>
+      )}
+      <Button type="submit" size="lg" fullWidth disabled={busy || !code}>
+        {busy ? 'Checking…' : 'Continue'}
+      </Button>
+    </form>
+  );
+}
 
-          {error && (
-            <ErrorMessage 
-              message={error} 
-              onRetry={() => setError(null)}
-            />
-          )}
+interface AccountFormProps {
+  code?: string;
+  invite: string | null;
+  creating: boolean;
+  setCreating: (creating: boolean) => void;
+}
 
-          <form onSubmit={handleSubmit} className={styles.form} noValidate>
-            <FormField
-              label="Username"
-              type="text"
-              value={username}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setUsername(e.target.value)}
-              error={errors.username}
-              required
-              autoComplete="username"
-              autoFocus
-              enterKeyHint="next"
-              disabled={loading}
-              aria-describedby={errors.username ? 'username-error' : undefined}
-            />
+function AccountForm({ code, invite, creating, setCreating }: AccountFormProps) {
+  const { register, checkAuth } = useAuth();
+  const navigate = useNavigate();
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [problem, setProblem] = useState<string | null>(null);
 
-            <FormField
-              label="Email Address"
-              type="email"
-              value={email}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
-              error={errors.email}
-              autoComplete="email"
-              enterKeyHint="next"
-              disabled={loading}
-              aria-describedby={errors.email ? 'email-error' : undefined}
-            />
+  const validate = useCallback(() => {
+    const found: Record<string, string> = {};
+    if (username.trim().length < 2) found.username = 'Use at least 2 characters.';
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      found.email = 'That doesn’t look like an email address.';
+    }
+    if (!PASSWORD_RULES.every(([, met]) => met(password))) found.password = 'Your password needs everything below.';
+    else if (password !== again) found.again = 'The passwords don’t match.';
+    setErrors(found);
+    return Object.keys(found).length === 0;
+  }, [username, email, password, again]);
 
-            <div className={styles.passwordField}>
-              <label htmlFor="password" className={styles.passwordLabel}>
-                Password
-                <span className={styles.requiredIndicator}>*</span>
-              </label>
-              <div className={styles.passwordInputWrapper}>
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  className={`${styles.passwordInput} ${errors.password ? 'error' : ''}`}
-                  value={password}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
-                  required
-                  autoComplete="new-password"
-                  enterKeyHint="next"
-                  disabled={loading}
-                  aria-describedby={errors.password ? 'password-error' : undefined}
-                />
-                <button
-                  type="button"
-                  className={styles.passwordToggle}
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  tabIndex={-1}
-                >
-                  {showPassword ? '👁️' : '👁️‍🗨️'}
-                </button>
-              </div>
-              {errors.password && (
-                <span className={styles.passwordError} id="password-error">
-                  {errors.password}
-                </span>
-              )}
-              <FormFieldHint>
-                Password must include all of the following:
-              </FormFieldHint>
-              <ul className={styles.passwordRequirements} aria-live="polite">
-                {passwordRequirements.map((requirement) => (
-                  <li
-                    key={requirement.label}
-                    className={requirement.met ? styles.requirementMet : styles.requirementPending}
-                  >
-                    <span className={styles.requirementIcon} aria-hidden>
-                      {requirement.met ? '✓' : '•'}
-                    </span>
-                    {requirement.label}
-                  </li>
-                ))}
-              </ul>
-            </div>
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setProblem(null);
+    if (!validate()) return;
+    setCreating(true);
+    try {
+      await register(email.trim(), password, username.trim(), code);
+    } catch (err) {
+      setProblem(
+        err instanceof ApiClientError && err.statusCode === 409
+          ? 'Someone already uses that username or email.'
+          : messageOf(err, 'Could not create the account. Please try again.')
+      );
+      setCreating(false);
+      return;
+    }
+    if (invite) {
+      try {
+        const { data } = await invitesApi.accept(invite);
+        // They have a family now, so the tour that creates one would only confuse
+        await completeOnboarding().then(checkAuth).catch(() => undefined);
+        navigate('/', { replace: true, state: { message: `You joined ${data.family_name ?? 'the family'}.` } });
+      } catch {
+        // The account exists now, so the invite page can explain and retry
+        navigate(`/invite?token=${encodeURIComponent(invite)}`, { replace: true });
+      }
+      return;
+    }
+    navigate('/', { replace: true });
+  };
 
-            <div className={styles.passwordField}>
-              <label htmlFor="confirmPassword" className={styles.passwordLabel}>
-                Confirm Password
-                <span className={styles.requiredIndicator}>*</span>
-              </label>
-              <div className={styles.passwordInputWrapper}>
-                <input
-                  id="confirmPassword"
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  className={`${styles.passwordInput} ${errors.confirmPassword || showPasswordMismatch ? 'error' : ''}`}
-                  value={confirmPassword}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirmPassword(e.target.value)}
-                  required
-                  autoComplete="new-password"
-                  enterKeyHint="go"
-                  disabled={loading}
-                  aria-describedby={errors.confirmPassword ? 'confirm-password-error' : undefined}
-                />
-                <button
-                  type="button"
-                  className={styles.passwordToggle}
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                  tabIndex={-1}
-                >
-                  {showConfirmPassword ? '👁️' : '👁️‍🗨️'}
-                </button>
-              </div>
-              {errors.confirmPassword && (
-                <span className={styles.passwordError} id="confirm-password-error">
-                  {errors.confirmPassword}
-                </span>
-              )}
-              {!errors.confirmPassword && showPasswordMismatch && (
-                <span className={styles.passwordStatusMismatch}>Passwords do not match</span>
-              )}
-              {!errors.confirmPassword && passwordsMatch && (
-                <span className={styles.passwordStatusMatch}>Passwords match</span>
-              )}
-            </div>
-
-            <Button
-              type="submit"
-              variant="primary"
-              fullWidth
-              disabled={loading || showPasswordMismatch || !passwordMeetsRequirements}
-              className={styles.button}
-            >
-              {loading ? 'Creating account...' : 'Sign Up'}
-            </Button>
-          </form>
-
-          <div className={styles.footer}>
-            <p>
-              Already have an account?{' '}
-              <Link to="/login" className={styles.registerLink}>
-                Sign in
-              </Link>
-            </p>
-          </div>
-        </Card>
-      </div>
-    </div>
+  return (
+    <form onSubmit={(e) => void submit(e)} className={styles.form} noValidate>
+      <FormField
+        label="Username"
+        type="text"
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+        error={errors.username}
+        autoComplete="username"
+        autoCapitalize="none"
+        autoFocus
+        disabled={creating}
+      />
+      <FormField
+        label="Email (optional)"
+        type="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        error={errors.email}
+        autoComplete="email"
+        disabled={creating}
+      />
+      <PasswordField
+        label="Password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        error={errors.password}
+        autoComplete="new-password"
+        disabled={creating}
+      />
+      <ul className={styles.checks} aria-label="Password needs">
+        {PASSWORD_RULES.map(([label, met]) => (
+          <li key={label} data-met={met(password) || undefined}>
+            {met(password) ? <LuCheck aria-label="Done:" /> : <LuCircle aria-label="Missing:" />}
+            {label}
+          </li>
+        ))}
+      </ul>
+      <PasswordField
+        label="Password again"
+        value={again}
+        onChange={(e) => setAgain(e.target.value)}
+        error={errors.again}
+        autoComplete="new-password"
+        disabled={creating}
+      />
+      {problem && (
+        <p role="alert" className={styles.alert}>
+          {problem}
+        </p>
+      )}
+      <Button type="submit" size="lg" fullWidth disabled={creating}>
+        {creating ? 'Creating…' : 'Create account'}
+      </Button>
+    </form>
   );
 }
 

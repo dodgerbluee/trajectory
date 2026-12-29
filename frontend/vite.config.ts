@@ -135,7 +135,6 @@ export default defineConfig({
       '@features': resolve(import.meta.dirname, 'src/features'),
       '@shared': resolve(import.meta.dirname, 'src/shared'),
       '@lib': resolve(import.meta.dirname, 'src/shared/lib'),
-      '@visit-form': resolve(import.meta.dirname, 'src/features/visits/visit-form'),
     },
   },
   build: {
@@ -147,13 +146,11 @@ export default defineConfig({
         // app chunk stays small and vendor chunks can be cached separately.
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
-          if (id.includes('/recharts/') || id.includes('/d3-')) return 'vendor-recharts';
           if (
             id.includes('/react-icons/') ||
             id.includes('/@hugeicons/')
           ) return 'vendor-icons';
           if (id.includes('/react-easy-crop/')) return 'vendor-crop';
-          if (id.includes('/date-fns/')) return 'vendor-date-fns';
           if (
             id.includes('/react/') ||
             id.includes('/react-dom/') ||

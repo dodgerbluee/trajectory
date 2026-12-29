@@ -1,0 +1,38 @@
+.root {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.chip {
+  min-height: 36px;
+  padding: 0 var(--spacing-sm-plus);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-touch);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.chip:hover:not(:disabled) {
+  background-color: var(--color-background-card);
+}
+
+.chip[aria-pressed='true'] {
+  border-color: transparent;
+  color: var(--color-link);
+  background-color: var(--color-primary-light);
+}
+
+.chip:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@media (max-width: 767.98px) {
+  .chip {
+    min-height: 44px;
+  }
+}

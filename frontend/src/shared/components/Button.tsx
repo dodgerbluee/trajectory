@@ -1,16 +1,20 @@
-import { ReactNode, ButtonHTMLAttributes } from 'react';
+import { forwardRef } from 'react';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Button as RadixButton, type ButtonProps as RadixButtonProps } from '@radix-ui/themes';
 import styles from './Button.module.css';
 
-interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'color'> {
+interface ButtonLook {
   children: ReactNode;
   variant?: 'primary' | 'secondary' | 'tertiary' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   fullWidth?: boolean;
 }
 
+type ButtonProps = ButtonLook & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'color'>;
+
 const VARIANTS: Record<
-  NonNullable<ButtonProps['variant']>,
+  NonNullable<ButtonLook['variant']>,
   Pick<RadixButtonProps, 'variant' | 'color' | 'highContrast'>
 > = {
   primary: { variant: 'solid' },
@@ -21,22 +25,39 @@ const VARIANTS: Record<
 
 const SIZES = { sm: '2', md: '2', lg: '3' } as const;
 
-function Button({
-  children,
-  variant = 'primary',
-  size = 'md',
-  fullWidth = false,
-  className = '',
-  ...props
-}: ButtonProps) {
+function look({ variant = 'primary', size = 'md', fullWidth, className }: Omit<ButtonLook, 'children'> & { className?: string }) {
+  return {
+    ...VARIANTS[variant],
+    size: SIZES[size],
+    className: [styles.root, fullWidth && styles.fullWidth, className].filter(Boolean).join(' '),
+  };
+}
+
+const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { children, variant, size, fullWidth, className, ...props },
+  ref
+) {
   return (
-    <RadixButton
-      {...VARIANTS[variant]}
-      size={SIZES[size]}
-      className={[styles.root, fullWidth && styles.fullWidth, className].filter(Boolean).join(' ')}
-      {...props}
-    >
+    <RadixButton ref={ref} {...look({ variant, size, fullWidth, className })} {...props}>
       {children}
+    </RadixButton>
+  );
+});
+
+interface LinkButtonProps extends ButtonLook {
+  to: string;
+  state?: unknown;
+  className?: string;
+  'aria-label'?: string;
+}
+
+/** A link that looks like a button. Use it whenever pressing goes to another page. */
+export function LinkButton({ children, to, state, variant, size, fullWidth, className, ...props }: LinkButtonProps) {
+  return (
+    <RadixButton asChild {...look({ variant, size, fullWidth, className })}>
+      <Link to={to} state={state} {...props}>
+        {children}
+      </Link>
     </RadixButton>
   );
 }

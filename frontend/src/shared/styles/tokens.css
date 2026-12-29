@@ -22,6 +22,15 @@
   --color-surface-subtle: #fafaf9;
   --color-surface-hover: #ebebe9;
   --color-link: color-mix(in srgb, var(--accent-11) 84%, black);
+  /* Charts: one accent hue, light to dark */
+  --chart-line: var(--color-link);
+  --chart-bar: var(--accent-8);
+  --chart-band: #eeeeec;
+  --chart-muted: #c4c4c0;
+  --heat-0: #ececea;
+  --heat-1: var(--accent-6);
+  --heat-2: var(--accent-8);
+  --heat-3: var(--accent-11);
   /* Colors – Primary */
   --color-primary: var(--accent-9);
   --color-primary-hover: var(--accent-10);
@@ -239,6 +248,10 @@
   --color-sick-light: #3d2421;
   --color-sick: #f0a093;
   --color-surface-hover: #25282d;
+  --chart-band: #212429;
+  --chart-muted: #4b5057;
+  --heat-0: #23262a;
+  --heat-1: var(--accent-5);
   --color-link: var(--accent-11);
   --color-background: #121315;
   --color-background-card: #1a1c1f;

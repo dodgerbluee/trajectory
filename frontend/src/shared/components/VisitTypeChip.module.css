@@ -1,0 +1,22 @@
+.chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon {
+  flex: none;
+}
+
+.wellness { color: var(--color-wellness); }
+.sick { color: var(--color-sick); }
+.injury { color: var(--color-injury); }
+.vision { color: var(--color-vision); }
+.dental { color: var(--color-dental); }
+
+.wellnessFill { background-color: var(--color-wellness-light); }
+.sickFill { background-color: var(--color-sick-light); }
+.injuryFill { background-color: var(--color-injury-light); }
+.visionFill { background-color: var(--color-vision-light); }
+.dentalFill { background-color: var(--color-dental-light); }

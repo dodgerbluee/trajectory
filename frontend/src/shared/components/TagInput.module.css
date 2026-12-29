@@ -45,19 +45,18 @@
   align-items: center;
   gap: var(--spacing-xs);
   padding: var(--spacing-xs) var(--spacing-sm);
-  background-color: var(--color-primary-500);
-  color: var(--color-text-inverse);
+  background-color: var(--color-surface-hover);
+  color: var(--color-text-primary);
   border-radius: var(--radius-pill);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
-  border: 2px solid var(--color-primary-500);
   white-space: nowrap;
 }
 
 .tagRemove {
   background: none;
   border: none;
-  color: var(--color-text-inverse);
+  color: var(--color-text-secondary);
   cursor: pointer;
   font-size: var(--font-size-xl);
   line-height: 1;
@@ -73,5 +72,5 @@
 }
 
 .tagRemove:hover {
-  background-color: var(--color-overlay-on-primary);
+  color: var(--color-text-primary);
 }
