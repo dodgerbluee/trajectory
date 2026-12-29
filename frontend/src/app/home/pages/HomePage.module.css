@@ -18,7 +18,7 @@
   }
 
   .grid > .family,
-  .grid > :nth-child(3) {
+  .grid > .growth {
     grid-column: 1 / -1;
   }
 }

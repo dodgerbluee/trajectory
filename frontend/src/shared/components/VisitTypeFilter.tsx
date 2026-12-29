@@ -3,16 +3,19 @@ import { LuChevronDown, LuListFilter } from 'react-icons/lu';
 import Button from './Button';
 import { VisitTypeIcon } from './VisitTypeChip';
 import { VISIT_TYPE_LABELS } from '@lib/visit-labels';
-import type { VisitType } from '@shared/types/api';
+import type { Visit, VisitType } from '@shared/types/api';
 
 export const VISIT_TYPES = Object.keys(VISIT_TYPE_LABELS) as VisitType[];
 
 interface VisitTypeFilterProps {
   value: VisitType | null;
   onChange: (type: VisitType | null) => void;
+  /** What each choice is counted from. */
+  visits: Visit[];
 }
 
-function VisitTypeFilter({ value, onChange }: VisitTypeFilterProps) {
+function VisitTypeFilter({ value, onChange, visits }: VisitTypeFilterProps) {
+  const count = (type: VisitType) => visits.filter((v) => v.visit_type === type).length;
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
@@ -27,10 +30,10 @@ function VisitTypeFilter({ value, onChange }: VisitTypeFilterProps) {
           value={value ?? 'all'}
           onValueChange={(v) => onChange(v === 'all' ? null : (v as VisitType))}
         >
-          <DropdownMenu.RadioItem value="all">All types</DropdownMenu.RadioItem>
+          <DropdownMenu.RadioItem value="all">All types ({visits.length})</DropdownMenu.RadioItem>
           {VISIT_TYPES.map((type) => (
             <DropdownMenu.RadioItem key={type} value={type}>
-              {VISIT_TYPE_LABELS[type]}
+              {VISIT_TYPE_LABELS[type]} ({count(type)})
             </DropdownMenu.RadioItem>
           ))}
         </DropdownMenu.RadioGroup>

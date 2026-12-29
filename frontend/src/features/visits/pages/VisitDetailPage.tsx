@@ -23,12 +23,14 @@ import { formatTime } from '@lib/date-utils';
 import {
   formatDay,
   formatHeight,
+  formatPower,
   formatWeight,
   illnessDays,
   illnessTitle,
   isSickNow,
   isUpcoming,
   lowerFirst,
+  needsResults,
   visitTitle,
   visitTypeLabel,
 } from '@lib/health';
@@ -85,7 +87,13 @@ function VisitDetailPage() {
           <PersonAvatar avatar={person.avatar} gender={person.gender} alt="" className={ui.avatarLg} />
         }
         title={title}
-        note={upcoming && <span className={ui.badge}>Upcoming</span>}
+        note={
+          upcoming ? (
+            <span className={ui.badge}>Upcoming</span>
+          ) : (
+            needsResults(visit) && <span className={`${ui.badge} ${ui.badgeDue}`}>Needs results</span>
+          )
+        }
         subtitle={
           <span className={detail.meta}>
             <span className={detail.metaItem}>
@@ -379,10 +387,6 @@ function Measurements({ visit }: { visit: Visit }) {
 const hasValues = (eye: EyeRefraction | undefined) =>
   !!eye && (eye.sphere != null || eye.cylinder != null || eye.axis != null);
 
-/** Lens powers are always written with a sign and two decimals. */
-const power = (value: number | null) =>
-  value == null ? '' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
-
 function Vision({ visit }: { visit: Visit }) {
   const refraction = visit.vision_refraction;
   const eyes = (
@@ -412,8 +416,8 @@ function Vision({ visit }: { visit: Visit }) {
             {eyes.map(([name, eye]) => (
               <tr key={name}>
                 <td className={ui.strong}>{name}</td>
-                <td className={ui.number}>{power(eye?.sphere ?? null)}</td>
-                <td className={ui.number}>{power(eye?.cylinder ?? null)}</td>
+                <td className={ui.number}>{formatPower(eye?.sphere ?? null)}</td>
+                <td className={ui.number}>{formatPower(eye?.cylinder ?? null)}</td>
                 <td className={ui.number}>{eye?.axis != null ? `${eye.axis}°` : ''}</td>
               </tr>
             ))}

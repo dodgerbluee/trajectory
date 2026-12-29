@@ -4,6 +4,7 @@ import FormField from '@shared/components/FormField';
 import SavePanel from '@shared/components/SavePanel';
 import { formatDay, todayKey, visitTitle } from '@lib/health';
 import type { Illness, IllnessType } from '@shared/types/api';
+import { temperatureProblem } from '@features/visits/visit-form/model';
 import IllnessFields from './IllnessFields';
 import SeverityPicker from './SeverityPicker';
 import styles from '@shared/styles/form.module.css';
@@ -65,7 +66,7 @@ function IllnessForm({ personId, illness, saveLabel, saving, onSave, onCancel, i
           ? 'Say when it started.'
           : value.end_date && value.end_date < value.start_date
             ? 'It can’t end before it started.'
-            : null;
+            : temperatureProblem(value.temperature);
     setProblem(found);
     if (!found) onSave({ ...value, visit_id: visitId });
   };

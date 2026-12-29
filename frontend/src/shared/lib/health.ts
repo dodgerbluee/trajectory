@@ -3,7 +3,7 @@
 import type { Illness, IllnessType, Person, Visit, VisitType } from '@shared/types/api';
 import { formatTime, getDateFormat, isFutureDate } from './date-utils';
 import { VISIT_TYPE_LABELS } from './visit-labels';
-import { visitHasOutcomeData } from './visit-utils';
+import { visitHasOutcomeData, visitHasResults } from './visit-utils';
 
 // ---------------------------------------------------------------- Dates
 
@@ -268,6 +268,52 @@ export function sickDays(illnesses: Illness[], from: string, to: string): Map<st
   return days;
 }
 
+/** 1 mild, 2 moderate, 3 severe. Unrated counts as mild. */
+export function severityLevel(severity: number | null): number {
+  return severity == null || severity <= 3 ? 1 : severity <= 6 ? 2 : 3;
+}
+
+/** The worst severity on each sick day. Null when it wasn't rated. */
+export function severityDays(illnesses: Illness[], from: string, to: string): Map<string, number | null> {
+  const worst = new Map<string, number | null>();
+  for (const illness of illnesses) {
+    for (const day of sickDays([illness], from, to).keys()) {
+      const before = worst.get(day);
+      worst.set(day, before == null ? illness.severity : Math.max(before, illness.severity ?? 0));
+    }
+  }
+  return worst;
+}
+
+export interface IllnessStats {
+  illnesses: number;
+  /** Everyone's days added together. */
+  sickDays: number;
+  /** Most people sick on one day. */
+  mostAtOnce: number;
+  worstSeverity: number | null;
+  /** First day with the most people sick or, for one person, the worst severity. */
+  worstDay: string | null;
+}
+
+export function illnessStats(illnesses: Illness[], from: string, to: string, onePerson: boolean): IllnessStats {
+  const days = sickDays(illnesses, from, to);
+  const counts = [...days.values()].map((who) => who.size);
+  const mostAtOnce = Math.max(0, ...counts);
+  const severity = severityDays(illnesses, from, to);
+  const worstSeverity = Math.max(0, ...[...severity.values()].map((s) => s ?? 0)) || null;
+  const worst = onePerson
+    ? [...severity].filter(([, s]) => s != null && s === worstSeverity).map(([day]) => day)
+    : [...days].filter(([, who]) => who.size > 1 && who.size === mostAtOnce).map(([day]) => day);
+  return {
+    illnesses: illnesses.filter((i) => sickDays([i], from, to).size > 0).length,
+    sickDays: counts.reduce((sum, n) => sum + n, 0),
+    mostAtOnce,
+    worstSeverity,
+    worstDay: worst.sort()[0] ?? null,
+  };
+}
+
 // ---------------------------------------------------------------- Visits
 
 const DENTAL_LABELS: Record<string, string> = {
@@ -338,7 +384,45 @@ export function visitPlace(visit: Visit): string {
 /** Still ahead: a later date, or today or later with nothing recorded yet. */
 export function isUpcoming(visit: Visit): boolean {
   if (isFutureDate(visit.visit_date)) return true;
-  return visit.visit_date.split('T')[0] === todayKey() && !visitHasOutcomeData(visit);
+  return visit.visit_date.split('T')[0] === todayKey() && nothingRecorded(visit);
+}
+
+/** The day has passed and no one has said how it went. */
+export function needsResults(visit: Visit): boolean {
+  return visit.visit_date.split('T')[0] < todayKey() && nothingRecorded(visit);
+}
+
+/** Blank, or booked ahead with a doctor and place and not touched since. */
+function nothingRecorded(visit: Visit): boolean {
+  if (!visitHasOutcomeData(visit)) return true;
+  if (visitHasResults(visit) || visit.has_attachments || !visit.updated_at) return false;
+  return toDayKey(new Date(visit.updated_at)) < visit.visit_date.split('T')[0];
+}
+
+/** Lens powers are always written with a sign and two decimals. */
+export function formatPower(value: number | null): string {
+  if (value == null) return '';
+  return `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
+}
+
+/** Everything else worth a mention in a list, after the main fact. */
+export function visitExtras(visit: Visit): string[] {
+  const { od, os } = visit.vision_refraction ?? {};
+  const lenses = [
+    od?.sphere != null && `right ${formatPower(od.sphere)}`,
+    os?.sphere != null && `left ${formatPower(os.sphere)}`,
+  ].filter(Boolean);
+  const lensText = lenses.join(', ');
+  return [
+    visit.vaccines_administered?.length && plural(visit.vaccines_administered.length, 'vaccine'),
+    visit.prescriptions?.length && plural(visit.prescriptions.length, 'prescription'),
+    lensText && lensText.charAt(0).toUpperCase() + lensText.slice(1),
+    visit.cavities_filled && `${plural(visit.cavities_filled, 'cavity', 'cavities')} filled`,
+    visit.xrays_taken && 'X-rays',
+    visit.fluoride_treatment && 'Fluoride',
+    visit.sealants_applied && 'Sealants',
+    ...(visit.tags ?? []),
+  ].filter((text): text is string => !!text);
 }
 
 export function byDateDesc(a: Visit, b: Visit): number {
