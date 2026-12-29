@@ -6,6 +6,13 @@
   gap: var(--spacing-sm) var(--spacing-md);
 }
 
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
 .list {
   max-height: 65vh;
   overflow-y: auto;

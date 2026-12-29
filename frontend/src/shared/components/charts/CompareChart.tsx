@@ -1,7 +1,7 @@
 import { useState, type PointerEvent } from 'react';
 import { useElementWidth } from '@shared/hooks';
 import type { ChartPoint } from './LineChart';
-import { linePath, niceTicks } from './scale';
+import { CHART_HEIGHT, linePath, nearestBy, niceTicks, readingsAt, yTickCount } from './scale';
 import styles from './charts.module.css';
 
 export interface CompareSeries {
@@ -23,10 +23,16 @@ interface CompareChartProps {
   xSteps: number[];
   formatY: (y: number) => string;
   formatX: (x: number) => string;
-  describe: (series: CompareSeries, point: ChartPoint) => string;
+  /** For the readout. */
+  formatValue: (y: number) => string;
+  formatAge: (x: number) => string;
   height?: number;
+  /** Makes the chart pressable, to open a bigger one. */
+  onExpand?: () => void;
 }
 
+/** Room to leave so the readout stays inside narrow charts. */
+const READOUT_WIDTH = 215;
 const PAD = { top: 10, right: 14, bottom: 24, left: 40 };
 
 /** Several people on one chart, each in their own color. The legend shows and hides them. */
@@ -41,11 +47,14 @@ function CompareChart({
   xSteps,
   formatY,
   formatX,
-  describe,
-  height = 170,
+  formatValue,
+  formatAge,
+  height = CHART_HEIGHT,
+  onExpand,
 }: CompareChartProps) {
   const { ref, width } = useElementWidth<HTMLDivElement>(320);
-  const [active, setActive] = useState<{ id: number; index: number } | null>(null);
+  /** The age being pointed at, always one that somebody was measured at. */
+  const [age, setAge] = useState<number | null>(null);
 
   const shown = series.filter((s) => !hidden.has(s.id));
   const all = shown.flatMap((s) => s.points);
@@ -53,7 +62,7 @@ function CompareChart({
   const ys = all.map((p) => p.y);
   const [xMin, xMax] = all.length ? [Math.min(...xs), Math.max(...xs)] : [0, 1];
   const yScale =
-    yTicks ?? (all.length ? niceTicks(Math.min(...ys), Math.max(...ys), 4, ySteps) : [0, 1]);
+    yTicks ?? (all.length ? niceTicks(Math.min(...ys), Math.max(...ys), yTickCount(height), ySteps) : [0, 1]);
   const [yLow, yHigh] = [yScale[0], yScale[yScale.length - 1]];
 
   const plotWidth = Math.max(40, width - PAD.left - PAD.right);
@@ -65,35 +74,25 @@ function CompareChart({
   );
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const [x, y] = [e.clientX - box.left, e.clientY - box.top];
-    let nearest: typeof active = null;
-    let best = Infinity;
-    for (const s of shown) {
-      s.points.forEach((p, index) => {
-        const distance = Math.hypot(X(p.x) - x, Y(p.y) - y);
-        if (distance < best) {
-          best = distance;
-          nearest = { id: s.id, index };
-        }
-      });
-    }
-    setActive(nearest);
+    const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+    const nearest = nearestBy(all, (p) => Math.abs(X(p.x) - x));
+    setAge(nearest?.x ?? null);
   };
 
-  const current = shown.find((s) => s.id === active?.id);
-  const point = current && active ? current.points[active.index] : undefined;
+  const readings = age == null ? [] : readingsAt(shown, age);
 
   return (
     <>
       <div
         ref={ref}
-        className={styles.chart}
+        className={`${styles.chart} ${onExpand ? styles.expandable : ''}`}
         style={{ height }}
         role="img"
         aria-label={label}
         onPointerMove={onPointerMove}
-        onPointerLeave={() => setActive(null)}
+        onPointerDown={onPointerMove}
+        onPointerLeave={(e) => e.pointerType !== 'touch' && setAge(null)}
+        onClick={onExpand}
       >
         {all.length > 0 && (
           <svg width={width} height={height} aria-hidden="true">
@@ -119,6 +118,9 @@ function CompareChart({
                 {formatX(t)}
               </text>
             ))}
+            {age != null && (
+              <line x1={X(age)} x2={X(age)} y1={PAD.top} y2={height - PAD.bottom} className={styles.cursor} />
+            )}
             {shown.map((s) => (
               <g key={s.id}>
                 <path
@@ -138,27 +140,41 @@ function CompareChart({
                 ))}
               </g>
             ))}
-            {current && point && (
-              <circle
-                cx={X(point.x)}
-                cy={Y(point.y)}
-                r={5.5}
-                className={styles.dot}
-                style={{ fill: current.color }}
-              />
+            {readings.map(
+              ({ series: s, point }) =>
+                point && (
+                  <circle
+                    key={s.id}
+                    cx={X(point.x)}
+                    cy={Y(point.y)}
+                    r={5.5}
+                    className={styles.dot}
+                    style={{ fill: s.color }}
+                  />
+                )
             )}
           </svg>
         )}
-        {current && point && (
+        {age != null && readings.length > 0 && (
           <div
-            className={styles.tooltip}
-            style={{
-              left: Math.min(Math.max(X(point.x), 96), Math.max(96, width - 96)),
-              top: Y(point.y) > 50 ? Y(point.y) - 12 : Y(point.y) + 40,
-            }}
+            className={styles.readout}
+            style={
+              X(age) > width / 2
+                ? { right: Math.max(0, Math.min(width - X(age) + 12, width - READOUT_WIDTH)) }
+                : { left: Math.max(0, Math.min(X(age) + 12, width - READOUT_WIDTH)) }
+            }
           >
-            <span className={styles.key} style={{ backgroundColor: current.color }} />
-            {describe(current, point)}
+            <div className={styles.readoutTitle}>Around {formatAge(age)}</div>
+            {readings.map(({ series: s, point }) => (
+              <div key={s.id} className={styles.reading}>
+                <span className={styles.key} style={{ backgroundColor: s.color }} />
+                <span className={styles.readingName}>{s.name}</span>
+                {point ? <b>{formatValue(point.y)}</b> : <span className={styles.noReading}>None</span>}
+                <span className={styles.readingAge}>
+                  {point && formatAge(point.x) !== formatAge(age) && `at ${formatAge(point.x)}`}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </div>

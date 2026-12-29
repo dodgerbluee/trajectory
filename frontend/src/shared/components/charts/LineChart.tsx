@@ -1,6 +1,6 @@
 import { useState, type PointerEvent } from 'react';
 import { useElementWidth } from '@shared/hooks';
-import { linePath, niceTicks } from './scale';
+import { linePath, niceTicks, yTickCount } from './scale';
 import styles from './charts.module.css';
 
 export interface ChartPoint {
@@ -26,6 +26,8 @@ interface LineChartProps {
   /** Text for the pointer readout. */
   describe: (point: ChartPoint, index: number) => string;
   height?: number;
+  /** Makes the chart pressable, to open a bigger one. */
+  onExpand?: () => void;
 }
 
 const PAD = { top: 10, right: 14, bottom: 24, left: 40 };
@@ -42,6 +44,7 @@ function LineChart({
   xSteps = [1, 2, 3, 5, 10, 20],
   describe,
   height = 150,
+  onExpand,
 }: LineChartProps) {
   const { ref, width } = useElementWidth<HTMLDivElement>(320);
   const [active, setActive] = useState<number | null>(null);
@@ -51,7 +54,7 @@ function LineChart({
   const ys = all.map((p) => p.y);
   const xMax = Math.max(...points.map((p) => p.x));
   const xMin = Math.min(...points.map((p) => p.x));
-  const yScale = yTicks ?? niceTicks(Math.min(...ys), Math.max(...ys), 4, ySteps);
+  const yScale = yTicks ?? niceTicks(Math.min(...ys), Math.max(...ys), yTickCount(height), ySteps);
   const [yLow, yHigh] = [yScale[0], yScale[yScale.length - 1]];
 
   const plotWidth = Math.max(40, width - PAD.left - PAD.right);
@@ -78,12 +81,14 @@ function LineChart({
   return (
     <div
       ref={ref}
-      className={styles.chart}
+      className={`${styles.chart} ${onExpand ? styles.expandable : ''}`}
       style={{ height }}
       role="img"
       aria-label={label}
       onPointerMove={onPointerMove}
-      onPointerLeave={() => setActive(null)}
+      onPointerDown={onPointerMove}
+      onPointerLeave={(e) => e.pointerType !== 'touch' && setActive(null)}
+      onClick={onExpand}
     >
       <svg width={width} height={height} aria-hidden="true">
         {band && (

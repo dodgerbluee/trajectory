@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Person, Visit } from '@shared/types/api';
@@ -68,5 +68,25 @@ describe('TrendsPage', () => {
     open();
     expect(screen.queryByRole('button', { name: 'Everyone' })).toBeNull();
     expect(screen.getByRole('img', { name: /^Height for Ada/ })).toBeInTheDocument();
+  });
+
+  it('lists everyone’s closest reading to the age under the pointer', () => {
+    open();
+    const chart = screen.getByRole('img', { name: /^Height by age/ });
+    fireEvent.pointerMove(chart, { clientX: 40 });
+    expect(within(chart).getByText(/^Around/)).toBeInTheDocument();
+    expect(within(chart).getByText('Ada')).toBeInTheDocument();
+    expect(within(chart).getByText('Ben')).toBeInTheDocument();
+    fireEvent.pointerLeave(chart);
+    expect(within(chart).queryByText(/^Around/)).toBeNull();
+  });
+
+  it('opens a bigger chart when one is pressed', () => {
+    open();
+    fireEvent.click(screen.getByRole('img', { name: /^Height by age/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Height' });
+    expect(within(dialog).getByRole('img', { name: /^Height by age/ })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
