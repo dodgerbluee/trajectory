@@ -44,7 +44,7 @@ function AppearanceTab() {
       </SettingRow>
       <SettingRow
         title="Accent color"
-        detail={`Buttons, links, selection and charts, on this device. Now ${accentName}.`}
+        detail={`Buttons, links, selection and charts. Now ${accentName}.`}
       >
         <div className={styles.swatches} role="group" aria-label="Accent color">
           {ACCENTS.map(({ id, label }) => (
