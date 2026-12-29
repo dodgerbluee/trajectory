@@ -8,6 +8,7 @@ import Dialog from './Dialog';
 import FormField from './FormField';
 import { useNotify } from '../hooks/useNotify';
 import { ApiClientError, visitsApi } from '@lib/api-client';
+import { formatDay, toDayKey } from '@lib/health';
 import ui from '../styles/ui.module.css';
 import styles from './FileList.module.css';
 
@@ -18,6 +19,7 @@ export interface StoredFile {
   file_size: number;
   /** After the size, e.g. the visit it belongs to. */
   detail?: string;
+  created_at?: string;
 }
 
 interface FileListProps {
@@ -72,6 +74,7 @@ function FileList({ files, onChanged }: FileListProps) {
                     {[
                       `${file.file_type === 'application/pdf' ? 'PDF' : 'Image'}, ${formatSize(file.file_size)}`,
                       file.detail,
+                      file.created_at && `Added ${formatDay(toDayKey(new Date(file.created_at)))}`,
                     ]
                       .filter(Boolean)
                       .join('. ')}

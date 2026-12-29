@@ -9,6 +9,8 @@ interface DayHeatmapProps {
   to: string;
   days: Map<string, Set<number>>;
   people: Person[];
+  /** Shade from 1 to 3 for each day. Without it, darker means more people. */
+  levels?: Map<string, number>;
   /** Makes sick days pressable. */
   onSelectDay?: (day: string) => void;
   selectedDay?: string | null;
@@ -17,8 +19,8 @@ interface DayHeatmapProps {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** One square per day, a column per week, darker when more people were sick. */
-function DayHeatmap({ from, to, days, people, onSelectDay, selectedDay, className = '' }: DayHeatmapProps) {
+/** One square per day, a column per week, darker when more people were sick or, with `levels`, sicker. */
+function DayHeatmap({ from, to, days, people, levels, onSelectDay, selectedDay, className = '' }: DayHeatmapProps) {
   const { cells, months, weeks } = useMemo(() => {
     const start = parseDay(from);
     const offset = start.getDay();
@@ -49,7 +51,7 @@ function DayHeatmap({ from, to, days, people, onSelectDay, selectedDay, classNam
           ))}
         {cells.map(({ key, column, row }) => {
           const who = days.get(key);
-          const level = Math.min(3, who?.size ?? 0);
+          const level = levels?.get(key) ?? Math.min(3, who?.size ?? 0);
           const style = { gridColumn: column, gridRow: row };
           if (!who) {
             return (
@@ -81,10 +83,13 @@ function DayHeatmap({ from, to, days, people, onSelectDay, selectedDay, classNam
   );
 }
 
-export function HeatmapLegend() {
+const PEOPLE_LEGEND = ['No one sick', '1 person', '2 people', '3 or more'];
+const SEVERITY_LEGEND = ['Not sick', 'Mild or not rated', 'Moderate', 'Severe'];
+
+export function HeatmapLegend({ severity = false }: { severity?: boolean }) {
   return (
     <ul className={styles.legend}>
-      {['No one sick', '1 person', '2 people', '3 or more'].map((text, i) => (
+      {(severity ? SEVERITY_LEGEND : PEOPLE_LEGEND).map((text, i) => (
         <li key={text}>
           <span className={`${styles.swatch} ${i ? styles[`heat${i}`] : ''}`} aria-hidden="true" />
           {text}

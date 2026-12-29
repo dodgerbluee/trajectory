@@ -5,7 +5,7 @@ import Button from '@shared/components/Button';
 import VisitTypeChip from '@shared/components/VisitTypeChip';
 import { useIsMobile } from '@shared/hooks';
 import { getDateFormat } from '@lib/date-utils';
-import { formatDay, isUpcoming, parseDay, visitFact, visitPlace, visitTitle } from '@lib/health';
+import { formatDay, isUpcoming, needsResults, parseDay, visitExtras, visitFact, visitPlace, visitTitle } from '@lib/health';
 import type { Person, Visit } from '@shared/types/api';
 import { PersonAvatar } from '@features/people/components';
 import ui from '@shared/styles/ui.module.css';
@@ -28,12 +28,14 @@ interface Group {
   visits: Visit[];
 }
 
-/** Upcoming first (soonest on top), then one group per month. */
+/** Upcoming first (soonest on top), then visits still missing results, then one group per month. */
 function groupVisits(visits: Visit[]): Group[] {
   const upcoming = visits.filter(isUpcoming).reverse();
   const groups: Group[] = upcoming.length ? [{ title: 'Upcoming', visits: upcoming }] : [];
+  const due = visits.filter(needsResults);
+  if (due.length) groups.push({ title: 'Needs results', visits: due });
   for (const visit of visits) {
-    if (isUpcoming(visit)) continue;
+    if (isUpcoming(visit) || needsResults(visit)) continue;
     const title = parseDay(visit.visit_date).toLocaleDateString('en-US', {
       month: 'long',
       year: 'numeric',
@@ -46,7 +48,7 @@ function groupVisits(visits: Visit[]): Group[] {
 }
 
 function rowDate(visit: Visit): string {
-  if (isUpcoming(visit) || getDateFormat() === 'YYYY-MM-DD') return formatDay(visit.visit_date);
+  if (isUpcoming(visit) || needsResults(visit) || getDateFormat() === 'YYYY-MM-DD') return formatDay(visit.visit_date);
   const day = parseDay(visit.visit_date);
   return `${WEEKDAYS[day.getDay()]} ${day.getDate()}`;
 }
@@ -70,6 +72,8 @@ function VisitList({ visits, people, showPerson = true, empty }: VisitListProps)
               const title = visitTitle(visit);
               const fact = visitFact(visit);
               const place = visitPlace(visit);
+              const extras = visitExtras(visit);
+              if (isMobile && visit.has_attachments) extras.push('Files');
               return (
                 <Link
                   key={visit.id}
@@ -81,7 +85,8 @@ function VisitList({ visits, people, showPerson = true, empty }: VisitListProps)
                     <span className={ui.rowTitle}>
                       {isMobile && showPerson && person ? `${person.name}, ${title}` : title}
                     </span>
-                    <span className={ui.rowSub}>{isMobile ? fact || place : place}</span>
+                    <span className={ui.rowSub}>{isMobile ? [fact, place].filter(Boolean).join(', ') : place}</span>
+                    {extras.length > 0 && <span className={ui.rowSub}>{extras.join(', ')}</span>}
                   </span>
                   {showPerson && (
                     <span className={styles.person}>

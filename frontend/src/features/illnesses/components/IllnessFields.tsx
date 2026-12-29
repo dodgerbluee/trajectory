@@ -69,7 +69,8 @@ function IllnessFields({ value, onChange, maxStart, disabled, children }: Illnes
       </div>
       <FormField
         label="Symptoms"
-        type="text"
+        type="textarea"
+        rows={2}
         value={value.symptoms ?? ''}
         placeholder="Sore throat, fever"
         onChange={(e) => onChange({ symptoms: e.target.value || null })}

@@ -131,6 +131,78 @@ export function draftFromVisit(visit: Visit): VisitDraft {
   return draft;
 }
 
+type NumberField = {
+  [K in keyof VisitDraft]-?: NonNullable<VisitDraft[K]> extends number ? K : never;
+}[keyof VisitDraft];
+
+/** Lowest and highest value that makes sense. The server refuses most of the rest. */
+const LIMITS: Partial<Record<SectionId, [NumberField, string, number, number][]>> = {
+  measurements: [
+    ['height_value', 'Height', 0, 120],
+    ['height_percentile', 'Height percentile', 0, 100],
+    ['weight_value', 'Weight', 0, 1500],
+    ['weight_ounces', 'Ounces', 0, 15],
+    ['weight_percentile', 'Weight percentile', 0, 100],
+    ['bmi_value', 'BMI', 0, 150],
+    ['bmi_percentile', 'BMI percentile', 0, 100],
+    ['head_circumference_value', 'Head size', 0, 40],
+    ['head_circumference_percentile', 'Head size percentile', 0, 100],
+    ['heart_rate', 'Heart rate', 40, 250],
+  ],
+  dental: [
+    ['cavities_found', 'Cavities found', 0, 32],
+    ['cavities_filled', 'Cavities filled', 0, 32],
+  ],
+};
+
+export function outOfRange(value: number | null | undefined, label: string, min: number, max: number): string | null {
+  return value != null && !(value >= min && value <= max) ? `${label} should be from ${min} to ${max}.` : null;
+}
+
+export const temperatureProblem = (value: number | null | undefined) => outOfRange(value, 'Temperature', 95, 110);
+
+function refractionProblem(draft: VisitDraft): string | null {
+  for (const [side, name] of [['od', 'Right eye'], ['os', 'Left eye']] as const) {
+    const eye = draft.vision_refraction?.[side];
+    const found =
+      outOfRange(eye?.sphere, `${name} sphere`, -30, 30) ??
+      outOfRange(eye?.cylinder, `${name} cylinder`, -15, 15) ??
+      outOfRange(eye?.axis, `${name} axis`, 0, 180);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Numbers and dates that can't be right, in the sections being saved. */
+function findBadValue(draft: VisitDraft, sections: SectionId[]): string | null {
+  for (const id of sections) {
+    for (const [field, label, min, max] of LIMITS[id] ?? []) {
+      const found = outOfRange(draft[field], label, min, max);
+      if (found) return found;
+    }
+  }
+  if (sections.includes('illness')) {
+    const { temperature, illness_start_date: start, end_date: end } = draft;
+    const found = temperatureProblem(temperature);
+    if (found) return found;
+    if (start && start.split('T')[0] > draft.visit_date) return 'The illness can’t start after the visit.';
+    if (start && end && end.split('T')[0] < start.split('T')[0]) return 'The illness can’t end before it started.';
+  }
+  if (sections.includes('vision')) {
+    const found = refractionProblem(draft);
+    if (found) return found;
+  }
+  if (
+    sections.includes('dental') &&
+    draft.cavities_found != null &&
+    draft.cavities_filled != null &&
+    draft.cavities_filled > draft.cavities_found
+  ) {
+    return 'More cavities were filled than found.';
+  }
+  return null;
+}
+
 /** The first thing to fix before saving, or null. */
 export function findProblem(draft: VisitDraft, sections: SectionId[], upcoming: boolean): string | null {
   if (!draft.visit_date) return 'Pick a date for the visit.';
@@ -143,7 +215,7 @@ export function findProblem(draft: VisitDraft, sections: SectionId[], upcoming: 
   ) {
     return 'Each prescription needs a name, a dose and how long to take it.';
   }
-  return null;
+  return findBadValue(draft, sections);
 }
 
 /**

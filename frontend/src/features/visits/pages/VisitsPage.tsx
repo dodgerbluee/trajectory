@@ -98,7 +98,11 @@ function VisitsPage() {
           <SegmentedControl.Item value="list">List</SegmentedControl.Item>
           <SegmentedControl.Item value="notes">Notes</SegmentedControl.Item>
         </SegmentedControl.Root>
-        <VisitTypeFilter value={type} onChange={(t: VisitType | null) => setFilter('type', t)} />
+        <VisitTypeFilter
+          value={type}
+          onChange={(t: VisitType | null) => setFilter('type', t)}
+          visits={personId ? visits.filter((v) => v.person_id === personId) : visits}
+        />
       </PersonTabs>
       <Card>
         {view === 'notes' ? (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SegmentedControl } from '@radix-ui/themes';
 import Card from '@shared/components/Card';
+import ChipSelect from '@shared/components/ChipSelect';
 import ErrorMessage from '@shared/components/ErrorMessage';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import SettingRow from '@shared/components/SettingRow';
@@ -14,11 +15,13 @@ import styles from './AdminLogs.module.css';
 const LIMIT = 500;
 const REFRESH_MS = 4000;
 
-const FILTERS = [
-  { value: 'all', label: 'All', levels: undefined },
-  { value: 'error', label: 'Errors', levels: ['error' as const] },
-  { value: 'warn', label: 'Warnings', levels: ['warn' as const] },
-  { value: 'info', label: 'Info', levels: ['info' as const] },
+type Level = 'error' | 'warn' | 'info' | 'debug';
+
+const FILTERS: { value: Level; label: string }[] = [
+  { value: 'error', label: 'Errors' },
+  { value: 'warn', label: 'Warnings' },
+  { value: 'info', label: 'Info' },
+  { value: 'debug', label: 'Debug' },
 ];
 
 const LEVELS: Record<string, { label: string; className?: string }> = {
@@ -38,7 +41,7 @@ function formatTime(timestamp: string): string {
 
 /** Recent server messages, newest first, refreshed while the page is open. */
 function AdminLogs() {
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState<Level[]>([]);
   const [logs, setLogs] = useState<AdminLogsResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [detail, setDetail] = useState<AdminLogLevel | null>(null);
@@ -47,7 +50,7 @@ function AdminLogs() {
   const load = useCallback(async () => {
     try {
       const { data } = await adminApi.getLogs({
-        level: FILTERS.find((f) => f.value === filter)?.levels,
+        level: filter.length ? filter : undefined,
         limit: LIMIT,
         offset: 0,
       });
@@ -88,13 +91,7 @@ function AdminLogs() {
   return (
     <div className={ui.page}>
       <div className={styles.bar}>
-        <SegmentedControl.Root value={filter} onValueChange={setFilter} aria-label="Show">
-          {FILTERS.map((f) => (
-            <SegmentedControl.Item key={f.value} value={f.value}>
-              {f.label}
-            </SegmentedControl.Item>
-          ))}
-        </SegmentedControl.Root>
+        <ChipSelect label="Show only" options={FILTERS} value={filter} onChange={setFilter} />
         <span className={`${ui.muted} ${ui.small}`}>
           {failed
             ? 'Not updating, can’t reach the server'

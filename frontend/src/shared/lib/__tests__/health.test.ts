@@ -12,9 +12,13 @@ import {
   illnessDays,
   illnessSpan,
   illnessTitle,
+  illnessStats,
   isUpcoming,
+  needsResults,
   ordinal,
+  severityDays,
   sickDays,
+  visitExtras,
   visitTitle,
 } from '../health';
 
@@ -115,4 +119,77 @@ describe('visits', () => {
     expect(isUpcoming(visit({ visit_date: '2026-06-15', height_value: 50 }))).toBe(false);
     expect(isUpcoming(visit({ visit_date: '2026-06-14' }))).toBe(false);
   });
+});
+
+describe('visits with nothing recorded', () => {
+  const booked = { location: 'Main St', doctor_name: 'Dr. Lee', updated_at: '2026-06-01T12:00:00Z' };
+
+  it('flags a past visit that is blank or was booked and never updated', () => {
+    expect(needsResults(visit({ visit_date: '2026-06-10' }))).toBe(true);
+    expect(needsResults(visit({ visit_date: '2026-06-10', ...booked }))).toBe(true);
+    expect(isUpcoming(visit({ visit_date: '2026-06-15', ...booked }))).toBe(true);
+  });
+
+  it('leaves alone visits with results, files or a later edit, and ones still ahead', () => {
+    const past = { visit_date: '2026-06-10', ...booked };
+    expect(needsResults(visit({ ...past, height_value: 50 }))).toBe(false);
+    expect(needsResults(visit({ ...past, has_attachments: true }))).toBe(false);
+    expect(needsResults(visit({ ...past, updated_at: '2026-06-12T12:00:00Z' }))).toBe(false);
+    expect(needsResults(visit({ visit_date: '2026-06-16' }))).toBe(false);
+  });
+});
+
+it('lists the extras of a visit', () => {
+  expect(visitExtras(visit({}))).toEqual([]);
+  expect(
+    visitExtras(
+      visit({
+        vaccines_administered: ['MMR', 'IPV'],
+        vision_refraction: {
+          od: { sphere: -1.25, cylinder: null, axis: null },
+          os: { sphere: 0.5, cylinder: null, axis: null },
+        },
+        tags: ['Follow-up'],
+      })
+    )
+  ).toEqual(['2 vaccines', 'Right −1.25, left +0.50', 'Follow-up']);
+});
+
+it('keeps the worst severity of each day', () => {
+  const days = severityDays(
+    [
+      illness({ start_date: '2026-06-01', end_date: '2026-06-02', severity: 7 }),
+      illness({ start_date: '2026-06-02', end_date: '2026-06-03', severity: 3 }),
+      illness({ start_date: '2026-06-05', end_date: '2026-06-05', severity: null }),
+    ],
+    '2026-01-01',
+    '2026-12-31'
+  );
+  expect([...days]).toEqual([
+    ['2026-06-01', 7],
+    ['2026-06-02', 7],
+    ['2026-06-03', 3],
+    ['2026-06-05', null],
+  ]);
+});
+
+it('sums up a year of illness', () => {
+  const list = [
+    illness({ person_id: 1, start_date: '2026-06-01', end_date: '2026-06-03', severity: 4 }),
+    illness({ person_id: 2, start_date: '2026-06-03', end_date: '2026-06-04', severity: 8 }),
+    illness({ person_id: 1, start_date: '2025-06-01', end_date: '2025-06-03', severity: 10 }),
+  ];
+  const year = ['2026-01-01', '2026-12-31'] as const;
+  expect(illnessStats(list, ...year, false)).toEqual({
+    illnesses: 2,
+    sickDays: 5,
+    mostAtOnce: 2,
+    worstSeverity: 8,
+    worstDay: '2026-06-03',
+  });
+  const one = illnessStats([list[0]], ...year, true);
+  expect([one.worstSeverity, one.worstDay]).toEqual([4, '2026-06-01']);
+  // One person sick at a time has no worst day for the family
+  expect(illnessStats([list[0]], ...year, false).worstDay).toBeNull();
+  expect(illnessStats([], ...year, true)).toMatchObject({ illnesses: 0, sickDays: 0, worstSeverity: null, worstDay: null });
 });

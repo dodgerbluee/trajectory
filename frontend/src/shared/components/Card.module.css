@@ -10,7 +10,7 @@
 .header {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--spacing-xs) var(--spacing-md);
   margin-bottom: var(--spacing-sm-plus);
