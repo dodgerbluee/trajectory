@@ -1,6 +1,6 @@
 /**
  * AccountMenu – theme, settings, family, admin and sign out. A row at the bottom
- * of the sidebar on larger screens; just the initial in the header on phones.
+ * of the sidebar on larger screens; just the photo or initial in the header on phones.
  */
 
 import { useNavigate } from 'react-router-dom';
@@ -15,17 +15,22 @@ import {
   LuUsers,
 } from 'react-icons/lu';
 import { useAuth } from '@/contexts/AuthContext';
+import { useHealthData } from '@/contexts/HealthDataContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { APP_VERSION } from '@lib/version';
+import { PersonAvatar } from '@features/people/components';
 import styles from './Sidebar.module.css';
 
 function AccountMenu({ compact = false }: { compact?: boolean }) {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const { people } = useHealthData();
   const { effectiveTheme, toggleTheme } = useTheme();
 
   if (!user) return null;
 
+  // The account holder's own record, if they made one and gave it a photo
+  const self = people.find((p) => p.user_id === user.id && p.avatar);
   const isDark = effectiveTheme === 'dark';
 
   return (
@@ -38,9 +43,13 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
           aria-label={`Account menu, signed in as ${user.username}`}
           data-onboarding="settings-menu"
         >
-          <span className={styles.initial} aria-hidden="true">
-            {user.username.charAt(0).toUpperCase()}
-          </span>
+          {self ? (
+            <PersonAvatar avatar={self.avatar} gender={self.gender} alt="" className={styles.accountPhoto} />
+          ) : (
+            <span className={styles.initial} aria-hidden="true">
+              {user.username.charAt(0).toUpperCase()}
+            </span>
+          )}
           {!compact && (
             <>
               <span className={styles.accountName}>{user.username}</span>
