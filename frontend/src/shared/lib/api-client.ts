@@ -857,17 +857,18 @@ export const meApi = {
 };
 
 // ============================================================================
-// User preferences (theme, date_format)
+// User preferences (theme, date_format, accent)
 // ============================================================================
 
-export type UserPreferences = { theme: string; date_format: string };
+/** accent is null until the person picks one. */
+export type UserPreferences = { theme: string; date_format: string; accent: string | null };
 
 export const preferencesApi = {
   async get(): Promise<ApiResponse<UserPreferences>> {
     return request<UserPreferences>('/api/users/me/preferences');
   },
 
-  async update(body: { theme?: string; date_format?: string }): Promise<ApiResponse<UserPreferences>> {
+  async update(body: { theme?: string; date_format?: string; accent?: string }): Promise<ApiResponse<UserPreferences>> {
     return request<UserPreferences>('/api/users/me/preferences', {
       method: 'PATCH',
       body: JSON.stringify(body),

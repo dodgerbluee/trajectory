@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
     is_instance_admin BOOLEAN NOT NULL DEFAULT FALSE,
     theme VARCHAR(20) DEFAULT 'system',
     date_format VARCHAR(20) DEFAULT 'MM/DD/YYYY',
+    accent VARCHAR(20),
     onboarding_completed BOOLEAN NOT NULL DEFAULT false,
     self_record_prompt_dismissed BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
