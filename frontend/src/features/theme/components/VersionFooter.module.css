@@ -18,7 +18,7 @@
 
 .root:hover {
   opacity: 1;
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .link {
@@ -31,7 +31,7 @@
 }
 
 .link:hover {
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .link svg {

@@ -1,228 +1,200 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
-import { LuPencil, LuTrash2 } from 'react-icons/lu';
-import { illnessesApi, peopleApi, visitsApi, ApiClientError } from '@lib/api-client';
-import type { Illness, Person, Visit } from '@shared/types/api';
-import { formatDate } from '@lib/date-utils';
-import LoadingSpinner from '@shared/components/LoadingSpinner';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { DropdownMenu, IconButton } from '@radix-ui/themes';
+import { LuCheck, LuEllipsis, LuPencil } from 'react-icons/lu';
+import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
+import { useHealthData } from '@/contexts/HealthDataContext';
+import { PersonAvatar } from '@features/people/components';
+import Button, { LinkButton } from '@shared/components/Button';
+import ConfirmDialog from '@shared/components/ConfirmDialog';
+import { DetailSection, Facts } from '@shared/components/DetailSection';
 import ErrorMessage from '@shared/components/ErrorMessage';
-import Card from '@shared/components/Card';
-import Notification from '@shared/components/Notification';
-import { useFamilyPermissions } from '../../../contexts/FamilyPermissionsContext';
-import layoutStyles from '@shared/styles/visit-detail-layout.module.css';
-import pageLayout from '@shared/styles/page-layout.module.css';
-import styles from '@features/visits/pages/VisitDetailPage.module.css';
+import PageHeader from '@shared/components/PageHeader';
+import PageSkeleton from '@shared/components/PageSkeleton';
+import VisitTypeChip from '@shared/components/VisitTypeChip';
+import { useNotify } from '@shared/hooks';
+import { ApiClientError, illnessesApi } from '@lib/api-client';
+import {
+  formatDay,
+  illnessDays,
+  illnessSpan,
+  illnessTitle,
+  isSickNow,
+  plural,
+  todayKey,
+  visitPlace,
+  visitTitle,
+} from '@lib/health';
+import { severityLabel } from '../severity';
+import ui from '@shared/styles/ui.module.css';
+import detail from '@shared/styles/detail.module.css';
 
-const SEVERITY_LABELS: Record<number, string> = {
-  1: '1 - Barely noticeable',
-  2: '2 - Mild discomfort',
-  3: '3 - Slightly uncomfortable',
-  4: '4 - Uncomfortable',
-  5: '5 - Moderate discomfort',
-  6: '6 - Noticeable pain',
-  7: '7 - Significant pain',
-  8: '8 - Severe pain',
-  9: '9 - Very severe pain',
-  10: '10 - Extreme pain',
-};
+const messageOf = (err: unknown, fallback: string) =>
+  err instanceof ApiClientError && err.message ? err.message : fallback;
 
 function IllnessDetailPage() {
-  const { id } = useParams<{ id: string }>();
+  const id = Number(useParams().id);
   const navigate = useNavigate();
   const { canEdit } = useFamilyPermissions();
-
-  const [illness, setIllness] = useState<Illness | null>(null);
-  const [person, setPerson] = useState<Person | null>(null);
-  const [linkedVisit, setLinkedVisit] = useState<Visit | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { people, visits, illnesses, loading, error, reload } = useHealthData();
+  const [notify, notice] = useNotify();
   const [deleting, setDeleting] = useState(false);
-  const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (id) {
-      loadIllness();
-    }
-  }, [id]);
+  if (loading) return <PageSkeleton cards={2} />;
+  const illness = illnesses.find((i) => i.id === id);
+  const person = people.find((p) => p.id === illness?.person_id);
+  if (error || !illness || !person) {
+    return <ErrorMessage message={error ?? 'We couldn’t find this illness'} onRetry={reload} />;
+  }
 
-  const loadIllness = async () => {
+  const title = illnessTitle(illness.illness_types);
+  const now = isSickNow(illness);
+  const visit = visits.find((v) => v.id === illness.visit_id);
+
+  const markRecovered = async () => {
+    setBusy(true);
     try {
-      setLoading(true);
-      setError(null);
-
-      const illnessResponse = await illnessesApi.getById(parseInt(id!));
-      const fetched = illnessResponse.data;
-      setIllness(fetched);
-
-      const personResponse = await peopleApi.getById(fetched.person_id);
-      setPerson(personResponse.data);
-
-      if (fetched.visit_id) {
-        try {
-          const visitResponse = await visitsApi.getById(fetched.visit_id);
-          setLinkedVisit(visitResponse.data);
-        } catch {
-          setLinkedVisit(null);
-        }
-      } else {
-        setLinkedVisit(null);
-      }
+      await illnessesApi.update(illness.id, { end_date: todayKey() });
+      await reload();
+      notify(`${person.name} is better`);
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setError(err.message);
-      } else {
-        setError('Failed to load illness');
-      }
+      notify(messageOf(err, 'Could not save it'), 'error');
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  const handleDelete = async () => {
-    if (!window.confirm('Are you sure you want to delete this illness record? This action cannot be undone.')) {
-      return;
-    }
-
-    setDeleting(true);
+  const remove = async () => {
+    setBusy(true);
     try {
-      await illnessesApi.delete(parseInt(id!));
-      setNotification({ message: 'Illness deleted successfully', type: 'success' });
-      setTimeout(() => {
-        navigate(person ? `/people/${person.id}` : '/', { state: { tab: 'illnesses' } });
-      }, 1000);
+      await illnessesApi.delete(illness.id);
+      navigate(`/people/${person.id}?tab=illnesses`, { replace: true });
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setNotification({ message: err.message, type: 'error' });
-      } else {
-        setNotification({ message: 'Failed to delete illness', type: 'error' });
-      }
+      notify(messageOf(err, 'Could not delete the illness'), 'error');
+      setBusy(false);
       setDeleting(false);
     }
   };
 
-  if (loading) {
-    return <LoadingSpinner message="Loading illness..." />;
-  }
-
-  if (error) {
-    return <ErrorMessage message={error} onRetry={loadIllness} />;
-  }
-
-  if (!illness || !person) {
-    return <ErrorMessage message="Illness not found" />;
-  }
-
-  const illnessTypeLabel = illness.illness_types?.length
-    ? illness.illness_types.map((t) => t.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())).join(', ')
-    : 'Illness';
-
   return (
-    <div className={pageLayout.pageContainer}>
-      {notification && (
-        <Notification
-          message={notification.message}
-          type={notification.type}
-          onClose={() => setNotification(null)}
-        />
-      )}
-
-      <Card>
-        <div className={layoutStyles.detailBody}>
-          {/* Header with Back button and Actions */}
-          <div className={layoutStyles.detailHeader}>
-            <Link to={`/people/${illness.person_id}`} className={pageLayout.breadcrumb}>
-              ← Back to {person.name}
-            </Link>
-            {canEdit && (
-            <div className={layoutStyles.iconActions}>
-              <Link
-                to={`/illnesses/${illness.id}/edit`}
-                state={{ personId: illness.person_id, fromChild: true }}
-                className={layoutStyles.iconAction}
-                title="Edit illness"
-                aria-label="Edit illness"
-              >
-                <LuPencil aria-hidden />
-              </Link>
-              <button
-                type="button"
-                className={`${layoutStyles.iconAction} ${layoutStyles.iconActionDanger}`}
-                onClick={handleDelete}
-                disabled={deleting}
-                title={deleting ? 'Deleting…' : 'Delete illness'}
-                aria-label={deleting ? 'Deleting illness' : 'Delete illness'}
-              >
-                <LuTrash2 aria-hidden />
-              </button>
-            </div>
-            )}
-          </div>
-
-          {/* Illness Header */}
-          <div>
-            <h2 className={styles.headerTitle}>{illnessTypeLabel}</h2>
-            <p className={styles.headerDate}>{formatDate(illness.start_date)}</p>
-          </div>
-
-          {/* Illness details - same section style as visit detail */}
-          <div className={styles.tabContent}>
-            <div className={styles.infoStacked}>
-              <div className={styles.infoItem}>
-                <span className={styles.infoLabel}>Person:</span>
-                <span className={styles.infoValue}>{person.name}</span>
-              </div>
-              <div className={styles.infoItem}>
-                <span className={styles.infoLabel}>Illness types:</span>
-                <span className={styles.infoValue}>{illnessTypeLabel}</span>
-              </div>
-              <div className={styles.infoItem}>
-                <span className={styles.infoLabel}>Start date:</span>
-                <span className={styles.infoValue}>{formatDate(illness.start_date)}</span>
-              </div>
-              {illness.end_date && (
-                <div className={styles.infoItem}>
-                  <span className={styles.infoLabel}>End date:</span>
-                  <span className={styles.infoValue}>{formatDate(illness.end_date)}</span>
-                </div>
+    <div className={ui.page}>
+      <PageHeader
+        back={{ to: '/illnesses', label: 'Illness' }}
+        media={
+          <PersonAvatar avatar={person.avatar} gender={person.gender} alt="" className={ui.avatarLg} />
+        }
+        title={title}
+        note={now && <span className={`${ui.badge} ${ui.badgeSick}`}>Sick now</span>}
+        subtitle={
+          <span className={detail.meta}>
+            <span className={detail.metaItem}>
+              <Link to={`/people/${person.id}`}>{person.name}</Link>
+            </span>
+            <span>{now ? `Since ${formatDay(illness.start_date)}` : illnessSpan(illness)}</span>
+          </span>
+        }
+        actions={
+          canEdit && (
+            <>
+              <LinkButton to={`/illnesses/${illness.id}/edit`} variant="secondary">
+                <LuPencil aria-hidden="true" />
+                Edit
+              </LinkButton>
+              {now && (
+                <Button onClick={() => void markRecovered()} disabled={busy}>
+                  <LuCheck aria-hidden="true" />
+                  Mark as recovered
+                </Button>
               )}
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger>
+                  <IconButton variant="surface" color="gray" highContrast aria-label="More">
+                    <LuEllipsis aria-hidden="true" />
+                  </IconButton>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Content variant="soft" align="end">
+                  <DropdownMenu.Item color="red" onSelect={() => setDeleting(true)}>
+                    Delete illness
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Root>
+            </>
+          )
+        }
+      />
+
+      <div className={detail.columns}>
+        <div className={detail.column}>
+          <DetailSection title={now ? 'Right now' : 'How it went'}>
+            <dl className={detail.stats}>
+              <div>
+                <dt>{now ? 'Day' : 'Lasted'}</dt>
+                <dd>{now ? illnessDays(illness) : plural(illnessDays(illness), 'day')}</dd>
+              </div>
               {illness.temperature != null && (
-                <div className={styles.infoItem}>
-                  <span className={styles.infoLabel}>Temperature / Fever:</span>
-                  <span className={styles.infoValue}>{illness.temperature}°F</span>
+                <div>
+                  <dt>Temperature</dt>
+                  <dd>{illness.temperature}°F</dd>
                 </div>
               )}
               {illness.severity != null && (
-                <div className={styles.infoItem}>
-                  <span className={styles.infoLabel}>Severity:</span>
-                  <span className={styles.infoValue}>{SEVERITY_LABELS[illness.severity] ?? illness.severity}</span>
+                <div>
+                  <dt>Severity</dt>
+                  <dd>
+                    {illness.severity} of 10{' '}
+                    <span className={detail.note}>{severityLabel(illness.severity)}</span>
+                  </dd>
                 </div>
               )}
-              {linkedVisit && (
-                <div className={styles.infoItem}>
-                  <span className={styles.infoLabel}>Linked visit:</span>
-                  <Link to={`/visits/${linkedVisit.id}`} className={styles.infoValue} style={{ textDecoration: 'underline' }}>
-                    {formatDate(linkedVisit.visit_date)} — {linkedVisit.visit_type}
-                  </Link>
-                </div>
-              )}
-            </div>
-
-            {illness.symptoms && (
-              <div className={styles.notesSection}>
-                <h3 className={styles.sectionHeader}>Symptoms</h3>
-                <p className={styles.notesText}>{illness.symptoms}</p>
-              </div>
-            )}
-
-            {illness.notes && (
-              <div className={styles.notesSection}>
-                <h3 className={styles.sectionHeader}>Notes</h3>
-                <p className={styles.notesText}>{illness.notes}</p>
-              </div>
-            )}
-          </div>
+            </dl>
+            <Facts
+              facts={[
+                ['Symptoms', illness.symptoms],
+                ['Started', formatDay(illness.start_date)],
+                ['Ended', illness.end_date && formatDay(illness.end_date)],
+              ]}
+            />
+          </DetailSection>
+          {illness.notes?.trim() && (
+            <DetailSection title="Notes">
+              <p className={detail.notes}>{illness.notes}</p>
+            </DetailSection>
+          )}
         </div>
-      </Card>
+
+        <div className={detail.column}>
+          <DetailSection title="Doctor visit">
+            {visit ? (
+              <Link to={`/visits/${visit.id}`} className={ui.row}>
+                <VisitTypeChip type={visit.visit_type} size={36} />
+                <span className={ui.rowText}>
+                  <span className={ui.rowTitle}>{visitTitle(visit)}</span>
+                  <span className={ui.rowSub}>{visitPlace(visit)}</span>
+                </span>
+                <span className={ui.rowEnd}>{formatDay(visit.visit_date)}</span>
+              </Link>
+            ) : (
+              <p className={ui.empty}>No visit for this one.</p>
+            )}
+          </DetailSection>
+        </div>
+      </div>
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this illness?"
+          confirmLabel="Delete illness"
+          busyLabel="Deleting…"
+          danger
+          busy={busy}
+          onCancel={() => setDeleting(false)}
+          onConfirm={() => void remove()}
+        >
+          {person.name}’s {illnessSpan(illness)} record is deleted. This can’t be undone.
+        </ConfirmDialog>
+      )}
+      {notice}
     </div>
   );
 }

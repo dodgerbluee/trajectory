@@ -1,0 +1,67 @@
+.trigger {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.trigger:disabled {
+  cursor: default;
+}
+
+.camera {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--color-background);
+  border-radius: 50%;
+  font-size: 12px;
+  color: var(--color-text-primary);
+  background-color: var(--color-surface-elevated);
+}
+
+.trigger:hover:not(:disabled) .camera {
+  color: var(--color-text-inverse);
+  background-color: var(--color-primary);
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: min(380px, 50vh);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  background-color: var(--color-background);
+  /* Dragging moves the photo, not the page */
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  font-size: var(--font-size-sm);
+}
+
+.zoom input {
+  flex: 1;
+  height: 32px;
+  accent-color: var(--color-primary);
+  touch-action: pan-x;
+}
+
+.error {
+  color: var(--color-danger);
+}

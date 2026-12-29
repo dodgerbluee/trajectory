@@ -1,222 +1,146 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { useHomeTabRequest } from '@/contexts/HomeTabRequestContext';
-import ErrorMessage from '@shared/components/ErrorMessage';
-import PersonCardSkeleton from '@features/people/components/PersonCardSkeleton';
+import { useMemo, useState } from 'react';
+import { Link, Navigate, useLocation } from 'react-router-dom';
+import { LuPlus } from 'react-icons/lu';
+import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
+import { useHealthData } from '@/contexts/HealthDataContext';
+import { useOnboarding } from '@/contexts/OnboardingContext';
 import { SelfRecordPromptModal } from '@features/people/components';
 import { useSelfRecordPrompt } from '@features/people/hooks';
-import Notification from '@shared/components/Notification';
+import { LinkButton } from '@shared/components/Button';
 import Card from '@shared/components/Card';
-import Tabs from '@shared/components/Tabs';
-import { AllIllnessesView } from '@features/illnesses';
-import { AllVisitsView } from '@features/visits';
-import { MetricsView, MobileTrendsView, TrendsSidebar } from '@features/medical';
-import { VisitTypeModal } from '@features/visits';
-import type { VisitType } from '@shared/types/api';
-import { FamilyTabView, MobileHomeFeed } from '../components';
-import { useFamiliesData } from '../hooks/useFamiliesData';
-import { useUpcomingVisitsData } from '../hooks/useUpcomingVisitsData';
-import { usePeopleData } from '@features/people/hooks';
+import ErrorMessage from '@shared/components/ErrorMessage';
+import Notification from '@shared/components/Notification';
+import PageHeader from '@shared/components/PageHeader';
+import PageSkeleton from '@shared/components/PageSkeleton';
+import FamilyGrowthChart from '@shared/components/charts/FamilyGrowthChart';
 import { useIsMobile } from '@shared/hooks';
+import { calculateAge } from '@lib/date-utils';
+import { familyHeadline, growthPoints, isSickNow, isUpcoming } from '@lib/health';
+import {
+  ComingUpCard,
+  FamilyCard,
+  PeopleRow,
+  RecentCard,
+  SickDaysCard,
+} from '../components/HomeCards';
+import ui from '@shared/styles/ui.module.css';
 import styles from './HomePage.module.css';
-import pageLayout from '@shared/styles/page-layout.module.css';
-import visitsLayout from '@shared/styles/VisitsLayout.module.css';
 
-type HomeTab = 'family' | 'illnesses' | 'visits' | 'trends';
+/** Where links that used to open a tab on this page go now. */
+const MOVED_TABS: Record<string, string> = {
+  visits: '/visits',
+  illnesses: '/illnesses',
+  trends: '/trends',
+};
+
+interface HomeState {
+  tab?: string;
+  message?: string;
+}
 
 function HomePage() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const homeTabRequest = useHomeTabRequest();
+  const state = useLocation().state as HomeState | null;
   const isMobile = useIsMobile();
-  const stateTab = (location.state as { tab?: HomeTab } | null)?.tab;
-  const stateMessage = (location.state as { message?: string } | null)?.message;
-  const [activeTab, setActiveTab] = useState<HomeTab>(stateTab ?? 'family');
-  const [successMessage, setSuccessMessage] = useState<string | null>(stateMessage ?? null);
-  const [metricsActiveTab, setMetricsActiveTab] = useState<'illness' | 'growth'>('illness');
-  const [metricsYear, setMetricsYear] = useState<number>(new Date().getFullYear());
-  const [metricsFilterChildId, setMetricsFilterChildId] = useState<number | undefined>(undefined);
+  const { canEdit } = useFamilyPermissions();
+  const { people, visits, illnesses, sickIds, loading, error, reload } = useHealthData();
+  const onboarding = useOnboarding();
+  const selfRecordPrompt = useSelfRecordPrompt({ onChildrenInvalidated: reload });
+  const [message, setMessage] = useState(state?.message ?? null);
 
-  // Use the new data-loading hooks (data fetching separated from rendering)
-  const { people, loading: loadingChildren, error: errorChildren, reload: reloadChildren } = usePeopleData();
-  const { families, loading: loadingFamilies, error: errorFamilies, reload: reloadFamilies } = useFamiliesData();
-  const { upcomingVisits, loading: loadingUpcoming, reload: reloadUpcoming } = useUpcomingVisitsData();
-
-  const selfRecordPrompt = useSelfRecordPrompt({
-    onChildrenInvalidated: reloadChildren,
-  });
-
-  const loading = loadingFamilies || loadingChildren;
-  const error = errorFamilies || errorChildren;
-
-  const handleRetry = async () => {
-    await Promise.all([reloadChildren(), reloadFamilies(), reloadUpcoming()]);
-  };
-
-  useEffect(() => {
-    if (stateTab) {
-      setActiveTab(stateTab);
-    }
-  }, [stateTab]);
-
-  useEffect(() => {
-    if (stateMessage) {
-      setSuccessMessage(stateMessage);
-      navigate(location.pathname, { replace: true, state: { tab: stateTab } });
-    }
-  }, [stateMessage]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Logo click requests Family tab via context (works every time, even when already on home)
-  useEffect(() => {
-    if (homeTabRequest?.requestId != null && homeTabRequest.requestId > 0) {
-      setActiveTab('family');
-    }
-  }, [homeTabRequest?.requestId]);
-
-  const familyContent = (
-    <div className={styles.familyTab}>
-      {loading && (
-        <div className={styles.skeletonList} aria-busy="true" aria-label="Loading family">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <PersonCardSkeleton key={i} />
-          ))}
-        </div>
-      )}
-      {error && <ErrorMessage message={error} onRetry={handleRetry} />}
-      {!loading && !error && (
-        isMobile ? (
-          <MobileHomeFeed
-            people={people}
-            families={families}
-            upcomingVisits={upcomingVisits}
-            loading={loadingFamilies || loadingChildren}
-            error={errorFamilies || errorChildren}
-            loadingUpcoming={loadingUpcoming}
-            onRetry={handleRetry}
-          />
-        ) : (
-          <FamilyTabView
-            people={people}
-            families={families}
-            upcomingVisits={upcomingVisits}
-            loading={loadingFamilies || loadingChildren}
-            error={errorFamilies || errorChildren}
-            loadingUpcoming={loadingUpcoming}
-            onRetry={handleRetry}
-          />
-        )
-      )}
-    </div>
+  const growthLines = useMemo(
+    () =>
+      people
+        .filter((p) => calculateAge(p.date_of_birth).years < 20)
+        .map((person) => ({ person, points: growthPoints(person, visits) }))
+        .filter((l) => l.points.filter((p) => p.height != null).length > 1),
+    [people, visits]
   );
 
-  const tabs = [
-    {
-      id: 'family',
-      label: 'Family',
-      content: familyContent,
-    },
-    {
-      id: 'visits',
-      label: 'Visits',
-      content: <AllVisitsView />,
-    },
-    {
-      id: 'illnesses',
-      label: 'Illness',
-      content: <AllIllnessesView />,
-    },
-    {
-      id: 'trends',
-      label: 'Trends',
-      content: isMobile ? (
-        <MobileTrendsView />
-      ) : (
-        <div className={visitsLayout.pageLayout}>
-          <TrendsSidebar
-            activeTab={metricsActiveTab}
-            onChangeTab={(t) => setMetricsActiveTab(t)}
-            peopleList={people}
-            selectedPersonId={metricsFilterChildId}
-            onSelectPerson={(id) => setMetricsFilterChildId(id)}
-            showIllnessTab={true}
-            showGrowthTab={true}
-          />
+  const moved = state?.tab ? MOVED_TABS[state.tab] : undefined;
+  if (moved) return <Navigate to={moved} replace />;
+  if (loading) return <PageSkeleton cards={5} />;
+  if (error) return <ErrorMessage message={error} onRetry={reload} />;
 
-          <main className={visitsLayout.main}>
-            <MetricsView
-              activeTab={metricsActiveTab}
-              onActiveTabChange={(t) => setMetricsActiveTab(t)}
-              selectedYear={metricsYear}
-              onSelectedYearChange={(y) => setMetricsYear(y)}
-              filterPersonId={metricsFilterChildId}
-              onFilterPersonChange={(id) => setMetricsFilterChildId(id)}
-            />
-          </main>
-        </div>
-      ),
-    },
-  ];
+  const sickNow = illnesses.filter((i) => isSickNow(i) && people.some((p) => p.id === i.person_id));
+  const only = sickNow.length === 1 ? sickNow[0] : null;
+  const today = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+  const temperature = only?.temperature ? ` ${only.temperature}°F at last check.` : '';
 
   return (
-    <div className={pageLayout.pageContainer}>
-      {successMessage && (
-        <div
-          role="alert"
-          className={styles.successBanner}
-          style={{
-            marginBottom: '1rem',
-            padding: '0.75rem 1rem',
-            background: 'var(--color-success-bg, #d4edda)',
-            color: 'var(--color-success-text, #155724)',
-            borderRadius: 'var(--radius-md, 6px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.5rem',
-          }}
-        >
-          <span>{successMessage}</span>
-          <button
-            type="button"
-            onClick={() => setSuccessMessage(null)}
-            aria-label="Dismiss"
-            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.25rem', lineHeight: 1 }}
-          >
-            ×
-          </button>
-        </div>
+    <div className={ui.page}>
+      {message && (
+        <Notification message={message} type="success" onClose={() => setMessage(null)} />
       )}
-      {isMobile ? (
-        // Mobile: render the active tab's content directly (no page-level
-        // Card). The mobile views supply their own card-style frame inside
-        // PullToRefresh so the whole body translates together when pulling.
-        tabs.find((t) => t.id === activeTab)?.content ?? null
-      ) : (
-        <Card>
-          <Tabs
-            tabs={tabs}
-            activeTab={activeTab}
-            onTabChange={(tabId) => setActiveTab(tabId as HomeTab)}
-          />
-        </Card>
-      )}
-      {/* Visit type modal triggered via navigation state (no URL query) on the Home page */}
-      <VisitTypeModal
-        isOpen={!!((location.state as { openAddVisit?: boolean })?.openAddVisit)}
-        onSelect={(visitType: VisitType) => {
-          const stateFrom = (location.state as { from?: string })?.from;
-          const stateFromTab = (location.state as { fromTab?: string })?.fromTab;
-          const from = stateFrom ?? (location.pathname === '/' ? '/' : `${location.pathname}${location.search}`);
-          const fromTab = stateFromTab ?? (location.pathname === '/' ? 'visits' : undefined);
-          navigate(`/visits/new?type=${visitType}`, { state: { from, fromTab } });
-        }}
-        onClose={() => {
-          const currentState = { ...(location.state as Record<string, unknown>) };
-          delete currentState.openAddVisit;
-          navigate(location.pathname + (location.search || ''), { state: currentState, replace: true });
-        }}
+
+      <PageHeader
+        title={familyHeadline(people, illnesses)}
+        subtitle={`${today}.${temperature}`}
+        actions={
+          people.length === 0 ? (
+            canEdit && (
+              <LinkButton to="/people/new">
+                <LuPlus aria-hidden="true" />
+                Add someone
+              </LinkButton>
+            )
+          ) : only ? (
+            <>
+              {only.visit_id && (
+                <LinkButton variant="secondary" to={`/visits/${only.visit_id}`}>
+                  See visit
+                </LinkButton>
+              )}
+              {canEdit ? (
+                <LinkButton to={`/illnesses/${only.id}/edit`}>Update illness</LinkButton>
+              ) : (
+                <LinkButton variant="secondary" to={`/illnesses/${only.id}`}>
+                  See illness
+                </LinkButton>
+              )}
+            </>
+          ) : null
+        }
       />
-      {selfRecordPrompt.shouldShow && (
+
+      {people.length === 0 ? (
+        <Card>
+          <p className={ui.empty}>
+            Add the people you keep track of, and their visits, illnesses and growth will show up
+            here.
+          </p>
+        </Card>
+      ) : (
+        <>
+          {isMobile && <PeopleRow people={people} sickIds={sickIds} />}
+          <div className={styles.grid}>
+            <ComingUpCard people={people} visits={visits.filter(isUpcoming).reverse()} />
+            <RecentCard people={people} visits={visits} />
+            <Card
+              className={styles.growth}
+              title="Growth"
+              action={
+                <Link to="/trends" className={ui.link}>
+                  Trends
+                </Link>
+              }
+            >
+              {growthLines.length ? (
+                <FamilyGrowthChart lines={growthLines} />
+              ) : (
+                <p className={ui.empty}>Heights from two or more visits will chart here.</p>
+              )}
+            </Card>
+            {!isMobile && <FamilyCard className={styles.family} people={people} visits={visits} />}
+            <SickDaysCard people={people} illnesses={illnesses} />
+          </div>
+        </>
+      )}
+
+      {selfRecordPrompt.shouldShow && !onboarding?.isActive && (
         <SelfRecordPromptModal onResolved={selfRecordPrompt.onResolved} />
       )}
       {selfRecordPrompt.notification && (

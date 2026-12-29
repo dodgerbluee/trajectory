@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Illness, Person, Visit } from '@shared/types/api';
+import {
+  daysBetween,
+  familyHeadline,
+  formatAgeLong,
+  formatDay,
+  formatHeight,
+  formatRelativeDay,
+  formatWeight,
+  growthPoints,
+  illnessDays,
+  illnessSpan,
+  illnessTitle,
+  isUpcoming,
+  ordinal,
+  sickDays,
+  visitTitle,
+} from '../health';
+
+const illness = (over: Partial<Illness>) =>
+  ({ id: 1, person_id: 1, illness_types: ['flu'], start_date: '2026-06-10', end_date: null, ...over }) as Illness;
+const visit = (over: Partial<Visit>) =>
+  ({ id: 1, person_id: 1, visit_type: 'wellness', visit_date: '2026-06-01', ...over }) as Visit;
+const person = (over: Partial<Person>) =>
+  ({ id: 1, name: 'Ella', date_of_birth: '2017-02-02', ...over }) as Person;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 5, 15, 12));
+});
+afterEach(() => vi.useRealTimers());
+
+describe('dates', () => {
+  it('names nearby days and adds the year to far ones', () => {
+    expect(formatRelativeDay('2026-06-15')).toBe('Today');
+    expect(formatRelativeDay('2026-06-14')).toBe('Yesterday');
+    expect(formatDay('2026-01-05')).toBe('Jan 5');
+    expect(formatDay('2025-01-05')).toBe('Jan 5, 2025');
+  });
+
+  it('counts days across a clock change', () => {
+    expect(daysBetween('2026-03-01', '2026-03-31')).toBe(30);
+    expect(daysBetween('2026-10-20', '2026-11-20')).toBe(31);
+  });
+
+  it('gives ages in months until two', () => {
+    expect(formatAgeLong('2025-06-16')).toBe('11 months');
+    expect(formatAgeLong('2017-02-02')).toBe('9 years');
+  });
+});
+
+describe('measurements', () => {
+  it('formats height to the quarter inch and rolls over to feet', () => {
+    expect(formatHeight(53)).toBe('4′5″');
+    expect(formatHeight(35.25)).toBe('2′11¼″');
+    expect(formatHeight(59.95)).toBe('5′0″');
+    expect(formatHeight(9.5)).toBe('9½″');
+  });
+
+  it('formats weight and ordinals', () => {
+    expect(formatWeight(42, 8)).toBe('42 lb 8 oz');
+    expect(formatWeight(63.62)).toBe('63.6 lb');
+    expect([1, 2, 3, 11, 12, 21, 92].map(ordinal)).toEqual(['1st', '2nd', '3rd', '11th', '12th', '21st', '92nd']);
+  });
+
+  it('charts birth first, adds ounces, and ignores other people', () => {
+    const points = growthPoints(person({ birth_weight: 7, birth_weight_ounces: 8 } as Partial<Person>), [
+      visit({ id: 3, visit_date: '2026-02-01', weight_value: 60, weight_ounces: 4 }),
+      visit({ id: 2, visit_date: '2025-02-01', weight_value: 50 }),
+      visit({ id: 4, person_id: 9, weight_value: 99 }),
+    ]);
+    expect(points.map((p) => p.weight)).toEqual([7.5, 50, 60.25]);
+  });
+});
+
+describe('illness', () => {
+  it('counts the first day and spans months', () => {
+    expect(illnessDays(illness({}))).toBe(6);
+    expect(illnessSpan(illness({}))).toBe('Sick now');
+    expect(illnessSpan(illness({ end_date: '2026-06-12' }))).toBe('Jun 10 to 12');
+    expect(illnessSpan(illness({ start_date: '2026-05-30', end_date: '2026-06-02' }))).toBe('May 30 to Jun 2');
+    expect(illnessTitle(['ear_infection', 'cold', 'covid'])).toBe('Ear infection and cold and COVID');
+  });
+
+  it('marks sick days up to today only, inside the range asked for', () => {
+    const days = sickDays([illness({}), illness({ person_id: 2, start_date: '2026-06-14' })], '2026-06-13', '2026-06-30');
+    expect([...days].map(([day, who]) => [day, who.size])).toEqual([
+      ['2026-06-13', 1],
+      ['2026-06-14', 2],
+      ['2026-06-15', 2],
+    ]);
+  });
+
+  it('sums up the family', () => {
+    const people = [person({}), person({ id: 2, name: 'Noah' })];
+    expect(familyHeadline([], [])).toBe('Welcome to Trajectory');
+    expect(familyHeadline(people, [])).toBe('Everyone is healthy');
+    expect(familyHeadline(people, [illness({}), illness({ person_id: 2 })])).toBe('Ella and Noah are sick');
+    expect(familyHeadline(people, [illness({ end_date: '2026-06-12' })])).toBe('Everyone is healthy');
+  });
+});
+
+describe('visits', () => {
+  it('titles a visit by what happened', () => {
+    expect(visitTitle(visit({ title: ' 9 year checkup ' }))).toBe('9 year checkup');
+    expect(visitTitle(visit({ visit_type: 'sick', illnesses: ['strep'] }))).toBe('Strep throat');
+    expect(visitTitle(visit({ visit_type: 'injury', injury_type: 'broken arm' }))).toBe('Broken arm');
+    expect(visitTitle(visit({ visit_type: 'vision' }))).toBe('Eye exam');
+  });
+
+  it('treats today as upcoming until something is recorded', () => {
+    expect(isUpcoming(visit({ visit_date: '2026-06-16' }))).toBe(true);
+    expect(isUpcoming(visit({ visit_date: '2026-06-15' }))).toBe(true);
+    expect(isUpcoming(visit({ visit_date: '2026-06-15', height_value: 50 }))).toBe(false);
+    expect(isUpcoming(visit({ visit_date: '2026-06-14' }))).toBe(false);
+  });
+});

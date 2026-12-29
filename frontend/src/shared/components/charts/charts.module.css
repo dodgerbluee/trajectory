@@ -1,0 +1,215 @@
+/* Charts: one accent hue, hairline grid, text in text colors */
+
+.chart {
+  position: relative;
+  width: 100%;
+  touch-action: pan-y;
+}
+
+.chart svg {
+  display: block;
+}
+
+.grid {
+  stroke: var(--color-border);
+}
+
+.tick {
+  font-size: 13px;
+  fill: var(--color-text-secondary);
+}
+
+.band {
+  fill: var(--chart-band);
+}
+
+.line {
+  fill: none;
+  stroke: var(--chart-line);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.otherLine {
+  fill: none;
+  stroke: var(--chart-muted);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.dot {
+  fill: var(--chart-line);
+  stroke: var(--color-background-card);
+  stroke-width: 1.5;
+}
+
+.cursor,
+.leader {
+  fill: none;
+  stroke: var(--color-border-strong);
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -100%);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm-tight);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  background-color: var(--color-surface-elevated);
+  pointer-events: none;
+}
+
+.endLabel {
+  position: absolute;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--font-size-sm-tight);
+  line-height: 1.15;
+  color: var(--color-text-primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.endLabel:hover b {
+  color: var(--color-link);
+}
+
+.endAvatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.endText {
+  max-width: 102px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Heatmap */
+.heatScroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Room for the focus ring on the outer squares */
+  padding: 2px;
+  margin: -2px;
+}
+
+.heatScroll::-webkit-scrollbar {
+  display: none;
+}
+
+.heat {
+  display: grid;
+  grid-template-columns: repeat(var(--weeks), minmax(10px, 18px));
+  gap: 3px;
+}
+
+.heatMonth {
+  grid-row: 1;
+  padding-bottom: 2px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.day,
+.swatch {
+  border-radius: 3px;
+  background-color: var(--heat-0);
+}
+
+.day {
+  aspect-ratio: 1;
+  min-width: 0;
+}
+
+.dayAhead {
+  opacity: 0.45;
+}
+
+button.day {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+button.day[aria-pressed='true'] {
+  outline: 2px solid var(--color-text-primary);
+}
+
+.heat1 { background-color: var(--heat-1); }
+.heat2 { background-color: var(--heat-2); }
+.heat3 { background-color: var(--heat-3); }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs) var(--spacing-md);
+  margin: var(--spacing-sm-plus) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-6);
+}
+
+.swatch {
+  width: 13px;
+  height: 13px;
+}
+
+/* Percentile */
+.percentile {
+  min-width: 0;
+}
+
+.percentileLabel {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.percentileValue {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+}
+
+.track {
+  position: relative;
+  height: 4px;
+  margin: var(--spacing-6) 0;
+  border-radius: 2px;
+  background-color: var(--color-border-strong);
+}
+
+.track span {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background-color: var(--chart-line);
+}

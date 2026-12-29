@@ -1,0 +1,21 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: var(--spacing-md);
+}
+
+.table {
+  grid-column: span 2;
+}
+
+@media (max-width: 1023.98px) {
+  .table {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 380px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

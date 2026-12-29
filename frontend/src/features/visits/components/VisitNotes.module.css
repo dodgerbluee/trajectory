@@ -1,0 +1,27 @@
+.note {
+  display: flex;
+  gap: var(--spacing-sm-plus);
+  padding: var(--spacing-md) 0;
+}
+
+.note:first-child {
+  padding-top: var(--spacing-xs);
+}
+
+.title {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.title:hover {
+  color: var(--color-link);
+}
+
+.body {
+  max-width: 72ch;
+  margin: var(--spacing-sm) 0 0;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -1,587 +1,433 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { Link, useParams, useLocation } from 'react-router-dom';
-import { LuPencil, LuCalendarPlus } from 'react-icons/lu';
-import type { AuditHistoryEvent } from '@shared/types/api';
-import { formatDate, formatTime, safeFormatDateTime } from '@lib/date-utils';
-import { getGoogleCalendarAddEventUrl, buildSingleEventIcs, downloadIcs } from '@lib/calendar-export';
-import { getVisitTypeLabel } from '@shared/lib/visit-labels';
-import LoadingSpinner from '@shared/components/LoadingSpinner';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { DropdownMenu, IconButton } from '@radix-ui/themes';
+import { LuEllipsis, LuPencil } from 'react-icons/lu';
+import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
+import { useHealthData } from '@/contexts/HealthDataContext';
+import { ChangeHistory } from '@features/documents';
+import { PersonAvatar } from '@features/people/components';
+import { LinkButton } from '@shared/components/Button';
+import ConfirmDialog from '@shared/components/ConfirmDialog';
+import { DetailSection, Facts } from '@shared/components/DetailSection';
 import ErrorMessage from '@shared/components/ErrorMessage';
-import Card from '@shared/components/Card';
-import Notification from '@shared/components/Notification';
-import { VisitAttachmentsList } from '@features/visits';
-import Tabs from '@shared/components/Tabs';
-import { useAuth } from '../../../contexts/AuthContext';
-import { useFamilyPermissions } from '../../../contexts/FamilyPermissionsContext';
-import { VisionRefractionCard } from '@features/medical';
-import { AuditDiffView } from '@features/documents';
-// Import the new helpers for cognitive load reduction
+import FileList from '@shared/components/FileList';
+import FileUpload from '@shared/components/FileUpload';
+import PageHeader from '@shared/components/PageHeader';
+import PageSkeleton from '@shared/components/PageSkeleton';
+import PercentileBar from '@shared/components/charts/PercentileBar';
+import VisitTypeChip, { VisitTypeIcon } from '@shared/components/VisitTypeChip';
+import { useArrivalProblem, useNotify } from '@shared/hooks';
+import { ApiClientError, visitsApi } from '@lib/api-client';
+import { buildIcs, downloadIcs, getGoogleCalendarAddEventUrl } from '@lib/calendar-export';
+import { formatTime } from '@lib/date-utils';
+import {
+  formatDay,
+  formatHeight,
+  formatWeight,
+  illnessDays,
+  illnessTitle,
+  isSickNow,
+  isUpcoming,
+  lowerFirst,
+  visitTitle,
+  visitTypeLabel,
+} from '@lib/health';
+import type { EyeRefraction, Visit } from '@shared/types/api';
 import { useVisitDetail } from '../hooks';
-import { isUpcomingVisit, getVisitTypeTitle, getCalendarExportTitle } from '../lib';
-import layoutStyles from '@shared/styles/visit-detail-layout.module.css';
-import pageLayout from '@shared/styles/page-layout.module.css';
+import ui from '@shared/styles/ui.module.css';
+import detail from '@shared/styles/detail.module.css';
 import styles from './VisitDetailPage.module.css';
 
 function VisitDetailPage() {
-  const { id } = useParams<{ id: string }>();
-  const location = useLocation();
-  const { user } = useAuth();
+  const id = Number(useParams().id);
+  const navigate = useNavigate();
   const { canEdit } = useFamilyPermissions();
+  const { illnesses } = useHealthData();
+  const { visit, person, attachments, history, loading, error, reload, reloadFiles } = useVisitDetail(id);
+  const [notify, notice] = useNotify();
+  const [deleting, setDeleting] = useState(false);
+  useArrivalProblem(notify);
+  const [busy, setBusy] = useState(false);
 
-  // Use the new hook that handles all visit detail data and state
-  const visitDetail = useVisitDetail(id ? parseInt(id) : undefined);
-  const { visit, person, attachments, history, loading, error, notification, deleteAttachment, setNotification } = visitDetail;
+  if (loading) return <PageSkeleton cards={2} />;
+  if (error || !visit || !person) {
+    return <ErrorMessage message={error ?? 'We couldn’t find this visit'} onRetry={reload} />;
+  }
 
-  // UI state (local to this component)
-  const [activeTab, setActiveTab] = useState<'visit' | 'history' | 'attachments'>('visit');
+  const title = visitTitle(visit);
+  const upcoming = isUpcoming(visit);
+  const illness = illnesses.find((i) => i.visit_id === visit.id);
 
-  // Auto-switch to visit tab if no attachments
-  useEffect(() => {
-    if (activeTab === 'attachments' && attachments.length === 0) {
-      setActiveTab('visit');
+  const event = {
+    title: `${person.name}, ${lowerFirst(title)}`,
+    date: visit.visit_date.split('T')[0],
+    time: visit.visit_time,
+    location: visit.location,
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await visitsApi.delete(visit.id);
+      navigate(`/people/${person.id}?tab=visits`, { replace: true });
+    } catch (err) {
+      notify(err instanceof ApiClientError ? err.message : 'Could not delete the visit', 'error');
+      setBusy(false);
+      setDeleting(false);
     }
-  }, [attachments.length, activeTab]);
-
-  const [calMenuOpen, setCalMenuOpen] = useState(false);
-  const calMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!calMenuOpen) return;
-    const close = (e: MouseEvent) => {
-      if (calMenuRef.current && !calMenuRef.current.contains(e.target as Node)) {
-        setCalMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [calMenuOpen]);
-
-  const getCalendarEventInfo = useCallback(() => {
-    if (!visit || !person) return null;
-    const typeLabel = getVisitTypeLabel(visit.visit_type);
-    const title = getCalendarExportTitle(person.name, typeLabel);
-    return { title, date: visit.visit_date, time: visit.visit_time ?? null, location: visit.location ?? null };
-  }, [visit, person]);
-
-  const handleExportGoogle = () => {
-    const info = getCalendarEventInfo();
-    if (!info) return;
-    window.open(getGoogleCalendarAddEventUrl(info), '_blank', 'noopener,noreferrer');
-    setCalMenuOpen(false);
   };
-
-  const handleExportIcs = () => {
-    const info = getCalendarEventInfo();
-    if (!info || !visit) return;
-    const ics = buildSingleEventIcs({ ...info, uid: `visit-${visit.id}@trajectory` });
-    downloadIcs(ics, `${info.title.replace(/\s+/g, '-')}.ics`);
-    setCalMenuOpen(false);
-  };
-
-  if (loading) {
-    return <LoadingSpinner message="Loading visit..." />;
-  }
-
-  if (error) {
-    return <ErrorMessage message={error} onRetry={() => visitDetail.loadVisitDetails()} />;
-  }
-
-  if (!visit) {
-    return <ErrorMessage message="Visit not found" />;
-  }
-  if (!person) {
-    return <ErrorMessage message="Visit not found" />;
-  }
-
-  // Determine if this is an upcoming visit (shows limited form)
-  const isFuture = isUpcomingVisit(visit);
 
   return (
-    <div className={pageLayout.pageContainer}>
-      {notification && (
-        <Notification
-          message={notification.message}
-          type={notification.type}
-          onClose={() => setNotification(null)}
-        />
-      )}
-
-      <Card>
-        <div className={layoutStyles.detailBody}>
-          {/* Header with Back button and Actions */}
-          <div className={layoutStyles.detailHeader}>
-            <Link
-              to={`/people/${visit.person_id}`}
-              className={pageLayout.breadcrumb}
-            >
-              ← Back to {person.name}
-            </Link>
-            <div className={styles.iconActions}>
-              <div className={styles.calMenuWrap} ref={calMenuRef}>
-                <button
-                  type="button"
-                  className={styles.iconAction}
-                  onClick={() => setCalMenuOpen((o) => !o)}
-                  title="Export to Calendar"
-                  aria-label="Export to Calendar"
-                  aria-haspopup="menu"
-                  aria-expanded={calMenuOpen}
+    <div className={ui.page}>
+      <PageHeader
+        back={{ to: '/visits', label: 'Visits' }}
+        media={
+          <PersonAvatar avatar={person.avatar} gender={person.gender} alt="" className={ui.avatarLg} />
+        }
+        title={title}
+        note={upcoming && <span className={ui.badge}>Upcoming</span>}
+        subtitle={
+          <span className={detail.meta}>
+            <span className={detail.metaItem}>
+              <VisitTypeIcon type={visit.visit_type} />
+              {visitTypeLabel(visit.visit_type)} visit
+            </span>
+            <span className={detail.metaItem}>
+              <Link to={`/people/${person.id}`}>{person.name}</Link>
+            </span>
+            <span>
+              {formatDay(visit.visit_date)}
+              {visit.visit_time && ` at ${formatTime(visit.visit_time)}`}
+            </span>
+          </span>
+        }
+        actions={
+          <>
+            {canEdit && (
+              <LinkButton to={`/visits/${visit.id}/edit`} variant="secondary">
+                <LuPencil aria-hidden="true" />
+                Edit
+              </LinkButton>
+            )}
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                <IconButton variant="surface" color="gray" highContrast aria-label="More">
+                  <LuEllipsis aria-hidden="true" />
+                </IconButton>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content variant="soft" align="end">
+                <DropdownMenu.Item
+                  onSelect={() =>
+                    downloadIcs(
+                      buildIcs([{ ...event, uid: `visit-${visit.id}@trajectory` }]),
+                      `${event.title.replace(/[^\w]+/g, '-')}.ics`
+                    )
+                  }
                 >
-                  <LuCalendarPlus aria-hidden />
-                </button>
-                {calMenuOpen && (
-                  <div className={styles.calMenu} role="menu">
-                    <button type="button" className={styles.calMenuItem} role="menuitem" onClick={handleExportIcs}>
-                      Device Calendar
-                    </button>
-                    <button type="button" className={styles.calMenuItem} role="menuitem" onClick={handleExportGoogle}>
-                      Google Calendar
-                    </button>
+                  Add to device calendar
+                </DropdownMenu.Item>
+                <DropdownMenu.Item asChild>
+                  <a href={getGoogleCalendarAddEventUrl(event)} target="_blank" rel="noopener noreferrer">
+                    Add to Google Calendar
+                  </a>
+                </DropdownMenu.Item>
+                {canEdit && (
+                  <>
+                    <DropdownMenu.Separator />
+                    <DropdownMenu.Item color="red" onSelect={() => setDeleting(true)}>
+                      Delete visit
+                    </DropdownMenu.Item>
+                  </>
+                )}
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          </>
+        }
+      />
+
+      <div className={detail.columns}>
+        <div className={detail.column}>
+          {upcoming ? (
+            <p className={ui.empty}>
+              {canEdit
+                ? 'After the appointment, press Edit to add how it went.'
+                : 'Nothing recorded yet.'}
+            </p>
+          ) : (
+            <>
+              {(visit.visit_type === 'sick' || visit.temperature != null) && (
+                <DetailSection
+                  title="Illness"
+                  action={
+                    illness && (
+                      <Link to={`/illnesses/${illness.id}`} className={ui.link}>
+                        Open illness
+                      </Link>
+                    )
+                  }
+                >
+                  <dl className={detail.stats}>
+                    {visit.temperature != null && (
+                      <div>
+                        <dt>Temperature</dt>
+                        <dd>{visit.temperature}°F</dd>
+                      </div>
+                    )}
+                    {illness && isSickNow(illness) && (
+                      <div>
+                        <dt>Day</dt>
+                        <dd>{illnessDays(illness)}</dd>
+                      </div>
+                    )}
+                    {illness?.severity != null && (
+                      <div>
+                        <dt>Severity</dt>
+                        <dd>{illness.severity} of 10</dd>
+                      </div>
+                    )}
+                  </dl>
+                  <Facts
+                    facts={[
+                      ['Illness', visit.illnesses?.length ? illnessTitle(visit.illnesses) : null],
+                      ['Symptoms', visit.symptoms],
+                      ['Started', visit.illness_start_date && formatDay(visit.illness_start_date)],
+                      ['Ended', visit.end_date && formatDay(visit.end_date)],
+                    ]}
+                  />
+                </DetailSection>
+              )}
+
+              {(visit.injury_type || visit.injury_location || visit.treatment) && (
+                <DetailSection title="Injury">
+                  <Facts
+                    facts={[
+                      ['What', visit.injury_type],
+                      ['Where', visit.injury_location],
+                      ['Treatment', visit.treatment],
+                    ]}
+                  />
+                </DetailSection>
+              )}
+
+              <Measurements visit={visit} />
+              <Vision visit={visit} />
+
+              {visit.visit_type === 'dental' && (
+                <DetailSection title="Dental">
+                  <Facts
+                    facts={[
+                      ['Procedure', capitalize(visit.dental_procedure_type)],
+                      ['Cleaning', capitalize(visit.cleaning_type)],
+                      ['Cavities found', visit.cavities_found],
+                      ['Cavities filled', visit.cavities_filled],
+                      ['X-rays', yesNo(visit.xrays_taken)],
+                      ['Fluoride', yesNo(visit.fluoride_treatment)],
+                      ['Sealants', yesNo(visit.sealants_applied)],
+                      ['Next appointment', visit.next_appointment_date && formatDay(visit.next_appointment_date)],
+                      ['Dental notes', visit.dental_notes],
+                    ]}
+                  />
+                </DetailSection>
+              )}
+
+              {!!visit.vaccines_administered?.length && (
+                <DetailSection title="Vaccines">
+                  <div className={detail.tags}>
+                    {visit.vaccines_administered.map((v) => (
+                      <span key={v} className={ui.badge}>
+                        {v}
+                      </span>
+                    ))}
                   </div>
+                </DetailSection>
+              )}
+
+              {!!visit.prescriptions?.length && (
+                <DetailSection title={visit.prescriptions.length > 1 ? 'Prescriptions' : 'Prescription'}>
+                  <div className={styles.prescriptions}>
+                    {visit.prescriptions.map((rx, i) => (
+                      <div key={i} className={styles.prescription}>
+                        <VisitTypeChip type="sick" />
+                        <div>
+                          <div className={ui.strong}>{rx.medication}</div>
+                          {rx.dosage && <div>{rx.dosage}</div>}
+                          <div className={`${ui.muted} ${ui.small}`}>
+                            {[rx.duration, rx.notes].filter(Boolean).join('. ')}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </DetailSection>
+              )}
+            </>
+          )}
+
+          {visit.notes?.trim() && (
+            <DetailSection title="Notes">
+              <p className={detail.notes}>{visit.notes}</p>
+            </DetailSection>
+          )}
+        </div>
+
+        <div className={detail.column}>
+          {(visit.location || visit.doctor_name || !!visit.tags?.length) && (
+            <DetailSection title="Appointment">
+              <Facts
+                facts={[
+                  ['Doctor', visit.doctor_name],
+                  ['Location', visit.location],
+                  ['Tags', visit.tags?.join(', ')],
+                ]}
+              />
+            </DetailSection>
+          )}
+
+          {(canEdit || attachments.length > 0) && (
+            <DetailSection title="Attachments">
+              <div className={styles.files}>
+                <FileList files={attachments} onChanged={reloadFiles} />
+                {canEdit && (
+                  <FileUpload
+                    multiple
+                    onUpload={async (file) => {
+                      await visitsApi.uploadAttachment(visit.id, file);
+                      await reloadFiles();
+                    }}
+                  />
                 )}
               </div>
-              {canEdit && (
-                <Link
-                  to={`/visits/${visit.id}/edit`}
-                  state={{ personId: visit.person_id, fromPerson: (location.state as { fromPerson?: boolean })?.fromPerson || false }}
-                  className={styles.iconAction}
-                  title={isFuture ? 'Edit appointment' : 'Edit visit'}
-                  aria-label={isFuture ? 'Edit appointment' : 'Edit visit'}
-                >
-                  <LuPencil aria-hidden />
-                </Link>
-              )}
-            </div>
-          </div>
+            </DetailSection>
+          )}
 
-          {/* Visit Header */}
-          <div>
-            <h2 className={styles.headerTitle}>
-              {getVisitTypeTitle(visit.visit_type)}
-              {isFuture && <span className={styles.headerBadge}>Upcoming</span>}
-            </h2>
-            <p className={styles.headerDate}>
-              {formatDate(visit.visit_date)}
-              {visit.visit_time && <span className={styles.visitHeaderTime}> at {formatTime(visit.visit_time)}</span>}
-            </p>
-          </div>
-
-          <Tabs
-            activeTab={activeTab}
-            onTabChange={(tabId) => setActiveTab(tabId as 'visit' | 'history' | 'attachments')}
-            tabs={[
-              {
-                id: 'visit',
-                label: 'Visit',
-                content: (
-                  <div className={styles.tabContent}>
-                    {/* Basic Information - Stacked Vertically */}
-                    <div className={styles.infoStacked}>
-                      {visit.visit_type === 'wellness' && visit.title && (
-                        <div className={styles.infoItem}>
-                          <span className={styles.infoLabel}>Title:</span>
-                          <span className={styles.titleBadge}>{visit.title}</span>
-                        </div>
-                      )}
-                      {visit.location && (
-                        <div className={styles.infoItem}>
-                          <span className={styles.infoLabel}>Location:</span>
-                          <span className={styles.infoValue}>{visit.location}</span>
-                        </div>
-                      )}
-                      {visit.doctor_name && (
-                        <div className={styles.infoItem}>
-                          <span className={styles.infoLabel}>Doctor:</span>
-                          <span className={styles.infoValue}>{visit.doctor_name}</span>
-                        </div>
-                      )}
-                    </div>
-                    {visit.tags && visit.tags.length > 0 && (
-                      <div className={styles.visitTags}>
-                        {visit.tags.map((tag, index) => (
-                          <span key={index} className={styles.tagBadge}>
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Pre-appointment notes always visible */}
-                    {visit.notes && (
-                      <div className={styles.notesSection}>
-                        <h3 className={styles.sectionHeader}>Notes</h3>
-                        <p className={styles.notesText}>{visit.notes}</p>
-                      </div>
-                    )}
-
-                    {/* Outcome sections only when not a future visit */}
-                    {!isFuture && visit.visit_type === 'sick' && (
-                      <div className={styles.infoStacked}>
-                        {'illnesses' in visit && visit.illnesses && visit.illnesses.length > 0 && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Illnesses:</span>
-                            <span className={styles.infoValue}>{visit.illnesses.map(i => i.replace('_', ' ')).join(', ')}</span>
-                          </div>
-                        )}
-                        {visit.temperature && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Temperature:</span>
-                            <span className={styles.infoValue}>{visit.temperature}°F</span>
-                          </div>
-                        )}
-                        {visit.illness_start_date && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Illness start:</span>
-                            <span className={styles.infoValue}>{formatDate(visit.illness_start_date)}</span>
-                          </div>
-                        )}
-                        {visit.end_date && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Resolved:</span>
-                            <span className={styles.infoValue}>{formatDate(visit.end_date)}</span>
-                          </div>
-                        )}
-                        {visit.symptoms && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Symptoms:</span>
-                            <span className={styles.infoValue}>{visit.symptoms}</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {!isFuture && visit.visit_type === 'injury' && (
-                      <div className={styles.infoStacked}>
-                        {visit.injury_type && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Injury Type:</span>
-                            <span className={styles.infoValue}>{visit.injury_type}</span>
-                          </div>
-                        )}
-                        {visit.injury_location && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Injury Location:</span>
-                            <span className={styles.infoValue}>{visit.injury_location}</span>
-                          </div>
-                        )}
-                        {visit.treatment && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Treatment:</span>
-                            <span className={styles.infoValue}>{visit.treatment}</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {!isFuture && (() => {
-                      const hasRefraction = 'vision_refraction' in visit && !!visit.vision_refraction;
-                      const hasPrescription = !!visit.vision_prescription;
-                      const hasOrderedGlasses = 'ordered_glasses' in visit && !!visit.ordered_glasses;
-                      const hasOrderedContacts = 'ordered_contacts' in visit && !!visit.ordered_contacts;
-                      const hasAnyVision = hasRefraction || hasPrescription || hasOrderedGlasses || hasOrderedContacts;
-                      if (!hasAnyVision) return null;
-                      return (
-                      <div className={styles.infoStacked}>
-                        {hasRefraction ? (
-                          <div className={styles.infoItem}>
-                            <VisionRefractionCard value={visit.vision_refraction} onChange={() => {}} readOnly />
-                          </div>
-                        ) : hasPrescription ? (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>👁️ Prescription:</span>
-                            <span className={styles.infoValue}>{visit.vision_prescription}</span>
-                          </div>
-                        ) : null}
-                        {hasOrderedGlasses && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Ordered Glasses:</span>
-                            <span className={styles.infoValue}>Yes</span>
-                          </div>
-                        )}
-                        {hasOrderedContacts && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Ordered Contacts:</span>
-                            <span className={styles.infoValue}>Yes</span>
-                          </div>
-                        )}
-                      </div>
-                      );
-                    })()}
-
-                    {!isFuture && visit.visit_type === 'dental' && (
-                      <div className={styles.infoStacked}>
-                        {'dental_procedure_type' in visit && visit.dental_procedure_type && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Dental Visit Type:</span>
-                            <span className={styles.infoValue}>{visit.dental_procedure_type}</span>
-                          </div>
-                        )}
-                        {'cleaning_type' in visit && visit.cleaning_type && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Cleaning Type:</span>
-                            <span className={styles.infoValue}>{visit.cleaning_type}</span>
-                          </div>
-                        )}
-                        {'cavities_found' in visit && visit.cavities_found !== null && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Cavities Found:</span>
-                            <span className={styles.infoValue}>{visit.cavities_found}</span>
-                          </div>
-                        )}
-                        {'cavities_filled' in visit && visit.cavities_filled !== null && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Cavities Filled:</span>
-                            <span className={styles.infoValue}>{visit.cavities_filled}</span>
-                          </div>
-                        )}
-                        <div className={styles.infoItem}>
-                          <span className={styles.infoLabel}>X-Rays Taken:</span>
-                          <span className={styles.infoValue}>{'xrays_taken' in visit && visit.xrays_taken ? 'Yes' : 'No'}</span>
-                        </div>
-                        <div className={styles.infoItem}>
-                          <span className={styles.infoLabel}>Fluoride Treatment:</span>
-                          <span className={styles.infoValue}>{'fluoride_treatment' in visit && visit.fluoride_treatment ? 'Yes' : 'No'}</span>
-                        </div>
-                        <div className={styles.infoItem}>
-                          <span className={styles.infoLabel}>Sealants Applied:</span>
-                          <span className={styles.infoValue}>{'sealants_applied' in visit && visit.sealants_applied ? 'Yes' : 'No'}</span>
-                        </div>
-                        {'next_appointment_date' in visit && visit.next_appointment_date && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Next Appointment:</span>
-                            <span className={styles.infoValue}>{formatDate(visit.next_appointment_date)}</span>
-                          </div>
-                        )}
-                        {'dental_notes' in visit && visit.dental_notes && (
-                          <div className={styles.infoItem}>
-                            <span className={styles.infoLabel}>Notes:</span>
-                            <span className={styles.infoValue}>{visit.dental_notes}</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Measurements Section - only for past/today visits */}
-                    {!isFuture && (visit.weight_value || visit.height_value || visit.head_circumference_value || visit.bmi_value || visit.blood_pressure || visit.heart_rate) && (
-                      <div className={styles.measurementsSection}>
-                        <h3 className={styles.sectionHeader}>Measurements</h3>
-                        <div className={styles.measurementsGrid}>
-                          {visit.weight_value && (
-                            <div className={styles.measurementCard}>
-                              <div className={styles.measurementCardLabel}>Weight</div>
-                              <div className={styles.measurementCardValue}>
-                                {visit.weight_value}{visit.weight_ounces ? ` + ${visit.weight_ounces}oz` : 'lbs'}
-                              </div>
-                              {visit.weight_percentile && (
-                                <div className={styles.measurementCardPercentile}>{visit.weight_percentile}th %ile</div>
-                              )}
-                            </div>
-                          )}
-                          {visit.height_value && (
-                            <div className={styles.measurementCard}>
-                              <div className={styles.measurementCardLabel}>Height</div>
-                              <div className={styles.measurementCardValue}>{visit.height_value}"</div>
-                              {visit.height_percentile && (
-                                <div className={styles.measurementCardPercentile}>{visit.height_percentile}th %ile</div>
-                              )}
-                            </div>
-                          )}
-                          {visit.head_circumference_value && (
-                            <div className={styles.measurementCard}>
-                              <div className={styles.measurementCardLabel}>Head Circ</div>
-                              <div className={styles.measurementCardValue}>{visit.head_circumference_value}"</div>
-                              {visit.head_circumference_percentile && (
-                                <div className={styles.measurementCardPercentile}>{visit.head_circumference_percentile}th %ile</div>
-                              )}
-                            </div>
-                          )}
-                          {visit.bmi_value && (
-                            <div className={styles.measurementCard}>
-                              <div className={styles.measurementCardLabel}>BMI</div>
-                              <div className={styles.measurementCardValue}>{visit.bmi_value}</div>
-                              {visit.bmi_percentile && (
-                                <div className={styles.measurementCardPercentile}>{visit.bmi_percentile}th %ile</div>
-                              )}
-                            </div>
-                          )}
-                          {visit.blood_pressure && (
-                            <div className={styles.measurementCard}>
-                              <div className={styles.measurementCardLabel}>Blood Pressure</div>
-                              <div className={styles.measurementCardValue}>{visit.blood_pressure}</div>
-                            </div>
-                          )}
-                          {visit.heart_rate && (
-                            <div className={styles.measurementCard}>
-                              <div className={styles.measurementCardLabel}>Heart Rate</div>
-                              <div className={styles.measurementCardValue}>{visit.heart_rate} bpm</div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Compact Vaccines - only for past/today visits */}
-                    {!isFuture && visit.vaccines_administered && visit.vaccines_administered.length > 0 && (
-                      <div className={styles.vaccinesCompact}>
-                        <span className={styles.vaccinesLabel}>Vaccines:</span>
-                        <div className={styles.vaccinesBadges}>
-                          {visit.vaccines_administered.map((vaccine, index) => (
-                            <span key={index} className={styles.vaccineBadgeCompact}>
-                              {vaccine}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Prescriptions - only for past/today visits */}
-                    {!isFuture && visit.prescriptions && visit.prescriptions.length > 0 && (
-                      <div className={styles.prescriptionsCompact}>
-                        {visit.prescriptions.map((rx, index) => (
-                          <div key={index} className={styles.prescriptionCompact}>
-                            <strong>{rx.medication}</strong> - {rx.dosage} for {rx.duration}
-                            {rx.notes && <span className={styles.prescriptionNotes}> ({rx.notes})</span>}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ),
-              },
-              {
-                id: 'history',
-                label: 'History',
-                content: (
-                  <div>
-                    <VisitHistory history={history} loading={visitDetail.loadingHistory} user={user} />
-                  </div>
-                ),
-              },
-              ...(attachments.length > 0 ? [{
-                id: 'attachments',
-                label: 'Attachments',
-                content: (
-                  <div className={styles.attachmentsTab}>
-                    {visitDetail.loadingAttachments ? (
-                      <div>Loading attachments...</div>
-                    ) : (
-                      <VisitAttachmentsList
-                        attachments={attachments}
-                        onDelete={deleteAttachment}
-                        readOnly={false}
-                        visitId={visit.id}
-                        onUpdate={() => visitDetail.loadVisitDetails()}
-                      />
-                    )}
-                  </div>
-                ),
-              }] : []),
-            ]}
-          />
+          {history.length > 0 && (
+            <DetailSection title="Change history">
+              <ChangeHistory events={history} noun="Visit" />
+            </DetailSection>
+          )}
         </div>
-      </Card>
+      </div>
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this visit?"
+          confirmLabel="Delete visit"
+          busyLabel="Deleting…"
+          danger
+          busy={busy}
+          onCancel={() => setDeleting(false)}
+          onConfirm={() => void remove()}
+        >
+          {title} on {formatDay(visit.visit_date)} and its attachments are deleted. This can’t be undone.
+        </ConfirmDialog>
+      )}
+      {notice}
     </div>
   );
 }
 
-interface VisitHistoryProps {
-  history: AuditHistoryEvent[];
-  loading: boolean;
-  user: { username: string } | null;
+const yesNo = (value: boolean | null) => (value == null ? null : value ? 'Yes' : 'No');
+
+function capitalize(text: string | null): string | null {
+  if (!text) return null;
+  const words = text.replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function VisitHistory({ history, loading, user }: VisitHistoryProps) {
-  const [selectedEntry, setSelectedEntry] = useState<AuditHistoryEvent | null>(null);
+function Measurements({ visit }: { visit: Visit }) {
+  const measured = [
+    visit.height_value != null && {
+      label: 'Height',
+      value: formatHeight(visit.height_value),
+      percentile: visit.height_percentile,
+    },
+    visit.weight_value != null && {
+      label: 'Weight',
+      value: formatWeight(visit.weight_value, visit.weight_ounces),
+      percentile: visit.weight_percentile,
+    },
+    visit.bmi_value != null && {
+      label: 'BMI',
+      value: String(visit.bmi_value),
+      percentile: visit.bmi_percentile,
+    },
+    visit.head_circumference_value != null && {
+      label: 'Head size',
+      value: `${visit.head_circumference_value}″`,
+      percentile: visit.head_circumference_percentile,
+    },
+    visit.blood_pressure && { label: 'Blood pressure', value: visit.blood_pressure, percentile: null },
+    visit.heart_rate != null && {
+      label: 'Heart rate',
+      value: `${visit.heart_rate} bpm`,
+      percentile: null,
+    },
+  ].filter((m) => !!m);
+  if (measured.length === 0) return null;
 
-  const handleCloseModal = () => setSelectedEntry(null);
+  return (
+    <DetailSection title="Measurements">
+      <div className={styles.measurements}>
+        {measured.map((m) => (
+          <PercentileBar key={m.label} {...m} />
+        ))}
+      </div>
+    </DetailSection>
+  );
+}
 
-  useEffect(() => {
-    if (!selectedEntry) return;
-    const onEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleCloseModal();
-    };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
-  }, [selectedEntry]);
+const hasValues = (eye: EyeRefraction | undefined) =>
+  !!eye && (eye.sphere != null || eye.cylinder != null || eye.axis != null);
 
-  if (loading) {
-    return <div className={styles.historyListCompact}>Loading history...</div>;
-  }
+/** Lens powers are always written with a sign and two decimals. */
+const power = (value: number | null) =>
+  value == null ? '' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
 
-  if (history.length === 0) {
-    return <div className={styles.historyListCompact}>No history available</div>;
+function Vision({ visit }: { visit: Visit }) {
+  const refraction = visit.vision_refraction;
+  const eyes = (
+    [
+      ['Right', refraction?.od],
+      ['Left', refraction?.os],
+    ] as const
+  ).filter(([, eye]) => hasValues(eye));
+  const ordered = [visit.ordered_glasses && 'glasses', visit.ordered_contacts && 'contacts'].filter(Boolean);
+  if (eyes.length === 0 && !visit.vision_prescription && ordered.length === 0 && !refraction?.notes?.trim()) {
+    return null;
   }
 
   return (
-    <>
-      <div className={styles.historyListCompact} role="list">
-        {history.map((entry) => {
-          const dateDisplay = safeFormatDateTime(entry.changed_at);
-          const summaryDisplay = entry.summary ?? (entry.action === 'created' ? 'Visit created' : entry.action === 'updated' ? 'Updated' : entry.action === 'deleted' ? 'Deleted' : entry.action);
-          return (
-            <button
-              key={entry.id}
-              type="button"
-              className={`${styles.historyEntryCompact} ${styles.historyEntryClickable}`}
-              onClick={() => setSelectedEntry(entry)}
-              role="listitem"
-            >
-              <span className={styles.historyIconCompact} aria-hidden>
-                {entry.action === 'created' ? '➕' : entry.action === 'updated' ? '✏️' : entry.action === 'deleted' ? '🗑️' : '📎'}
-              </span>
-              <span className={styles.historyDescriptionCompact}>{summaryDisplay}</span>
-              <span className={styles.historyDateCompact}>{dateDisplay}</span>
-              <span className={styles.historyUserCompact}>{entry.user_name || user?.username || 'Unknown'}</span>
-              <span className={styles.historyChevron} aria-hidden>›</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {selectedEntry && (
-        <div
-          className={styles.historyDetailOverlay}
-          onClick={handleCloseModal}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="history-detail-title"
-        >
-          <div
-            className={styles.historyDetailModal}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={styles.historyDetailHeader}>
-              <h2 id="history-detail-title" className={styles.historyDetailTitle}>
-                {selectedEntry.summary ?? (selectedEntry.action === 'created' ? 'Visit created' : selectedEntry.action === 'updated' ? 'Updated' : selectedEntry.action === 'deleted' ? 'Deleted' : selectedEntry.action)}
-              </h2>
-              <button
-                type="button"
-                className={styles.historyDetailClose}
-                onClick={handleCloseModal}
-                aria-label="Close"
-              >
-                ×
-              </button>
-            </div>
-            <div className={styles.historyDetailMeta}>
-              <span className={styles.historyDetailDate}>{safeFormatDateTime(selectedEntry.changed_at)}</span>
-              <span className={styles.historyDetailSep}>·</span>
-              <span>{selectedEntry.user_name || user?.username || 'Unknown'}</span>
-            </div>
-            <div className={styles.historyDetailBody}>
-              {selectedEntry.changes && Object.keys(selectedEntry.changes).length > 0 ? (
-                <AuditDiffView
-                  changes={selectedEntry.changes}
-                  fieldLabels={{ _legacy: 'Note' }}
-                />
-              ) : (
-                <p className={styles.historyDetailEmpty}>No field-level changes recorded.</p>
-              )}
-            </div>
-          </div>
-        </div>
+    <DetailSection title="Vision">
+      {eyes.length > 0 && (
+        <table className={`${ui.table} ${styles.eyes}`}>
+          <thead>
+            <tr>
+              <th>Eye</th>
+              <th className={ui.number}>Sphere</th>
+              <th className={ui.number}>Cylinder</th>
+              <th className={ui.number}>Axis</th>
+            </tr>
+          </thead>
+          <tbody>
+            {eyes.map(([name, eye]) => (
+              <tr key={name}>
+                <td className={ui.strong}>{name}</td>
+                <td className={ui.number}>{power(eye?.sphere ?? null)}</td>
+                <td className={ui.number}>{power(eye?.cylinder ?? null)}</td>
+                <td className={ui.number}>{eye?.axis != null ? `${eye.axis}°` : ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
-    </>
+      <Facts
+        facts={[
+          ['Prescription', eyes.length === 0 && visit.vision_prescription],
+          ['Ordered', ordered.length > 0 && capitalize(ordered.join(' and '))],
+          ['Vision notes', refraction?.notes?.trim()],
+        ]}
+      />
+    </DetailSection>
   );
 }
 

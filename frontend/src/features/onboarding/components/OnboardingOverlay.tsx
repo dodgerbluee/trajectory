@@ -8,6 +8,7 @@ import { useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { LuSparkles, LuHouse, LuActivity, LuPill, LuTrendingUp } from 'react-icons/lu';
 import { useOnboarding, type OnboardingStep } from '../../../contexts/OnboardingContext';
+import { useIsMobile } from '@shared/hooks';
 import Button from '@shared/components/Button';
 import Card from '@shared/components/Card';
 import styles from './OnboardingOverlay.module.css';
@@ -154,7 +155,8 @@ function useSpotlightRect(selector: string | null, step: OnboardingStep, pathnam
       setRect(null);
       return;
     }
-    const el = document.querySelector(selector);
+    // The same thing can be there twice, once for phones and once for desktops
+    const el = [...document.querySelectorAll(selector)].find((e) => e.getClientRects().length > 0);
     if (!el) {
       setRect(null);
       return;
@@ -184,8 +186,9 @@ function useSpotlightRect(selector: string | null, step: OnboardingStep, pathnam
 export default function OnboardingOverlay() {
   const location = useLocation();
   const onboarding = useOnboarding();
+  const isMobile = useIsMobile();
   const pathname = location.pathname;
-  const isFamily = pathname === '/family';
+  const isFamily = pathname === '/settings/family';
   const isHome = pathname === '/';
   const isPersonDetail = /^\/people\/\d+$/.test(pathname);
   const isAddChild = pathname === '/people/new';
@@ -302,7 +305,7 @@ export default function OnboardingOverlay() {
               <Card className={styles.promptCard}>
                 <h2 className={styles.promptTitle}>Open Family</h2>
                 <p className={styles.promptCopy}>
-                  Click the <strong>down arrow (▼)</strong> next to your name in the top right, then choose <strong>Family</strong>.
+                  Click <strong>your name</strong>{isMobile ? ' at the top right' : ' in the bottom left'}, then choose <strong>Family</strong>.
                 </p>
                 <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
               </Card>
@@ -319,7 +322,7 @@ export default function OnboardingOverlay() {
             <Card className={styles.promptCard}>
               <h2 className={styles.promptTitle}>Create a family</h2>
               <p className={styles.promptCopy}>
-                Open <strong>Family</strong> from the menu in the top right to add a family.
+                Open <strong>Family</strong> from the menu under your name to add a family.
               </p>
               <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
             </Card>
@@ -333,7 +336,7 @@ export default function OnboardingOverlay() {
             <Card className={styles.promptCard}>
               <h3 className={styles.tooltipTitle}>Create a family</h3>
               <p className={styles.promptCopy}>
-                Click <strong>Add Family</strong>, enter a family name, then click <strong>Create</strong>.
+                Click <strong>Create a family</strong>, enter a family name, then click <strong>Create</strong>.
               </p>
               <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
             </Card>
@@ -349,7 +352,7 @@ export default function OnboardingOverlay() {
             <Card className={styles.promptCard}>
               <h2 className={styles.promptTitle}>Add a child</h2>
               <p className={styles.promptCopy}>
-                Open <strong>Family</strong> and click <strong>Add Child</strong> for your family.
+                Open <strong>Family</strong> and click <strong>Add</strong> next to your family.
               </p>
               <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
             </Card>
@@ -373,7 +376,7 @@ export default function OnboardingOverlay() {
                 <Card className={styles.tooltipCard}>
                   <h3 className={styles.tooltipTitle}>Add a child</h3>
                   <p className={styles.tooltipCopy}>
-                    Click <strong>Add Child</strong>, then enter your child's name and optional details. Click <strong>Add Child</strong> to save.
+                    Click <strong>Add</strong>, then enter your child's name and birthday.
                   </p>
                   <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
                 </Card>
@@ -382,18 +385,8 @@ export default function OnboardingOverlay() {
           </>
         );
       }
-      if (isAddChild) {
-        return (
-          <div className={`${styles.promptFloating} ${styles.promptFloatingBottom}`}>
-            <Card className={`${styles.promptCard} ${styles.promptCardCompact}`}>
-              <p className={styles.promptCopy}>
-                Fill in your child's name and any details, then click <strong>Add Child</strong>.
-              </p>
-              <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
-            </Card>
-          </div>
-        );
-      }
+      // The form explains itself, and a card here would cover it on phones
+      return null;
     }
 
     if (step === 'return_home_click_child') {
@@ -403,7 +396,7 @@ export default function OnboardingOverlay() {
             <Card className={styles.promptCard}>
               <h2 className={styles.promptTitle}>Almost there</h2>
               <p className={styles.promptCopy}>
-                Go back to <strong>Home</strong> (click the logo) and click on your child's card to continue the tour.
+                Go back to <strong>Home</strong> and click on your child to continue the tour.
               </p>
               <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
             </Card>
@@ -417,7 +410,7 @@ export default function OnboardingOverlay() {
             <Card className={styles.promptCard}>
               <h2 className={styles.promptTitle}>Click on your child</h2>
               <p className={styles.promptCopy}>
-                Open the card for the child you just added to see their profile and the main features.
+                Open the child you just added to see their profile and the main features.
               </p>
               <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
             </Card>
@@ -433,7 +426,7 @@ export default function OnboardingOverlay() {
             <Card className={styles.promptCard}>
               <h2 className={styles.promptTitle}>Tour your child's profile</h2>
               <p className={styles.promptCopy}>
-                Open a child's card from <strong>Home</strong> to see Visits, Illness, and Metrics.
+                Open a child from <strong>Home</strong> to see Visits, Illness and Growth.
               </p>
               <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
             </Card>
@@ -468,7 +461,7 @@ export default function OnboardingOverlay() {
             <Card className={styles.promptCard}>
               <h2 className={styles.promptTitle}>Tour your child's profile</h2>
               <p className={styles.promptCopy}>
-                Open a child's card from <strong>Home</strong> to continue the tour.
+                Open a child from <strong>Home</strong> to continue the tour.
               </p>
               <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
             </Card>
@@ -487,7 +480,7 @@ export default function OnboardingOverlay() {
                 Track illnesses with start and end dates, symptoms, and severity. Great for colds, flu, and ongoing conditions.
               </p>
               <p className={`${styles.tooltipCopy} ${styles.tooltipCta}`}>
-                Click the <strong>Metrics</strong> tab above to continue.
+                Click the <strong>Growth</strong> tab above to continue.
               </p>
               <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
             </Card>
@@ -503,7 +496,7 @@ export default function OnboardingOverlay() {
             <Card className={styles.promptCard}>
               <h2 className={styles.promptTitle}>Tour your child's profile</h2>
               <p className={styles.promptCopy}>
-                Open a child's card from <strong>Home</strong> to continue the tour.
+                Open a child from <strong>Home</strong> to continue the tour.
               </p>
               <PromptActions showBack={showBack} showSkip={showSkipInPopup} onBack={goBack} onSkip={handleSkip} />
             </Card>
@@ -516,10 +509,10 @@ export default function OnboardingOverlay() {
           <div className={styles.tooltipFloating} style={{ top: (spotlightRect?.bottom ?? 60) + 12 }}>
             <Card className={styles.tooltipCard}>
               <h3 className={styles.tooltipTitle}>
-                <LuTrendingUp className={styles.tooltipIcon} aria-hidden /> Metrics
+                <LuTrendingUp className={styles.tooltipIcon} aria-hidden /> Growth
               </h3>
               <p className={styles.tooltipCopy}>
-                View <strong>Illness</strong> and <strong>Growth</strong> (height, weight) trends over time as you enter your child's data! Add some data and switch between tabs to explore!
+                See height, weight and percentiles over time as you log checkups.
               </p>
               <p className={`${styles.tooltipCopy} ${styles.tooltipCta}`}>
                 You've seen the basics. Click <strong>Done</strong> below to finish the tour.
@@ -547,7 +540,7 @@ export default function OnboardingOverlay() {
             <Card className={styles.promptCard}>
               <h2 className={styles.promptTitle}>Finish the tour</h2>
               <p className={styles.promptCopy}>
-                Open a child's card from <strong>Home</strong> to see the completion message, or click <strong>Skip</strong> to finish now.
+                Open a child from <strong>Home</strong> to see the completion message, or click <strong>Skip</strong> to finish now.
               </p>
               <div className={styles.promptActions}>
                 <Button variant="primary" onClick={() => complete()}>
@@ -590,11 +583,9 @@ export default function OnboardingOverlay() {
     return null;
   })();
 
-  /* On Add Child page we show only a bottom prompt; don't block the form so the user can fill it in */
-  const skipBlockingOnAddPersonPage = step === 'add_child' && isAddChild;
   const portal = (
     <div className={styles.layer} aria-live="polite" role="region" aria-label="Guided setup">
-      {content && !skipBlockingOnAddPersonPage && <BlockingMask targetRect={spotlightRect} padding={8} />}
+      {content && <BlockingMask targetRect={spotlightRect} padding={8} />}
       {content}
       {content && step !== 'welcome_home' && step !== 'wrap_up' && (
         <div className={styles.progressBar} aria-label={`Step ${stepIndex + 1} of ${totalSteps}`}>

@@ -1,0 +1,10 @@
+.role {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.detail {
+  display: block;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}

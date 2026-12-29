@@ -65,30 +65,17 @@ export function formatAge(years: number, months: number): string {
   return `${years}y ${months}mo`;
 }
 
-// Format date using current user preference (MM/DD/YYYY, DD/MM/YYYY, YYYY-MM-DD).
-// Parses YYYY-MM-DD directly to avoid timezone issues.
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// Format date in the user's preferred order: "Nov 30, 2026", "30 Nov 2026" or
+// "2026-11-30". Parses YYYY-MM-DD directly to avoid timezone issues.
 export function formatDate(dateString: string): string {
-  const parts = dateString.split('T')[0].split('-');
-  if (parts.length !== 3) {
-    const date = new Date(dateString + 'T12:00:00');
-    return formatDateWithFormat(date, currentDateFormat);
-  }
-  const year = parseInt(parts[0], 10);
-  const month = parseInt(parts[1], 10);
-  const day = parseInt(parts[2], 10);
-  const monthStr = String(month).padStart(2, '0');
-  const dayStr = String(day).padStart(2, '0');
-  const yearStr = String(year);
-  switch (currentDateFormat) {
-    case 'MM/DD/YYYY':
-      return `${monthStr}/${dayStr}/${yearStr}`;
-    case 'DD/MM/YYYY':
-      return `${dayStr}/${monthStr}/${yearStr}`;
-    case 'YYYY-MM-DD':
-      return `${yearStr}-${monthStr}-${dayStr}`;
-    default:
-      return `${monthStr}/${dayStr}/${yearStr}`;
-  }
+  const parts = dateString.split('T')[0].split('-').map(Number);
+  const date =
+    parts.length === 3
+      ? new Date(parts[0], parts[1] - 1, parts[2])
+      : new Date(dateString + 'T12:00:00');
+  return formatDateWithFormat(date, currentDateFormat);
 }
 
 // Format time "HH:MM" or "HH:MM:SS" as 12-hour (e.g. "9:30 AM", "12:00 PM").
@@ -111,20 +98,17 @@ export function formatTime(hhmm: string): string {
   return `${h - 12}:${String(m).padStart(2, '0')} PM`;
 }
 
-/** Format a Date using a specific format (for one-off display). */
+/** Format a Date in a specific order (for one-off display). */
 export function formatDateWithFormat(date: Date, format: DateFormat): string {
   const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
+  const day = date.getDate();
   switch (format) {
-    case 'MM/DD/YYYY':
-      return `${month}/${day}/${year}`;
     case 'DD/MM/YYYY':
-      return `${day}/${month}/${year}`;
+      return `${day} ${MONTH_NAMES[date.getMonth()]} ${year}`;
     case 'YYYY-MM-DD':
-      return `${year}-${month}-${day}`;
+      return `${year}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     default:
-      return `${month}/${day}/${year}`;
+      return `${MONTH_NAMES[date.getMonth()]} ${day}, ${year}`;
   }
 }
 

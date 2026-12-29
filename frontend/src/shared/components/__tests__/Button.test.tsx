@@ -4,12 +4,12 @@ import userEvent from '@testing-library/user-event';
 import Button from '../Button';
 
 describe('Button', () => {
-  it('renders people and default variant', () => {
+  it('renders children and default variant', () => {
     render(<Button>Save</Button>);
 
     const button = screen.getByRole('button', { name: 'Save' });
     expect(button).toBeInTheDocument();
-    expect(button.className).toContain('root');
+    expect(button).toHaveClass('rt-variant-solid');
   });
 
   it('applies variant, size, and fullWidth classes', () => {
@@ -20,8 +20,7 @@ describe('Button', () => {
     );
 
     const button = screen.getByRole('button', { name: 'Continue' });
-    expect(button.className).toContain('secondary');
-    expect(button.className).toContain('lg');
+    expect(button).toHaveClass('rt-variant-surface', 'rt-r-size-3');
     expect(button.className).toContain('fullWidth');
   });
 
