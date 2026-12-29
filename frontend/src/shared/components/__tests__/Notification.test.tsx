@@ -4,13 +4,13 @@ import userEvent from '@testing-library/user-event';
 import Notification from '../Notification';
 
 describe('Notification', () => {
-  it('renders message and type icon', () => {
+  it('renders the message with an icon', () => {
     render(
       <Notification message="Saved" type="success" onClose={() => undefined} />
     );
 
     expect(screen.getByText('Saved')).toBeInTheDocument();
-    expect(screen.getByText('✓')).toBeInTheDocument();
+    expect(screen.getByRole('status').querySelector('svg')).toBeInTheDocument();
   });
 
   it('calls onClose when close button clicked', async () => {

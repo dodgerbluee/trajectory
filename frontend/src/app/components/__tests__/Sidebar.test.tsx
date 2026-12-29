@@ -5,7 +5,8 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Theme } from '@radix-ui/themes';
 import Sidebar from '../Sidebar';
 
-const { logout, toggleTheme, auth } = vi.hoisted(() => ({
+const { onSearch, logout, toggleTheme, auth } = vi.hoisted(() => ({
+  onSearch: vi.fn(),
   logout: vi.fn(),
   toggleTheme: vi.fn(),
   auth: { isInstanceAdmin: false },
@@ -22,39 +23,27 @@ vi.mock('@/contexts/ThemeContext', () => ({
   useTheme: () => ({ effectiveTheme: 'dark', toggleTheme }),
 }));
 
-vi.mock('@lib/api-client', () => ({
-  peopleApi: {
-    getAll: () =>
-      Promise.resolve({
-        data: [
-          { id: 2, name: 'Ella', date_of_birth: '2017-02-02', gender: 'female', avatar: null },
-          { id: 1, name: 'Noah', date_of_birth: '2015-02-02', gender: 'male', avatar: null },
-        ],
-      }),
-  },
-  illnessesApi: {
-    getAll: () =>
-      Promise.resolve({
-        data: [
-          { id: 1, person_id: 2, end_date: null },
-          { id: 2, person_id: 1, end_date: '2026-11-14' },
-        ],
-      }),
-  },
+vi.mock('@/contexts/HealthDataContext', () => ({
+  useHealthData: () => ({
+    people: [
+      { id: 1, name: 'Noah', date_of_birth: '2015-02-02', gender: 'male', avatar: null },
+      { id: 2, name: 'Ella', date_of_birth: '2017-02-02', gender: 'female', avatar: null },
+    ],
+    sickIds: new Set([2]),
+  }),
 }));
 
 vi.mock('@features/people/components', () => ({ PersonAvatar: () => null }));
 
 function Where() {
-  const { pathname, state } = useLocation();
-  return <output>{`${pathname} ${(state as { tab?: string } | null)?.tab ?? ''}`.trim()}</output>;
+  return <output>{useLocation().pathname}</output>;
 }
 
 function renderSidebar(path = '/') {
   return render(
     <Theme>
       <MemoryRouter initialEntries={[path]}>
-        <Sidebar />
+        <Sidebar onSearch={onSearch} />
         <Where />
       </MemoryRouter>
     </Theme>
@@ -73,7 +62,7 @@ describe('Sidebar', () => {
     auth.isInstanceAdmin = false;
   });
 
-  it('lists people oldest first and marks only who is sick now', async () => {
+  it('lists people and marks only who is sick now', async () => {
     renderSidebar();
     const people = await screen.findByRole('navigation', { name: 'People' });
     const links = within(people).getAllByRole('link');
@@ -85,9 +74,15 @@ describe('Sidebar', () => {
     const user = userEvent.setup();
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
     await user.click(screen.getByRole('link', { name: 'Trends' }));
-    expect(screen.getByRole('status')).toHaveTextContent('/ trends');
+    expect(screen.getByRole('status')).toHaveTextContent('/trends');
     expect(screen.getByRole('link', { name: 'Trends' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('opens search', async () => {
+    renderSidebar();
+    await userEvent.setup().click(screen.getByRole('button', { name: /search/i }));
+    expect(onSearch).toHaveBeenCalledTimes(1);
   });
 
   it('marks the person whose page is open', async () => {
