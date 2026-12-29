@@ -351,7 +351,7 @@ authRouter.post(
     let decoded;
     try {
       decoded = verifyToken(refreshToken, true);
-    } catch (error) {
+    } catch {
       throw new UnauthorizedError('Invalid or expired refresh token');
     }
 

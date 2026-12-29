@@ -237,7 +237,7 @@ router.post(
           finalFilePath = newFilePath;
           collisionDetected = await checkStoredFilenameExists(finalStoredFilename);
           retryCount++;
-        } catch (renameError) {
+        } catch {
           // If rename fails, delete the file and return error
           await fs.unlink(finalFilePath);
           res.status(500).json({
@@ -712,7 +712,7 @@ router.post(
           finalFilePath = newFilePath;
           collisionDetected = await checkStoredFilenameExists(finalStoredFilename);
           retryCount++;
-        } catch (renameError) {
+        } catch {
           // If rename fails, delete the file and return error
           await fs.unlink(finalFilePath);
           res.status(500).json({
@@ -1081,7 +1081,7 @@ router.post(
           finalFilePath = newFilePath;
           collisionDetected = await checkStoredFilenameExists(finalStoredFilename);
           retryCount++;
-        } catch (renameError) {
+        } catch {
           // If rename fails, delete the file and return error
           await fs.unlink(finalFilePath);
           res.status(500).json({
