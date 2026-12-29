@@ -1,12 +1,12 @@
 # Multi-stage build for unified container (frontend + backend)
 # Build frontend
-FROM node:20-alpine AS frontend-builder
+FROM node:26-alpine AS frontend-builder
 
 WORKDIR /app/frontend
 
 # Copy package files and install dependencies
 COPY frontend/package*.json ./
-RUN npm install
+RUN npm ci
 
 # Copy frontend source
 COPY frontend/ ./
@@ -21,13 +21,13 @@ ENV VITE_BASE_PATH=$VITE_BASE_PATH
 RUN npm run build
 
 # Build backend
-FROM node:20-alpine AS backend-builder
+FROM node:26-alpine AS backend-builder
 
 WORKDIR /app/backend
 
 # Copy package files and install dependencies
 COPY backend/package*.json ./
-RUN npm install
+RUN npm ci
 
 # Copy backend source
 COPY backend/ ./
@@ -36,13 +36,13 @@ COPY backend/ ./
 RUN npm run build
 
 # Production stage
-FROM node:20-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 
 # Copy backend package files and install production dependencies
 COPY --from=backend-builder /app/backend/package*.json ./
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 
 # Copy built backend
 COPY --from=backend-builder /app/backend/dist ./dist

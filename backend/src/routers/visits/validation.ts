@@ -33,7 +33,7 @@ export function validateIllnessesArray(value: unknown): IllnessType[] | null {
       const validated = validateIllnessType(v);
       if (!validated) throw new Error('invalid');
       return validated;
-    } catch (err) {
+    } catch {
       throw new BadRequestError(`illnesses[${idx}] is invalid`);
     }
   });

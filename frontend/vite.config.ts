@@ -131,11 +131,11 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src'),
-      '@features': resolve(__dirname, 'src/features'),
-      '@shared': resolve(__dirname, 'src/shared'),
-      '@lib': resolve(__dirname, 'src/shared/lib'),
-      '@visit-form': resolve(__dirname, 'src/features/visits/visit-form'),
+      '@': resolve(import.meta.dirname, 'src'),
+      '@features': resolve(import.meta.dirname, 'src/features'),
+      '@shared': resolve(import.meta.dirname, 'src/shared'),
+      '@lib': resolve(import.meta.dirname, 'src/shared/lib'),
+      '@visit-form': resolve(import.meta.dirname, 'src/features/visits/visit-form'),
     },
   },
   build: {
