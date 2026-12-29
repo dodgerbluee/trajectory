@@ -63,6 +63,7 @@ jobs:
           build-args: |
             VITE_API_URL=
             VITE_BASE_PATH=
+            VITE_APP_VERSION=${{ steps.version.outputs.version }}
       
       - name: Create Release
         uses: softprops/action-gh-release@v3
