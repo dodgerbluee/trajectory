@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SegmentedControl } from '@radix-ui/themes';
+import { LuPause, LuPlay, LuRefreshCw } from 'react-icons/lu';
+import Button from '@shared/components/Button';
 import Card from '@shared/components/Card';
 import ChipSelect from '@shared/components/ChipSelect';
 import ErrorMessage from '@shared/components/ErrorMessage';
@@ -39,11 +41,13 @@ function formatTime(timestamp: string): string {
   return day === todayKey() ? time : `${formatDay(day)}, ${time}`;
 }
 
-/** Recent server messages, newest first, refreshed while the page is open. */
+/** Recent server messages, newest first, refreshed while the page is open unless paused. */
 function AdminLogs() {
   const [filter, setFilter] = useState<Level[]>([]);
   const [logs, setLogs] = useState<AdminLogsResponse | null>(null);
   const [failed, setFailed] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [detail, setDetail] = useState<AdminLogLevel | null>(null);
   const [notify, notice] = useNotify();
 
@@ -63,11 +67,26 @@ function AdminLogs() {
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (paused) return;
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void load();
     }, REFRESH_MS);
     return () => clearInterval(timer);
-  }, [load]);
+  }, [load, paused]);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
+
+  const togglePaused = () => {
+    if (paused) void load();
+    setPaused(!paused);
+  };
 
   useEffect(() => {
     adminApi
@@ -92,11 +111,21 @@ function AdminLogs() {
     <div className={ui.page}>
       <div className={styles.bar}>
         <ChipSelect label="Show only" options={FILTERS} value={filter} onChange={setFilter} />
-        <span className={`${ui.muted} ${ui.small}`}>
-          {failed
-            ? 'Not updating, can’t reach the server'
-            : logs && `${plural(logs.total, 'entry', 'entries')}, updating live`}
-        </span>
+        <div className={styles.controls}>
+          <span className={`${ui.muted} ${ui.small}`}>
+            {failed
+              ? 'Not updating, can’t reach the server'
+              : logs && `${plural(logs.total, 'entry', 'entries')}, ${paused ? 'paused' : 'updating live'}`}
+          </span>
+          <Button variant="secondary" onClick={togglePaused}>
+            {paused ? <LuPlay aria-hidden="true" /> : <LuPause aria-hidden="true" />}
+            {paused ? 'Resume' : 'Pause'}
+          </Button>
+          <Button variant="secondary" onClick={() => void refresh()} disabled={refreshing}>
+            <LuRefreshCw aria-hidden="true" />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {!logs ? (

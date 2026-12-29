@@ -1,21 +1,15 @@
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
   gap: var(--spacing-md);
 }
 
 .table {
-  grid-column: span 2;
+  grid-column: 1 / -1;
 }
 
-@media (max-width: 1023.98px) {
-  .table {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 380px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm-plus);
 }

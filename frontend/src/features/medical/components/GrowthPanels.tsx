@@ -12,6 +12,7 @@ import {
 } from '@lib/health';
 import type { Person, Visit } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
+import GrowthCard from './GrowthCard';
 import { GROWTH_PANELS, growthScale } from './growth-metrics';
 import styles from './GrowthPanels.module.css';
 
@@ -51,27 +52,29 @@ function GrowthPanels({ person, visits, siblings = [] }: GrowthPanelsProps) {
         const last = latest(points, panel.metric);
         const value = (p: (typeof own)[number]) => p[panel.metric] as number;
         return (
-          <Card
+          <GrowthCard
             key={panel.metric}
             title={panel.title}
-            action={last && `${panel.format(value(last))} at ${formatAgeShort(last.age)}`}
-          >
-            <LineChart
-              label={`${panel.title} for ${person.name}: ${own.map((p) => `${panel.format(value(p))} at ${formatAgeShort(p.age)}`).join(', ')}`}
-              points={own.map((p) => ({ x: p.age, y: value(p) }))}
-              others={
-                panel.percentile
-                  ? []
-                  : siblingPoints
-                      .map((s) =>
-                        s.filter((p) => p[panel.metric] != null).map((p) => ({ x: p.age, y: value(p) }))
-                      )
-                      .filter((s) => s.length > 1)
-              }
-              {...growthScale(panel)}
-              describe={(p, i) => `${panel.format(p.y)}, ${formatDay(own[i].date)}`}
-            />
-          </Card>
+            note={last && `${panel.format(value(last))} at ${formatAgeShort(last.age)}`}
+            chart={(size) => (
+              <LineChart
+                {...size}
+                label={`${panel.title} for ${person.name}: ${own.map((p) => `${panel.format(value(p))} at ${formatAgeShort(p.age)}`).join(', ')}`}
+                points={own.map((p) => ({ x: p.age, y: value(p) }))}
+                others={
+                  panel.percentile
+                    ? []
+                    : siblingPoints
+                        .map((s) =>
+                          s.filter((p) => p[panel.metric] != null).map((p) => ({ x: p.age, y: value(p) }))
+                        )
+                        .filter((s) => s.length > 1)
+                }
+                {...growthScale(panel)}
+                describe={(p, i) => `${panel.format(p.y)}, ${formatDay(own[i].date)}`}
+              />
+            )}
+          />
         );
       })}
       <Card className={styles.table}>

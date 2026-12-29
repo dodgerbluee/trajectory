@@ -21,6 +21,7 @@
 }
 
 .row {
+  position: relative;
   display: grid;
   grid-template-columns: 36px minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.2fr) 96px;
 }
@@ -29,12 +30,53 @@
   grid-template-columns: 36px minmax(0, 2fr) minmax(0, 1.4fr) 96px;
 }
 
+/* The visit link covers the whole row; the person's link sits on top of it */
+.title {
+  color: inherit;
+  text-decoration: none;
+}
+
+.title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-sm);
+}
+
+.title:hover {
+  color: var(--color-link);
+}
+
+.title:focus-visible {
+  outline: none;
+}
+
+.title:focus-visible::after {
+  outline: 2px solid var(--color-link);
+  outline-offset: -2px;
+}
+
 .person {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
   min-width: 0;
   font-size: var(--font-size-touch);
+}
+
+.personLink {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  max-width: 100%;
+  padding: var(--spacing-xs) 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.personLink:hover {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .fact {
@@ -65,6 +107,10 @@
   .row,
   .noPerson {
     grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+
+  .row {
+    min-height: 52px;
   }
 
   .person,
