@@ -5,8 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Theme } from '@radix-ui/themes';
 import Sidebar from '../Sidebar';
 
-const { onSearch, logout, toggleTheme, auth } = vi.hoisted(() => ({
-  onSearch: vi.fn(),
+const { logout, toggleTheme, auth } = vi.hoisted(() => ({
   logout: vi.fn(),
   toggleTheme: vi.fn(),
   auth: { isInstanceAdmin: false },
@@ -43,7 +42,7 @@ function renderSidebar(path = '/') {
   return render(
     <Theme>
       <MemoryRouter initialEntries={[path]}>
-        <Sidebar onSearch={onSearch} />
+        <Sidebar />
         <Where />
       </MemoryRouter>
     </Theme>
@@ -77,12 +76,6 @@ describe('Sidebar', () => {
     expect(screen.getByRole('status')).toHaveTextContent('/trends');
     expect(screen.getByRole('link', { name: 'Trends' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
-  });
-
-  it('opens search', async () => {
-    renderSidebar();
-    await userEvent.setup().click(screen.getByRole('button', { name: /search/i }));
-    expect(onSearch).toHaveBeenCalledTimes(1);
   });
 
   it('marks the person whose page is open', async () => {

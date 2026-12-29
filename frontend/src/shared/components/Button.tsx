@@ -6,7 +6,7 @@ import styles from './Button.module.css';
 
 interface ButtonLook {
   children: ReactNode;
-  variant?: 'primary' | 'secondary' | 'tertiary' | 'danger';
+  variant?: 'primary' | 'secondary' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   fullWidth?: boolean;
 }
@@ -17,10 +17,10 @@ const VARIANTS: Record<
   NonNullable<ButtonLook['variant']>,
   Pick<RadixButtonProps, 'variant' | 'color' | 'highContrast'>
 > = {
-  primary: { variant: 'solid' },
-  secondary: { variant: 'surface', color: 'gray', highContrast: true },
-  tertiary: { variant: 'soft', color: 'gray', highContrast: true },
-  danger: { variant: 'soft', color: 'red' },
+  // White in the dark theme, near black in the light one. The accent is for links and charts.
+  primary: { variant: 'solid', color: 'gray', highContrast: true },
+  secondary: { variant: 'soft', color: 'gray', highContrast: true },
+  danger: { variant: 'solid', color: 'red' },
 };
 
 const SIZES = { sm: '2', md: '2', lg: '3' } as const;

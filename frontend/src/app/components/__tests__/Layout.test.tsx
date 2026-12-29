@@ -14,7 +14,9 @@ vi.mock('@shared/components/OfflineIndicator', () => ({ default: () => null }));
 vi.mock('@shared/components/UpdateToast', () => ({ default: () => null }));
 vi.mock('../AccountMenu', () => ({ default: () => null }));
 vi.mock('../BottomTabBar', () => ({ default: () => <p>phone</p> }));
-vi.mock('../SearchDialog', () => ({ default: () => null }));
+vi.mock('../SearchDialog', () => ({
+  default: ({ open }: { open: boolean }) => (open ? <p>searching</p> : null),
+}));
 vi.mock('../Sidebar', () => ({ default: () => <p>desktop</p> }));
 
 it('keeps what was typed when the screen crosses the phone width', () => {
@@ -44,5 +46,8 @@ it('keeps what was typed when the screen crosses the phone width', () => {
   });
   expect(screen.getByText('desktop')).toBeInTheDocument();
   expect(screen.getByLabelText('Notes')).toHaveValue('fever');
+
+  fireEvent.click(screen.getByRole('button', { name: /^Search/ }));
+  expect(screen.getByText('searching')).toBeInTheDocument();
   vi.unstubAllGlobals();
 });

@@ -188,7 +188,7 @@ function OAuthCallbackPage() {
           <Button type="submit" size="lg" fullWidth disabled={linkSubmitting}>
             {linkSubmitting ? 'Linking…' : 'Link account'}
           </Button>
-          <Button type="button" variant="tertiary" size="lg" fullWidth disabled={linkSubmitting} onClick={toSignIn}>
+          <Button type="button" variant="secondary" size="lg" fullWidth disabled={linkSubmitting} onClick={toSignIn}>
             Cancel
           </Button>
         </form>

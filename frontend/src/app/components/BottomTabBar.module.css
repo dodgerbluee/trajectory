@@ -43,10 +43,10 @@
   height: 48px;
   border-radius: var(--radius-lg);
   font-size: 26px;
-  color: var(--color-text-inverse);
-  background-color: var(--color-primary);
+  color: var(--color-background);
+  background-color: var(--color-text-primary);
 }
 
 .add:active {
-  background-color: var(--color-primary-hover);
+  opacity: 0.85;
 }

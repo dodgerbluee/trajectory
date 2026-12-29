@@ -54,7 +54,7 @@
 
 .panel {
   position: sticky;
-  top: var(--spacing-lg);
+  top: calc(var(--top-bar-height) + var(--spacing-lg));
   display: flex;
   flex-direction: column;
   gap: var(--spacing-sm);

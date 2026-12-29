@@ -20,7 +20,7 @@ describe('Button', () => {
     );
 
     const button = screen.getByRole('button', { name: 'Continue' });
-    expect(button).toHaveClass('rt-variant-surface', 'rt-r-size-3');
+    expect(button).toHaveClass('rt-variant-soft', 'rt-r-size-3');
     expect(button.className).toContain('fullWidth');
   });
 
