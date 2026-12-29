@@ -6,7 +6,7 @@ import FileList, { type StoredFile } from '@shared/components/FileList';
 import FileUpload from '@shared/components/FileUpload';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import { peopleApi, visitsApi } from '@lib/api-client';
-import { formatDay, toDayKey, visitTitle } from '@lib/health';
+import { formatDay, visitTitle } from '@lib/health';
 import type { Person, Visit } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 
@@ -47,7 +47,7 @@ function PersonDocuments({ person, visits, vaccineRecordsOnly = false }: PersonD
         ...own.data.map((f) => ({
           ...f,
           source: 'vaccine' as const,
-          detail: `Vaccine record, added ${formatDay(toDayKey(new Date(f.created_at)))}`,
+          detail: 'Vaccine record',
         })),
         ...perVisit.flatMap((res) =>
           res.data.map((f) => {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { SegmentedControl } from '@radix-ui/themes';
 import { LuPencil, LuPlus } from 'react-icons/lu';
 import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
@@ -10,6 +11,7 @@ import IllnessYear from '@features/illnesses/components/IllnessYear';
 import GrowthPanels from '@features/medical/components/GrowthPanels';
 import VaccineTable from '@features/medical/components/VaccineTable';
 import VisitList from '@features/visits/components/VisitList';
+import VisitNotes from '@features/visits/components/VisitNotes';
 import AvatarPicker from '@shared/components/AvatarPicker';
 import { LinkButton } from '@shared/components/Button';
 import Card from '@shared/components/Card';
@@ -18,6 +20,7 @@ import PageHeader from '@shared/components/PageHeader';
 import PageSkeleton from '@shared/components/PageSkeleton';
 import Tabs from '@shared/components/Tabs';
 import VisitTypeFilter from '@shared/components/VisitTypeFilter';
+import YearPicker from '@shared/components/YearPicker';
 import { useArrivalProblem, useNotify } from '@shared/hooks';
 import { peopleApi } from '@lib/api-client';
 import { calculateAge, formatAge } from '@lib/date-utils';
@@ -218,21 +221,30 @@ function PersonDetailPage() {
 
 function VisitsTab({ person, visits }: { person: Person; visits: Visit[] }) {
   const [type, setType] = useState<VisitType | null>(null);
+  const [view, setView] = useState('list');
   const shown = type ? visits.filter((v) => v.visit_type === type) : visits;
   return (
     <div className={ui.page}>
       {visits.length > 0 && (
         <div className={styles.filter}>
-          <VisitTypeFilter value={type} onChange={setType} />
+          <SegmentedControl.Root value={view} onValueChange={setView} aria-label="View">
+            <SegmentedControl.Item value="list">List</SegmentedControl.Item>
+            <SegmentedControl.Item value="notes">Notes</SegmentedControl.Item>
+          </SegmentedControl.Root>
+          <VisitTypeFilter value={type} onChange={setType} visits={visits} />
         </div>
       )}
       <Card>
-        <VisitList
-          visits={shown}
-          people={[person]}
-          showPerson={false}
-          empty={type ? 'No visits of this type.' : 'No visits yet.'}
-        />
+        {view === 'notes' && visits.length > 0 ? (
+          <VisitNotes visits={shown} people={[person]} showPerson={false} />
+        ) : (
+          <VisitList
+            visits={shown}
+            people={[person]}
+            showPerson={false}
+            empty={type ? 'No visits of this type.' : 'No visits yet.'}
+          />
+        )}
       </Card>
     </div>
   );
@@ -240,15 +252,17 @@ function VisitsTab({ person, visits }: { person: Person; visits: Visit[] }) {
 
 function IllnessTab({ person, illnesses }: { person: Person; illnesses: Illness[] }) {
   const { canEdit } = useFamilyPermissions();
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  const oldest = illnesses[illnesses.length - 1]?.start_date;
   return (
     <div className={ui.page}>
       {illnesses.length > 0 && (
-        <IllnessYear
-          year={new Date().getFullYear()}
-          illnesses={illnesses}
-          people={[person]}
-          showLegend={false}
-        />
+        <>
+          <div className={styles.filter}>
+            <YearPicker year={year} first={Number(oldest.slice(0, 4))} onChange={setYear} />
+          </div>
+          <IllnessYear year={year} illnesses={illnesses} people={[person]} bySeverity />
+        </>
       )}
       <Card
         title="Every illness"

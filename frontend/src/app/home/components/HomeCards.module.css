@@ -74,3 +74,13 @@
   justify-content: space-between;
   gap: var(--spacing-sm);
 }
+
+.due {
+  color: var(--color-injury);
+}
+
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}

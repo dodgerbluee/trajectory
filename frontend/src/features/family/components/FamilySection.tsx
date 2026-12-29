@@ -12,7 +12,7 @@ import FormField from '@shared/components/FormField';
 import InitialAvatar from '@shared/components/InitialAvatar';
 import type { Notify } from '@shared/hooks';
 import { ApiClientError, familiesApi, peopleApi } from '@lib/api-client';
-import { formatDay, toDayKey } from '@lib/health';
+import { formatAgeLong, formatDay, toDayKey } from '@lib/health';
 import type { FamilyMember, FamilyRole, Person } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 import { canManage, type FamilyDetails } from '../hooks/useFamilies';
@@ -114,6 +114,7 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
             <>
               <PersonAvatar avatar={person.avatar} gender={person.gender} alt="" className={ui.avatarLg} />
               {person.name}
+              <span className={`${ui.muted} ${ui.small}`}>{formatAgeLong(person.date_of_birth)}</span>
             </>
           );
           return (
@@ -185,6 +186,7 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
                   {member.username}
                   {isYou && <span className={ui.muted}> (you)</span>}
                 </span>
+                {member.email && <span className={ui.rowSub}>{member.email}</span>}
                 <span className={ui.rowSub}>{role?.detail}</span>
               </span>
               <span className={ui.badge}>{role?.label ?? member.role}</span>

@@ -15,14 +15,16 @@ import PageSkeleton from '@shared/components/PageSkeleton';
 import FamilyGrowthChart from '@shared/components/charts/FamilyGrowthChart';
 import { useIsMobile } from '@shared/hooks';
 import { calculateAge } from '@lib/date-utils';
-import { familyHeadline, growthPoints, isSickNow, isUpcoming } from '@lib/health';
+import { familyHeadline, growthPoints, isSickNow, isUpcoming, needsResults } from '@lib/health';
 import {
   ComingUpCard,
   FamilyCard,
   PeopleRow,
   RecentCard,
   SickDaysCard,
+  SickNowCard,
 } from '../components/HomeCards';
+import Shortcuts from '../components/Shortcuts';
 import ui from '@shared/styles/ui.module.css';
 import styles from './HomePage.module.css';
 
@@ -116,8 +118,15 @@ function HomePage() {
       ) : (
         <>
           {isMobile && <PeopleRow people={people} sickIds={sickIds} />}
+          {isMobile && canEdit && <Shortcuts people={people} />}
+          {sickNow.length > 1 && <SickNowCard people={people} illnesses={sickNow} />}
           <div className={styles.grid}>
-            <ComingUpCard people={people} visits={visits.filter(isUpcoming).reverse()} />
+            <ComingUpCard
+              people={people}
+              visits={visits.filter(isUpcoming).reverse()}
+              due={visits.filter(needsResults)}
+              canEdit={canEdit}
+            />
             <RecentCard people={people} visits={visits} />
             <Card
               className={styles.growth}

@@ -127,6 +127,10 @@ a.row:hover .rowTitle {
   overflow-wrap: anywhere;
 }
 
+.facts dd {
+  white-space: pre-line;
+}
+
 .facts dt {
   padding-right: var(--spacing-xl);
   color: var(--color-text-secondary);
@@ -183,6 +187,11 @@ a.row:hover .rowTitle {
 .badgeSick {
   color: var(--color-sick);
   background-color: var(--color-sick-light);
+}
+
+.badgeDue {
+  color: var(--color-injury);
+  background-color: var(--color-injury-light);
 }
 
 .badgeGood {

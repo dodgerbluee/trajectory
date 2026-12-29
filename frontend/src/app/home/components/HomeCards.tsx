@@ -19,6 +19,7 @@ import {
   isUpcoming,
   latest,
   lowerFirst,
+  needsResults,
   parseDay,
   plural,
   sickDays,
@@ -52,8 +53,52 @@ export function PeopleRow({ people, sickIds }: { people: Person[]; sickIds: Set<
   );
 }
 
-/** `visits`: soonest first. */
-export function ComingUpCard({ people, visits }: { people: Person[]; visits: Visit[] }) {
+/** Everyone who is sick, when it's more than one. A single illness is in the page header. */
+export function SickNowCard({ people, illnesses }: { people: Person[]; illnesses: Illness[] }) {
+  return (
+    <Card title="Sick now">
+      <div className={ui.rows}>
+        {illnesses.map((i) => {
+          const person = nameOf(people, i.person_id);
+          return (
+            <Link key={i.id} to={`/illnesses/${i.id}`} className={ui.row}>
+              {person && (
+                <PersonAvatar avatar={person.avatar} gender={person.gender} alt="" className={ui.avatarMd} />
+              )}
+              <span className={ui.rowText}>
+                <span className={ui.rowTitle}>
+                  {person?.name}, {lowerFirst(illnessTitle(i.illness_types))}
+                </span>
+                <span className={ui.rowSub}>
+                  {[i.temperature && `${i.temperature}°F`, i.symptoms?.trim()].filter(Boolean).join(', ')}
+                </span>
+              </span>
+              <span className={ui.rowEnd}>Day {illnessDays(i)}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+const SHOWN = 4;
+
+/** `visits`: soonest first. `due`: past visits with nothing recorded, newest first. */
+export function ComingUpCard({
+  people,
+  visits,
+  due,
+  canEdit,
+}: {
+  people: Person[];
+  visits: Visit[];
+  due: Visit[];
+  canEdit: boolean;
+}) {
+  const late = due.slice(0, 2);
+  const next = visits.slice(0, SHOWN - late.length);
+  const hidden = visits.length + due.length - next.length - late.length;
   return (
     <Card
       title="Coming up"
@@ -63,11 +108,30 @@ export function ComingUpCard({ people, visits }: { people: Person[]; visits: Vis
         </Link>
       }
     >
-      {visits.length === 0 ? (
+      {visits.length + due.length === 0 ? (
         <p className={ui.empty}>Nothing booked. Log a visit with a future date to see it here.</p>
       ) : (
         <div className={ui.rows}>
-          {visits.slice(0, 4).map((v) => {
+          {late.map((v) => {
+            const name = nameOf(people, v.person_id)?.name;
+            const title = visitTitle(v);
+            return (
+              <Link key={v.id} to={`/visits/${v.id}${canEdit ? '/edit' : ''}`} className={ui.row}>
+                <VisitTypeChip type={v.visit_type} size={34} />
+                <span className={ui.rowText}>
+                  <span className={ui.rowTitle}>{name ? `${name}, ${lowerFirst(title)}` : title}</span>
+                  <span className={`${ui.rowSub} ${styles.due}`}>
+                    {canEdit ? 'Add how it went' : 'Needs results'}
+                  </span>
+                </span>
+                <span className={ui.rowEnd}>
+                  <b>{formatDay(v.visit_date)}</b>
+                  {formatDaysAway(v.visit_date)}
+                </span>
+              </Link>
+            );
+          })}
+          {next.map((v) => {
             const weekday = parseDay(v.visit_date).toLocaleDateString('en-US', { weekday: 'short' });
             const name = nameOf(people, v.person_id)?.name;
             const title = visitTitle(v);
@@ -87,6 +151,11 @@ export function ComingUpCard({ people, visits }: { people: Person[]; visits: Vis
               </Link>
             );
           })}
+          {hidden > 0 && (
+            <Link to="/visits" className={`${ui.row} ${ui.small}`}>
+              {hidden} more
+            </Link>
+          )}
         </div>
       )}
     </Card>
@@ -95,7 +164,7 @@ export function ComingUpCard({ people, visits }: { people: Person[]; visits: Vis
 
 /** `visits`: newest first. */
 export function RecentCard({ people, visits }: { people: Person[]; visits: Visit[] }) {
-  const recent = visits.filter((v) => !isUpcoming(v)).slice(0, 4);
+  const recent = visits.filter((v) => !isUpcoming(v) && !needsResults(v)).slice(0, 4);
   return (
     <Card title="Recent">
       {recent.length === 0 ? (
