@@ -5,6 +5,7 @@ import CompareChart from '@shared/components/charts/CompareChart';
 import { formatAgeShort, formatHeight, formatWeight, latest, ordinal } from '@lib/health';
 import type { GrowthMetric } from '@lib/health';
 import type { ComparedPerson } from './growth-compare';
+import GrowthCard from './GrowthCard';
 import { GROWTH_PANELS, growthScale } from './growth-metrics';
 import ui from '@shared/styles/ui.module.css';
 import styles from './GrowthPanels.module.css';
@@ -40,22 +41,28 @@ function GrowthCompare({ people }: { people: ComparedPerson[] }) {
           .filter((s) => s.points.some((p) => p.x > 0));
         if (series.length === 0) return null;
         return (
-          <Card key={panel.metric} title={panel.title}>
-            <CompareChart
-              label={`${panel.title} by age. Latest: ${series
-                .filter((s) => !hidden.has(s.id))
-                .map((s) => {
-                  const last = s.points[s.points.length - 1];
-                  return `${s.name} ${panel.format(last.y)} at ${formatAgeShort(last.x)}`;
-                })
-                .join(', ')}`}
-              series={series}
-              hidden={hidden}
-              onToggle={toggle}
-              {...growthScale(panel)}
-              describe={(s, p) => `${s.name}: ${panel.format(p.y)} at ${formatAgeShort(p.x)}`}
-            />
-          </Card>
+          <GrowthCard
+            key={panel.metric}
+            title={panel.title}
+            chart={(size) => (
+              <CompareChart
+                {...size}
+                label={`${panel.title} by age. Latest: ${series
+                  .filter((s) => !hidden.has(s.id))
+                  .map((s) => {
+                    const last = s.points[s.points.length - 1];
+                    return `${s.name} ${panel.format(last.y)} at ${formatAgeShort(last.x)}`;
+                  })
+                  .join(', ')}`}
+                series={series}
+                hidden={hidden}
+                onToggle={toggle}
+                {...growthScale(panel)}
+                formatValue={panel.format}
+                formatAge={formatAgeShort}
+              />
+            )}
+          />
         );
       })}
       <Card className={styles.table} title="Latest">

@@ -75,31 +75,31 @@ function VisitList({ visits, people, showPerson = true, empty }: VisitListProps)
               const extras = visitExtras(visit);
               if (isMobile && visit.has_attachments) extras.push('Files');
               return (
-                <Link
-                  key={visit.id}
-                  to={`/visits/${visit.id}`}
-                  className={`${ui.row} ${styles.row} ${showPerson ? '' : styles.noPerson}`}
-                >
+                <div key={visit.id} className={`${ui.row} ${styles.row} ${showPerson ? '' : styles.noPerson}`}>
                   <VisitTypeChip type={visit.visit_type} size={36} />
                   <span className={ui.rowText}>
-                    <span className={ui.rowTitle}>
+                    <Link
+                      to={`/visits/${visit.id}`}
+                      className={`${ui.rowTitle} ${styles.title}`}
+                      aria-label={[title, showPerson && person?.name, formatDay(visit.visit_date)].filter(Boolean).join(', ')}
+                    >
                       {isMobile && showPerson && person ? `${person.name}, ${title}` : title}
-                    </span>
+                    </Link>
                     <span className={ui.rowSub}>{isMobile ? [fact, place].filter(Boolean).join(', ') : place}</span>
                     {extras.length > 0 && <span className={ui.rowSub}>{extras.join(', ')}</span>}
                   </span>
                   {showPerson && (
                     <span className={styles.person}>
                       {person && (
-                        <>
+                        <Link to={`/people/${person.id}`} className={styles.personLink}>
                           <PersonAvatar
                             avatar={person.avatar}
                             gender={person.gender}
                             alt=""
                             className={ui.avatarSm}
                           />
-                          {person.name}
-                        </>
+                          <span>{person.name}</span>
+                        </Link>
                       )}
                     </span>
                   )}
@@ -113,7 +113,7 @@ function VisitList({ visits, people, showPerson = true, empty }: VisitListProps)
                     )}
                   </span>
                   <span className={ui.rowEnd}>{rowDate(visit)}</span>
-                </Link>
+                </div>
               );
             })}
           </div>

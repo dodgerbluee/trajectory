@@ -7,6 +7,9 @@
 }
 
 .chart svg {
+  /* Out of the flow, so its pixel width never props its container open */
+  position: absolute;
+  inset: 0 auto auto 0;
   display: block;
 }
 
@@ -63,6 +66,65 @@
   color: var(--color-text-primary);
   background-color: var(--color-surface-elevated);
   pointer-events: none;
+}
+
+.expandable {
+  cursor: zoom-in;
+}
+
+/* Everyone's reading at the age under the pointer */
+.readout {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  display: grid;
+  grid-template-columns: auto max-content auto auto;
+  align-items: baseline;
+  gap: 3px 0;
+  width: max-content;
+  padding: var(--spacing-sm) var(--spacing-sm-plus);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm-tight);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  background-color: var(--color-surface-elevated);
+  pointer-events: none;
+}
+
+.readoutTitle {
+  grid-column: 1 / -1;
+  color: var(--color-text-secondary);
+}
+
+.reading {
+  display: contents;
+}
+
+.readingName {
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reading b,
+.noReading {
+  padding-left: var(--spacing-sm-plus);
+  text-align: right;
+}
+
+.reading b {
+  font-weight: var(--font-weight-semibold);
+}
+
+.noReading {
+  color: var(--color-text-secondary);
+}
+
+.readingAge:not(:empty) {
+  padding-left: var(--spacing-6);
+  color: var(--color-text-secondary);
 }
 
 .endLabel {
