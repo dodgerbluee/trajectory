@@ -3,7 +3,7 @@
  */
 
 import { Router, Response, NextFunction } from 'express';
-import archiver from 'archiver';
+import { ZipArchive } from 'archiver';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -41,7 +41,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       const date = new Date().toISOString().slice(0, 10);
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', `attachment; filename="trajectory-export-${date}.zip"`);
-      const arch = archiver('zip', { zlib: { level: 6 } });
+      const arch = new ZipArchive({ zlib: { level: 6 } });
       arch.on('error', (err: Error) => next(err));
       arch.pipe(res);
       arch.append(JSON.stringify({ exported_at: new Date().toISOString(), people: [], visits: [], illnesses: [], measurements: [], medical_events: [], attachments: [] }, null, 2), { name: 'data.json' });
@@ -104,7 +104,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="trajectory-export-${date}.zip"`);
 
-    const arch = archiver('zip', { zlib: { level: 6 } });
+    const arch = new ZipArchive({ zlib: { level: 6 } });
     arch.on('error', (err: Error) => next(err));
     arch.pipe(res);
 

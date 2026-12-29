@@ -168,7 +168,7 @@ function AddVisitPage() {
       const doctors = [...new Set(response.data.map(v => v.doctor_name).filter(Boolean))] as string[];
       setRecentLocations(locations);
       setRecentDoctors(doctors);
-    } catch (error) {
+    } catch {
       // Silently fail - recent data is optional
     }
   };

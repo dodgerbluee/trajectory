@@ -30,7 +30,7 @@ export async function authenticate(
     req.userId = userId;
     req.userEmail = email;
     next();
-  } catch (error) {
+  } catch {
     next(new UnauthorizedError('Invalid or expired token'));
   }
 }
@@ -96,7 +96,7 @@ export async function optionalAuthenticate(
       req.userEmail = email;
     }
     next();
-  } catch (error) {
+  } catch {
     // Ignore errors for optional auth
     next();
   }
