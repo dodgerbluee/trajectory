@@ -279,7 +279,7 @@ export function PrescriptionsSection({ draft, set, disabled }: SectionProps) {
               <FormField label={`Instructions${suffix}`} type="text" placeholder="With food" value={rx.notes ?? ''} onChange={(e) => update(i, { notes: e.target.value })} disabled={disabled} />
             </div>
             {list.length > 1 && (
-              <Button type="button" variant="tertiary" onClick={() => set({ prescriptions: list.filter((_, j) => j !== i) })} disabled={disabled}>
+              <Button type="button" variant="secondary" onClick={() => set({ prescriptions: list.filter((_, j) => j !== i) })} disabled={disabled}>
                 <LuX aria-hidden="true" />
                 Remove
               </Button>

@@ -27,7 +27,7 @@ function SavePanel({ label, saving, onCancel, problem, children }: SavePanelProp
         <Button type="submit" fullWidth disabled={saving}>
           {saving ? 'Saving…' : label}
         </Button>
-        <Button type="button" variant="tertiary" fullWidth onClick={onCancel} disabled={saving}>
+        <Button type="button" variant="secondary" fullWidth onClick={onCancel} disabled={saving}>
           Cancel
         </Button>
       </div>

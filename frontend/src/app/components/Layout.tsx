@@ -16,6 +16,8 @@ import Sidebar from './Sidebar';
 import { VIEWS } from './views';
 import styles from './Layout.module.css';
 
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
+
 interface LayoutProps {
   children: ReactNode;
 }
@@ -74,10 +76,19 @@ function Shell({ children }: LayoutProps) {
           </div>
         </header>
       ) : (
-        <Sidebar onSearch={() => setSearching(true)} />
+        <Sidebar />
       )}
 
       <div className={styles.content}>
+        {!isMobile && (
+          <header className={styles.topBar}>
+            <button type="button" className={styles.search} onClick={() => setSearching(true)}>
+              <LuSearch aria-hidden="true" />
+              Search
+              <kbd className={styles.shortcut}>{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>
+            </button>
+          </header>
+        )}
         <main id="main" tabIndex={-1} className={styles.main}>
           {/* Same wrapper at every width, so rotating a phone keeps a half-filled form. */}
           <PullToRefresh

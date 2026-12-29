@@ -93,7 +93,7 @@ function AdminSignIn() {
                 <LuPencil aria-hidden="true" />
                 Edit
               </Button>
-              <Button variant="danger" onClick={() => setDeleting(p)}>
+              <Button variant="secondary" onClick={() => setDeleting(p)}>
                 Delete
               </Button>
             </span>

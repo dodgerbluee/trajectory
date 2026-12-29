@@ -1,24 +1,18 @@
 /**
- * Sidebar – desktop navigation: log a visit, the four main views, each person,
- * and the account menu. Mobile uses BottomTabBar and MoreMenuSheet instead.
+ * Sidebar – desktop navigation: the four main views, each person, and the
+ * account menu. Phones use BottomTabBar instead.
  */
 
 import { Link, useLocation } from 'react-router-dom';
-import { LuPlus, LuSearch } from 'react-icons/lu';
-import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
-import Button, { LinkButton } from '@shared/components/Button';
 import LogoMark from '@shared/components/LogoMark';
 import { PersonAvatar } from '@features/people/components';
 import AccountMenu from './AccountMenu';
 import { VIEWS, activeView } from './views';
 import styles from './Sidebar.module.css';
 
-const IS_MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
-
-function Sidebar({ onSearch }: { onSearch: () => void }) {
+function Sidebar() {
   const { pathname } = useLocation();
-  const { canEdit } = useFamilyPermissions();
   const { people, sickIds } = useHealthData();
 
   const active = activeView(pathname);
@@ -30,20 +24,6 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         <LogoMark />
         Trajectory
       </Link>
-
-      <div className={styles.actions}>
-        {canEdit && (
-          <LinkButton to="/visits/new" fullWidth>
-            <LuPlus aria-hidden="true" />
-            Log a visit
-          </LinkButton>
-        )}
-        <Button variant="secondary" fullWidth className={styles.search} onClick={onSearch}>
-          <LuSearch aria-hidden="true" />
-          Search
-          <kbd className={styles.shortcut}>{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>
-        </Button>
-      </div>
 
       <div className={styles.scroll}>
         <nav aria-label="Primary" className={styles.group}>

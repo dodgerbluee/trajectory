@@ -76,14 +76,14 @@ function FamilyTab() {
       <div className={styles.more}>
         {families.length === 0 && <p>Create a family to start adding people.</p>}
         <Button
-          variant={families.length === 0 ? 'primary' : 'tertiary'}
+          variant={families.length === 0 ? 'primary' : 'secondary'}
           onClick={() => setCreating(true)}
           data-onboarding="add-family"
         >
           {families.length === 0 ? 'Create a family' : 'Create another family'}
         </Button>
         {user?.hasSelfRecord === false && (
-          <Button variant="tertiary" onClick={() => setAddingSelf(true)}>
+          <Button variant="secondary" onClick={() => setAddingSelf(true)}>
             Add yourself
           </Button>
         )}

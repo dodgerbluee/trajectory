@@ -4,6 +4,11 @@
   max-width: 100%;
 }
 
+/* Twice, to win over Radix whichever stylesheet loads last */
+.root.root {
+  font-weight: var(--font-weight-semibold);
+}
+
 .fullWidth {
   width: 100%;
 }
