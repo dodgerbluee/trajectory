@@ -24,7 +24,7 @@
 .spinner {
   width: 20px;
   height: 20px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-pill);
   border: 2px solid var(--color-border);
   border-top-color: var(--color-primary);
   display: inline-block;

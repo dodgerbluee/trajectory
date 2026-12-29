@@ -1,15 +1,19 @@
-import { ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '@/contexts/AuthContext';
-import { useHomeTabRequest } from '@/contexts/HomeTabRequestContext';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { LuSearch } from 'react-icons/lu';
+import { HealthDataProvider, useHealthData } from '@/contexts/HealthDataContext';
 import { useIsMobile, useScrollRestoration } from '@shared/hooks';
-import { ThemeToggle, AboutDropdown, VersionFooter } from '@features/theme';
-import { IllnessNotification } from '@features/illnesses';
+import { VersionFooter } from '@features/theme';
 import OnboardingOverlay from '@features/onboarding/components/OnboardingOverlay';
-import BottomTabBar from './BottomTabBar';
-import MoreMenuSheet from './MoreMenuSheet';
+import LogoMark from '@shared/components/LogoMark';
 import OfflineIndicator from '@shared/components/OfflineIndicator';
+import PullToRefresh from '@shared/components/PullToRefresh';
 import UpdateToast from '@shared/components/UpdateToast';
+import AccountMenu from './AccountMenu';
+import BottomTabBar from './BottomTabBar';
+import SearchDialog from './SearchDialog';
+import Sidebar from './Sidebar';
+import { VIEWS } from './views';
 import styles from './Layout.module.css';
 
 interface LayoutProps {
@@ -17,64 +21,80 @@ interface LayoutProps {
 }
 
 function Layout({ children }: LayoutProps) {
-  const { user } = useAuth();
-  const navigate = useNavigate();
-  const homeTabRequest = useHomeTabRequest();
+  return (
+    <HealthDataProvider>
+      <Shell>{children}</Shell>
+    </HealthDataProvider>
+  );
+}
+
+function Shell({ children }: LayoutProps) {
   const isMobile = useIsMobile();
+  const { pathname } = useLocation();
+  const { reload } = useHealthData();
+  const [searching, setSearching] = useState(false);
   useScrollRestoration();
 
-  const handleLogoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
-    homeTabRequest?.requestFamilyTab();
-    navigate('/', { state: { tab: 'family' } });
-  };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearching((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
-    <div className={`${styles.container} ${isMobile ? styles.containerMobile : ''}`}>
+    <div className={isMobile ? styles.containerMobile : styles.container}>
+      <a href="#main" className={styles.skip}>
+        Skip to content
+      </a>
       <OfflineIndicator />
       <UpdateToast />
       <OnboardingOverlay />
-      <header className={styles.header}>
-        <div className={styles.headerContent}>
-          <Link to="/" className={styles.headerBrand} onClick={handleLogoClick}>
-            <img
-              src="/logo/trajectory.png"
-              alt="Trajectory Logo"
-              className={styles.appLogo}
-            />
-            <h1 className={styles.appTitle}>Trajectory</h1>
+      <SearchDialog open={searching} onOpenChange={setSearching} />
+      {isMobile ? (
+        <header className={styles.header}>
+          <Link to="/" className={styles.headerBrand}>
+            <LogoMark size={24} />
+            Trajectory
           </Link>
           <div className={styles.headerActions}>
-            {user && (
-              <span className={`${styles.userName} ${styles.hideOnMobile}`} title={user.email}>
-                {user.username}
-              </span>
-            )}
-            <IllnessNotification />
-            {/* About + theme toggle live in the More sheet on mobile to free up
-                header space; keep them visible on tablet+. */}
-            <span className={styles.hideOnMobile}>
-              <AboutDropdown />
-            </span>
-            <span className={styles.hideOnMobile}>
-              <ThemeToggle />
-            </span>
-            {/* Mobile-only: dropdown menu (replaces former drawer-from-top sheet). */}
-            {isMobile ? <MoreMenuSheet /> : null}
+            <button
+              type="button"
+              className={styles.headerButton}
+              aria-label="Search"
+              onClick={() => setSearching(true)}
+            >
+              <LuSearch aria-hidden="true" />
+            </button>
+            <AccountMenu compact />
           </div>
-        </div>
-      </header>
+        </header>
+      ) : (
+        <Sidebar onSearch={() => setSearching(true)} />
+      )}
 
-      <main className={styles.main}>
-        <div className={styles.contentWrapper}>
-          {children}
-        </div>
-      </main>
-      <div className={`${styles.footerWrapper} ${styles.hideOnMobile}`}>
-        <VersionFooter />
+      <div className={styles.content}>
+        <main id="main" tabIndex={-1} className={styles.main}>
+          {isMobile ? (
+            <PullToRefresh onRefresh={reload} disabled={!VIEWS.some((v) => v.to === pathname)}>
+              {children}
+            </PullToRefresh>
+          ) : (
+            children
+          )}
+        </main>
+        {!isMobile && (
+          <div className={styles.footerWrapper}>
+            <VersionFooter />
+          </div>
+        )}
       </div>
 
-      {isMobile ? <BottomTabBar /> : null}
+      {isMobile && <BottomTabBar />}
     </div>
   );
 }

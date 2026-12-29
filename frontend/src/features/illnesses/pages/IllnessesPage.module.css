@@ -1,0 +1,53 @@
+.years {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(220px, 1fr);
+  gap: var(--spacing-md);
+}
+
+.bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: minmax(56px, 30%) minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-size: var(--font-size-sm);
+}
+
+.barName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-medium);
+}
+
+.barTrack span {
+  display: block;
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+  background-color: var(--chart-bar);
+}
+
+.barValue {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1023.98px) {
+  .top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,206 +1,109 @@
-import { useState, FormEvent, useEffect } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { useAuth as useAuthContext } from '../../../contexts/AuthContext';
-import Card from '@shared/components/Card';
-import Button from '@shared/components/Button';
-import ErrorMessage from '@shared/components/ErrorMessage';
-import CreateUserModal from './CreateUserModal';
-import { invitesApi, ApiClientError } from '@lib/api-client';
-import styles from './InvitePage.module.css';
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
+import Button, { LinkButton } from '@shared/components/Button';
+import FormField from '@shared/components/FormField';
+import LoadingSpinner from '@shared/components/LoadingSpinner';
+import { ApiClientError, completeOnboarding, invitesApi } from '@lib/api-client';
+import AuthLayout from './AuthLayout';
+import styles from './AuthLayout.module.css';
+
+/** People paste either the whole link or just the token in it. */
+function tokenFrom(text: string): string {
+  const trimmed = text.trim();
+  try {
+    return new URL(trimmed).searchParams.get('token') ?? trimmed;
+  } catch {
+    return trimmed;
+  }
+}
 
 function InvitePage() {
-  const [searchParams] = useSearchParams();
-  const tokenFromUrl = searchParams.get('token') ?? '';
-  const [token, setToken] = useState(tokenFromUrl);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [createUserOpen, setCreateUserOpen] = useState(false);
-
-  const { isAuthenticated, isLoading: authLoading } = useAuthContext();
+  const [query, setQuery] = useSearchParams();
+  const token = query.get('token')?.trim() ?? '';
+  const { isAuthenticated, isLoading, checkAuth } = useAuth();
   const navigate = useNavigate();
+  const [pasted, setPasted] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (tokenFromUrl) setToken(tokenFromUrl);
-  }, [tokenFromUrl]);
-
-  const parseTokenFromInput = (value: string): string => {
-    const trimmed = value.trim();
+  const join = async () => {
+    setBusy(true);
+    setProblem(null);
     try {
-      const url = new URL(trimmed);
-      const t = url.searchParams.get('token');
-      return t ?? trimmed;
-    } catch {
-      return trimmed;
-    }
-  };
-
-  const handleJoinFamily = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setError(null);
-    const raw = token.trim();
-    if (!raw) {
-      setError('Enter the invite link or token');
-      return;
-    }
-    const parsedToken = parseTokenFromInput(raw);
-    setToken(parsedToken);
-
-    if (!isAuthenticated) {
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await invitesApi.accept(parsedToken);
-      const familyName = res.data.family_name ?? 'Family';
-      navigate('/', { replace: true, state: { fromInvite: true, message: `You've joined the ${familyName} family!` } });
+      const { data } = await invitesApi.accept(token);
+      // They have a family now, so the tour that creates one would only confuse
+      await completeOnboarding().then(checkAuth).catch(() => undefined);
+      navigate('/', { replace: true, state: { message: `You joined ${data.family_name ?? 'the family'}.` } });
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setError(err.message || 'Failed to accept invite');
-      } else {
-        setError('Failed to accept invite');
-      }
-    } finally {
-      setLoading(false);
+      setProblem(err instanceof ApiClientError && err.message ? err.message : 'Could not join. Please try again.');
+      setBusy(false);
     }
   };
 
-  const handleCreateAccountSuccess = async () => {
-    setCreateUserOpen(false);
-    const trimmed = token.trim();
-    if (!trimmed) return;
-    try {
-      const res = await invitesApi.accept(trimmed);
-      const familyName = res.data.family_name ?? 'Family';
-      navigate('/', { replace: true, state: { fromInvite: true, message: `You've joined the ${familyName} family!` } });
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to join family');
-    }
-  };
-
-  if (authLoading) {
+  if (isLoading) {
     return (
-      <div className={styles.root}>
-        <div className={styles.container}>
-          <Card className={styles.card}>
-            <p className={styles.subtitle}>Loading…</p>
-          </Card>
-        </div>
-      </div>
+      <AuthLayout title="Join a family">
+        <LoadingSpinner />
+      </AuthLayout>
     );
   }
 
-  const hasToken = token.trim().length > 0;
+  if (!token) {
+    const submit = (e: FormEvent) => {
+      e.preventDefault();
+      const found = tokenFrom(pasted);
+      if (found) setQuery({ token: found });
+    };
+    return (
+      <AuthLayout title="Join a family" subtitle="Paste the invite link you were sent.">
+        <form onSubmit={submit} className={styles.form} noValidate>
+          <FormField
+            label="Invite link"
+            type="text"
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+            autoComplete="off"
+            autoFocus
+          />
+          <Button type="submit" size="lg" fullWidth disabled={!pasted.trim()}>
+            Continue
+          </Button>
+        </form>
+      </AuthLayout>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <AuthLayout title="You’re invited" subtitle="Create an account to join the family and see its records.">
+        <LinkButton to={`/register?invite=${encodeURIComponent(token)}`} size="lg" fullWidth>
+          Create an account
+        </LinkButton>
+        <p className={styles.foot}>
+          Already have an account?{' '}
+          <Link to="/login" state={{ from: `/invite?token=${encodeURIComponent(token)}` }}>
+            Sign in
+          </Link>
+        </p>
+      </AuthLayout>
+    );
+  }
 
   return (
-    <div className={styles.root}>
-      <div className={styles.container}>
-        <Card className={styles.card}>
-          <div className={styles.header}>
-            <img
-              src="/logo/trajectory.png"
-              alt="Trajectory Logo"
-              className={styles.logo}
-            />
-            <h1 className={styles.title}>Accept family invite</h1>
-            {hasToken ? (
-              isAuthenticated ? (
-                <p className={styles.subtitle}>
-                  You're signed in. Click below to join the family.
-                </p>
-              ) : (
-                <p className={styles.subtitle}>
-                  Create an account to join this family and get access.
-                </p>
-              )
-            ) : (
-              <p className={styles.subtitle}>
-                Paste the invite link or token you received to join the family.
-              </p>
-            )}
-          </div>
-
-          {error && (
-            <ErrorMessage message={error} onRetry={() => setError(null)} />
-          )}
-
-          {hasToken && isAuthenticated && (
-            <form onSubmit={handleJoinFamily} className={styles.form} noValidate>
-              <Button
-                type="submit"
-                variant="primary"
-                fullWidth
-                disabled={loading}
-                className={styles.button}
-              >
-                {loading ? 'Joining…' : 'Join family'}
-              </Button>
-            </form>
-          )}
-
-          {hasToken && !isAuthenticated && (
-            <>
-              <div className={styles.form}>
-                <Button
-                  type="button"
-                  variant="primary"
-                  fullWidth
-                  className={styles.button}
-                  onClick={() => setCreateUserOpen(true)}
-                >
-                  Create account to join
-                </Button>
-                <p style={{ textAlign: 'center', marginTop: '1rem', fontSize: '0.9rem' }}>
-                  Already have an account?{' '}
-                  <Link
-                    to="/login"
-                    state={{ from: `/invite?token=${encodeURIComponent(token.trim())}` }}
-                    className={styles.buttonAsLink}
-                  >
-                    Sign in
-                  </Link>
-                </p>
-              </div>
-              <CreateUserModal
-                isOpen={createUserOpen}
-                onClose={() => setCreateUserOpen(false)}
-                onSuccess={handleCreateAccountSuccess}
-                inviteToken={token.trim() || undefined}
-              />
-            </>
-          )}
-
-          {!hasToken && (
-            <form onSubmit={handleJoinFamily} className={styles.form} noValidate>
-              <div className={styles.formField}>
-                <label htmlFor="invite-token" className={styles.formLabel}>
-                  Invite link or token
-                  <span className={styles.requiredIndicator}>*</span>
-                </label>
-                <input
-                  id="invite-token"
-                  type="text"
-                  className={styles.formInput}
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  placeholder="Paste the invite link or token"
-                  autoComplete="one-time-code"
-                  disabled={loading}
-                />
-              </div>
-              <Button
-                type="submit"
-                variant="primary"
-                fullWidth
-                disabled={loading || !token.trim()}
-                className={styles.button}
-              >
-                Continue
-              </Button>
-            </form>
-          )}
-        </Card>
-      </div>
-    </div>
+    <AuthLayout title="You’re invited" subtitle="Join the family to see and add to its records.">
+      {problem && (
+        <p role="alert" className={styles.alert}>
+          {problem}
+        </p>
+      )}
+      <Button size="lg" fullWidth onClick={() => void join()} disabled={busy}>
+        {busy ? 'Joining…' : 'Join family'}
+      </Button>
+      <p className={styles.foot}>
+        <Link to="/">Not now</Link>
+      </p>
+    </AuthLayout>
   );
 }
 

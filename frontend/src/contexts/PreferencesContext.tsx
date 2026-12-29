@@ -8,14 +8,17 @@ import {
 } from 'react';
 import { useAuth } from './AuthContext';
 import { preferencesApi } from '../shared/lib/api-client';
+import { parseAccent, type Accent } from '../shared/lib/accents';
 import { setDateFormat as setDateFormatInUtils, type DateFormat } from '../shared/lib/date-utils';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
 interface PreferencesContextType {
   theme: ThemePreference;
+  accent: Accent;
   dateFormat: DateFormat;
   setTheme: (theme: ThemePreference) => void;
+  setAccent: (accent: Accent) => void;
   setDateFormat: (format: DateFormat) => void;
   isLoading: boolean;
 }
@@ -24,6 +27,7 @@ const DEFAULT_THEME: ThemePreference = 'system';
 const DEFAULT_DATE_FORMAT: DateFormat = 'MM/DD/YYYY';
 
 const STORAGE_THEME = 'theme';
+const STORAGE_ACCENT = 'accent';
 const STORAGE_DATE_FORMAT = 'dateFormat';
 
 const PreferencesContext = createContext<PreferencesContextType | undefined>(undefined);
@@ -42,6 +46,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [theme, setThemeState] = useState<ThemePreference>(() =>
     parseTheme(localStorage.getItem(STORAGE_THEME) ?? DEFAULT_THEME)
+  );
+  const [accent, setAccentState] = useState<Accent>(() =>
+    parseAccent(localStorage.getItem(STORAGE_ACCENT))
   );
   const [dateFormat, setDateFormatState] = useState<DateFormat>(() =>
     parseDateFormat(localStorage.getItem(STORAGE_DATE_FORMAT) ?? DEFAULT_DATE_FORMAT)
@@ -94,6 +101,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     [user]
   );
 
+  // Per device for now: the preferences API has no accent field.
+  const setAccent = useCallback((newAccent: Accent) => {
+    setAccentState(newAccent);
+    localStorage.setItem(STORAGE_ACCENT, newAccent);
+  }, []);
+
   const setDateFormat = useCallback(
     (newFormat: DateFormat) => {
       setDateFormatState(newFormat);
@@ -108,7 +121,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   return (
     <PreferencesContext.Provider
-      value={{ theme, dateFormat, setTheme, setDateFormat, isLoading }}
+      value={{ theme, accent, dateFormat, setTheme, setAccent, setDateFormat, isLoading }}
     >
       {children}
     </PreferencesContext.Provider>

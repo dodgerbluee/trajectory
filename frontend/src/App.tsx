@@ -3,7 +3,8 @@ import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { Layout } from './app/components';
 import ErrorBoundary from './shared/components/ErrorBoundary';
 import LoadingSpinner from './shared/components/LoadingSpinner';
-import { ProtectedRoute, AdminRoute } from './features/auth';
+import AdminRoute from './features/auth/components/AdminRoute';
+import ProtectedRoute from './features/auth/components/ProtectedRoute';
 
 /**
  * Lazy-load all route components — each becomes its own chunk.
@@ -13,8 +14,10 @@ const LoginPage = lazy(() => import('./features/auth/components/LoginPage'));
 const SignupPage = lazy(() => import('./features/auth/components/SignupPage'));
 const InvitePage = lazy(() => import('./features/auth/components/InvitePage'));
 const OAuthCallbackPage = lazy(() => import('./features/auth/components/OAuthCallbackPage'));
-const WelcomePage = lazy(() => import('./features/onboarding/pages/WelcomePage'));
 const HomePage = lazy(() => import('./app/home/pages/HomePage'));
+const VisitsPage = lazy(() => import('./features/visits/pages/VisitsPage'));
+const IllnessesPage = lazy(() => import('./features/illnesses/pages/IllnessesPage'));
+const TrendsPage = lazy(() => import('./features/medical/pages/TrendsPage'));
 const AddPersonPage = lazy(() => import('./features/people/pages/AddPersonPage'));
 const PersonDetailPage = lazy(() => import('./features/people/pages/PersonDetailPage'));
 const EditPersonPage = lazy(() => import('./features/people/pages/EditPersonPage'));
@@ -25,7 +28,6 @@ const AddIllnessPage = lazy(() => import('./features/illnesses/pages/AddIllnessP
 const IllnessDetailPage = lazy(() => import('./features/illnesses/pages/IllnessDetailPage'));
 const EditIllnessPage = lazy(() => import('./features/illnesses/pages/EditIllnessPage'));
 const SettingsPage = lazy(() => import('./features/settings/pages/SettingsPage'));
-const FamilyPage = lazy(() => import('./features/family/pages/FamilyPage'));
 const AdminPage = lazy(() => import('./features/admin/pages/AdminPage'));
 const NotFoundPage = lazy(() => import('./app/errors/pages/NotFoundPage'));
 
@@ -51,10 +53,13 @@ function App() {
 
           {/* Protected routes */}
           <Route element={<ProtectedRoute />}>
-            <Route path="/welcome" element={<WelcomePage />} />
+            <Route path="/welcome" element={<Navigate to="/" replace />} />
 
             <Route element={<LayoutRoute />}>
               <Route path="/" element={<HomePage />} />
+              <Route path="/visits" element={<VisitsPage />} />
+              <Route path="/illnesses" element={<IllnessesPage />} />
+              <Route path="/trends" element={<TrendsPage />} />
               <Route path="/people/new" element={<AddPersonPage />} />
               <Route path="/people/:id" element={<PersonDetailPage />} />
               <Route path="/people/:id/edit" element={<EditPersonPage />} />
@@ -62,12 +67,12 @@ function App() {
               <Route path="/people/:personId/visits/new" element={<AddVisitPage />} />
               <Route path="/visits/:id" element={<VisitDetailPage />} />
               <Route path="/visits/:id/edit" element={<EditVisitPage />} />
-              <Route path="/illnesses" element={<HomePage />} />
               <Route path="/illnesses/new" element={<AddIllnessPage />} />
               <Route path="/illnesses/:id" element={<IllnessDetailPage />} />
               <Route path="/illnesses/:id/edit" element={<EditIllnessPage />} />
-              <Route path="/family" element={<FamilyPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/family" element={<Navigate to="/settings/family" replace />} />
+              <Route path="/settings" element={<Navigate to="/settings/family" replace />} />
+              <Route path="/settings/:tab" element={<SettingsPage />} />
               <Route path="/admin/*" element={<AdminRoute><AdminPage /></AdminRoute>} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>

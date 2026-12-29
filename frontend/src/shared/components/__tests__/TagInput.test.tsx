@@ -55,4 +55,13 @@ describe('TagInput', () => {
     await user.keyboard('{Backspace}');
     expect(handleChange).toHaveBeenCalledWith(['react']);
   });
+
+  it('keeps a tag that was typed but not entered', async () => {
+    const onChange = vi.fn();
+    render(<TagInput tags={['a']} onChange={onChange} />);
+    const user = userEvent.setup();
+    await user.type(screen.getByRole('textbox'), 'follow-up');
+    await user.tab();
+    expect(onChange).toHaveBeenCalledWith(['a', 'follow-up']);
+  });
 });

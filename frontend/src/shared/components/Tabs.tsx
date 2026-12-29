@@ -9,6 +9,8 @@ interface Tab {
   id: string;
   label: string;
   content: ReactNode;
+  /** Nothing in it yet. Grayed, but it still opens and says how to add something. */
+  empty?: boolean;
 }
 
 interface TabsProps {
@@ -26,7 +28,15 @@ function Tabs({ tabs, activeTab, onTabChange, getTabButtonProps }: TabsProps) {
         {tabs.map((tab) => (
           <button
             key={tab.id}
-            className={activeTab === tab.id ? `${styles.tabButton} ${styles.tabButtonActive}` : styles.tabButton}
+            type="button"
+            aria-current={activeTab === tab.id ? 'true' : undefined}
+            className={[
+              styles.tabButton,
+              activeTab === tab.id && styles.tabButtonActive,
+              tab.empty && styles.tabButtonEmpty,
+            ]
+              .filter(Boolean)
+              .join(' ')}
             onClick={() => onTabChange(tab.id)}
             {...(getTabButtonProps?.(tab.id) ?? {})}
           >

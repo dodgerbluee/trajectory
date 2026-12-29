@@ -1,48 +1,47 @@
-/* Card – component styles; tokens in styles/tokens.css */
+/* Card – a flat panel, one step up from the page background */
 
 .root {
+  min-width: 0;
+  padding: 1.125rem var(--spacing-md-plus);
+  border-radius: var(--radius-xl);
   background-color: var(--color-background-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: var(--spacing-lg);
-  box-shadow: var(--shadow-sm);
-  transition: background-color var(--transition-base), color var(--transition-base),
-    border-color var(--transition-base), box-shadow var(--transition-base);
 }
 
-/* Mobile: reduce padding on small screens */
-@media (max-width: 640px) {
-  .root {
-    padding: var(--spacing-md);
-    border-radius: var(--radius-md);
-  }
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-xs) var(--spacing-md);
+  margin-bottom: var(--spacing-sm-plus);
 }
 
 .title {
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-semibold);
-  margin-bottom: var(--spacing-md);
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  font-weight: var(--font-weight-bold);
 }
 
 .titleIcon {
-  font-size: var(--font-size-2xl);
+  display: inline-flex;
   line-height: 1;
+}
+
+.action {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
 }
 
 .content {
   color: var(--color-text-primary);
 }
 
-/* Dark theme */
-[data-theme="dark"] .root {
-  background-color: var(--color-background-card);
-  border-color: var(--color-border);
-  box-shadow: var(--elevation-2);
-}
-
-[data-theme="dark"] .root:hover {
-  box-shadow: var(--elevation-3);
+@media (max-width: 767.98px) {
+  .root {
+    padding: var(--spacing-md);
+  }
 }

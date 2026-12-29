@@ -1,12 +1,13 @@
 import { useEffect, useState, FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import Card from '@shared/components/Card';
 import Button from '@shared/components/Button';
-import FormField from '@shared/components/FormField';
+import LoadingSpinner from '@shared/components/LoadingSpinner';
+import PasswordField from '@shared/components/PasswordField';
 import { useAuth } from '../../../contexts/AuthContext';
 import { ApiClientError } from '@lib/api-client';
 import { API_BASE_URL } from '@lib/env.js';
-import styles from './LoginPage.module.css';
+import AuthLayout from './AuthLayout';
+import styles from './AuthLayout.module.css';
 
 const ACCESS_COOKIE = 'trajectory_access_token';
 const REFRESH_COOKIE = 'trajectory_refresh_token';
@@ -147,72 +148,58 @@ function OAuthCallbackPage() {
     }
   };
 
+  const toSignIn = () => navigate('/login', { replace: true });
+
+  if (status === 'error') {
+    return (
+      <AuthLayout title="Sign-in failed" subtitle={errorMsg}>
+        <Button size="lg" fullWidth onClick={toSignIn}>
+          Back to sign in
+        </Button>
+      </AuthLayout>
+    );
+  }
+
+  if (status === 'link') {
+    return (
+      <AuthLayout
+        title="Link your account"
+        subtitle={
+          <>
+            <strong>{targetUsername}</strong> already has an account here. Enter its password once to
+            use single sign-on from now on.
+          </>
+        }
+      >
+        <form onSubmit={(e) => void handleLinkSubmit(e)} className={styles.form} noValidate>
+          <PasswordField
+            label="Password"
+            value={linkPassword}
+            onChange={(e) => setLinkPassword(e.target.value)}
+            autoFocus
+            autoComplete="current-password"
+            disabled={linkSubmitting}
+          />
+          {linkError && (
+            <p role="alert" className={styles.alert}>
+              {linkError}
+            </p>
+          )}
+          <Button type="submit" size="lg" fullWidth disabled={linkSubmitting}>
+            {linkSubmitting ? 'Linking…' : 'Link account'}
+          </Button>
+          <Button type="button" variant="tertiary" size="lg" fullWidth disabled={linkSubmitting} onClick={toSignIn}>
+            Cancel
+          </Button>
+        </form>
+      </AuthLayout>
+    );
+  }
+
   return (
-    <div className={styles.root}>
-      <div className={styles.container}>
-        <Card className={styles.card}>
-          {status === 'processing' && (
-            <div className={styles.header}>
-              <h1 className={styles.title}>Signing you in…</h1>
-              <p className={styles.subtitle}>One moment while we finish setting up your session.</p>
-            </div>
-          )}
-
-          {status === 'error' && (
-            <>
-              <div className={styles.header}>
-                <h1 className={styles.title}>Sign-in failed</h1>
-                <p className={styles.subtitle}>{errorMsg}</p>
-              </div>
-              <Button variant="primary" fullWidth onClick={() => navigate('/login', { replace: true })}>
-                Back to sign in
-              </Button>
-            </>
-          )}
-
-          {status === 'link' && (
-            <>
-              <div className={styles.header}>
-                <h1 className={styles.title}>Link your account</h1>
-                <p className={styles.subtitle}>
-                  An account already exists for <strong>{targetUsername}</strong>. Enter your
-                  password to link it to your SSO identity.
-                </p>
-              </div>
-              {linkError && (
-                <div role="alert" className={styles.alert}>
-                  {linkError}
-                </div>
-              )}
-              <form onSubmit={handleLinkSubmit} className={styles.form} noValidate>
-                <FormField
-                  label="Password"
-                  type="password"
-                  value={linkPassword}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLinkPassword(e.target.value)}
-                  required
-                  autoFocus
-                  autoComplete="current-password"
-                  disabled={linkSubmitting}
-                />
-                <Button type="submit" variant="primary" fullWidth disabled={linkSubmitting}>
-                  {linkSubmitting ? 'Linking…' : 'Link account'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  fullWidth
-                  disabled={linkSubmitting}
-                  onClick={() => navigate('/login', { replace: true })}
-                >
-                  Cancel
-                </Button>
-              </form>
-            </>
-          )}
-        </Card>
-      </div>
-    </div>
+    <AuthLayout title="Signing you in…">
+      <LoadingSpinner />
+    </AuthLayout>
   );
 }
 

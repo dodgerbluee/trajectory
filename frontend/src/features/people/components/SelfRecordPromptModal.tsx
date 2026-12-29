@@ -18,18 +18,13 @@
 
 import { FormEvent, useState } from 'react';
 import { meApi, peopleApi, ApiClientError } from '@lib/api-client';
-import { getTodayDate } from '@lib/validation';
-import FormField, { FormFieldGroup } from '@shared/components/FormField';
 import Button from '@shared/components/Button';
-import Notification from '@shared/components/Notification';
-import ImageCropUpload from '@shared/components/ImageCropUpload';
-import { GenderToggle } from '@features/people/components';
+import Dialog from '@shared/components/Dialog';
+import PersonFields from './PersonFields';
 import {
   emptyChildFormData,
   usePersonFormState,
 } from '@features/people/hooks/usePersonFormState';
-import modalStyles from '@shared/components/Modal.module.css';
-import s from './SelfRecordPromptModal.module.css';
 
 export type SelfRecordPromptResult =
   | { kind: 'created'; personId: number }
@@ -44,24 +39,17 @@ interface Props {
 function SelfRecordPromptModal({ onResolved }: Props) {
   // Adults: clear DOB rather than defaulting to today (which is the
   // newborn-friendly default in emptyChildFormData).
-  const { formData, updateField, errors, clearError, validate } = usePersonFormState({
+  const form = usePersonFormState({
     initial: { ...emptyChildFormData(), date_of_birth: '' },
   });
 
+  const { formData, validate } = form;
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [skipping, setSkipping] = useState(false);
-  const [notification, setNotification] = useState<{
-    message: string;
-    type: 'success' | 'error';
-  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const busy = submitting || skipping;
-
-  const handleImageCropped = (croppedFile: File) => {
-    setAvatarFile(croppedFile);
-    clearError('avatar');
-  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -92,12 +80,8 @@ function SelfRecordPromptModal({ onResolved }: Props) {
       }
 
       onResolved({ kind: 'created', personId });
-    } catch (error) {
-      if (error instanceof ApiClientError) {
-        setNotification({ message: error.message, type: 'error' });
-      } else {
-        setNotification({ message: 'Failed to create profile', type: 'error' });
-      }
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not add you. Please try again.');
       setSubmitting(false);
     }
   };
@@ -116,93 +100,32 @@ function SelfRecordPromptModal({ onResolved }: Props) {
   };
 
   return (
-    <div
-      className={modalStyles.overlay}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="self-record-prompt-title"
+    <Dialog
+      title="Track your own health too?"
+      width="560px"
+      busy={busy}
+      onClose={() => void handleSkip()}
+      actions={
+        <>
+          <Button type="button" variant="secondary" onClick={() => void handleSkip()} disabled={busy}>
+            Not now
+          </Button>
+          <Button type="submit" form="self-record" disabled={busy}>
+            {submitting ? 'Adding…' : 'Add me'}
+          </Button>
+        </>
+      }
     >
-      <div
-        className={`${modalStyles.content} ${modalStyles.contentCard}`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className={`${modalStyles.header} ${s.header}`}>
-          <h2 id="self-record-prompt-title">Track your own health?</h2>
-        </div>
-
-        <p className={s.intro}>
-          You can add yourself as a profile to track visits, illnesses, and
-          measurements alongside your family members. You can always add this
-          later from the Family page.
+      <p>Your visits and illnesses sit next to the rest of the family’s. You can add yourself later in Settings.</p>
+      <form id="self-record" onSubmit={(e) => void handleSubmit(e)} noValidate>
+        <PersonFields form={form} photo={avatarFile} onPhoto={setAvatarFile} disabled={busy} />
+      </form>
+      {error && (
+        <p role="alert" style={{ color: 'var(--color-danger)' }}>
+          {error}
         </p>
-
-        {notification && (
-          <Notification
-            message={notification.message}
-            type={notification.type}
-            onClose={() => setNotification(null)}
-          />
-        )}
-
-        <form onSubmit={handleSubmit} className={s.form}>
-          <div className={s.topRow}>
-            <div className={s.avatarWrap}>
-              <ImageCropUpload
-                onImageCropped={handleImageCropped}
-                disabled={busy}
-              />
-              <p className={s.avatarHint}>Tap to add a photo</p>
-            </div>
-            <div className={s.nameAndDetails}>
-              <div className={s.pairRowNameGender}>
-                <FormField
-                  label="Name"
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) => updateField('name', e.target.value)}
-                  error={errors.name}
-                  required
-                  placeholder="Your name"
-                  disabled={busy}
-                />
-                <FormFieldGroup label="Gender" required>
-                  <GenderToggle
-                    value={formData.gender}
-                    onChange={(g) => updateField('gender', g)}
-                    disabled={busy}
-                  />
-                </FormFieldGroup>
-              </div>
-            </div>
-          </div>
-
-          <FormField
-            label="Date of Birth"
-            type="date"
-            value={formData.date_of_birth}
-            onChange={(e) => updateField('date_of_birth', e.target.value)}
-            error={errors.date_of_birth}
-            required
-            max={getTodayDate()}
-            disabled={busy}
-          />
-
-          <div className={s.actions}>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={handleSkip}
-              disabled={busy}
-            >
-              {skipping ? 'Skipping...' : 'Not now'}
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {submitting ? 'Adding...' : 'Add me'}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+      )}
+    </Dialog>
   );
 }
 

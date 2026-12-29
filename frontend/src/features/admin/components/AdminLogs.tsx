@@ -1,216 +1,161 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import Button from '@shared/components/Button';
-import LoadingSpinner from '@shared/components/LoadingSpinner';
+import { useCallback, useEffect, useState } from 'react';
+import { SegmentedControl } from '@radix-ui/themes';
+import Card from '@shared/components/Card';
 import ErrorMessage from '@shared/components/ErrorMessage';
-import { HiRefresh } from 'react-icons/hi';
+import LoadingSpinner from '@shared/components/LoadingSpinner';
+import SettingRow from '@shared/components/SettingRow';
+import { useNotify } from '@shared/hooks';
 import { adminApi } from '@lib/api-client';
-import type { AdminLogEntry, AdminLogsResponse } from '@shared/types/api';
-import pageLayout from '@shared/styles/page-layout.module.css';
+import { formatDay, plural, toDayKey, todayKey } from '@lib/health';
+import type { AdminLogEntry, AdminLogLevel, AdminLogsResponse } from '@shared/types/api';
+import ui from '@shared/styles/ui.module.css';
 import styles from './AdminLogs.module.css';
 
-const LOG_LEVELS = ['info', 'warn', 'error', 'debug'] as const;
-const LOG_FETCH_LIMIT = 500;
-const AUTO_REFRESH_INTERVAL_MS = 4000;
+const LIMIT = 500;
+const REFRESH_MS = 4000;
 
-function formatTags(entry: AdminLogEntry): string[] {
-  const tags: string[] = [];
-  if (entry.request) {
-    tags.push(`${entry.request.method} ${entry.request.path}`);
-  }
-  return tags;
+const FILTERS = [
+  { value: 'all', label: 'All', levels: undefined },
+  { value: 'error', label: 'Errors', levels: ['error' as const] },
+  { value: 'warn', label: 'Warnings', levels: ['warn' as const] },
+  { value: 'info', label: 'Info', levels: ['info' as const] },
+];
+
+const LEVELS: Record<string, { label: string; className?: string }> = {
+  ERROR: { label: 'Error', className: styles.error },
+  WARN: { label: 'Warning', className: styles.warn },
+  INFO: { label: 'Info' },
+  DEBUG: { label: 'Debug' },
+};
+
+function formatTime(timestamp: string): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return timestamp;
+  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  const day = toDayKey(date);
+  return day === todayKey() ? time : `${formatDay(day)}, ${time}`;
 }
 
-export default function AdminLogs() {
-  const [data, setData] = useState<AdminLogsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [levels, setLevels] = useState<('info' | 'debug' | 'warn' | 'error')[]>([]);
-  const [autoRefresh, setAutoRefresh] = useState(false);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+/** Recent server messages, newest first, refreshed while the page is open. */
+function AdminLogs() {
+  const [filter, setFilter] = useState('all');
+  const [logs, setLogs] = useState<AdminLogsResponse | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [detail, setDetail] = useState<AdminLogLevel | null>(null);
+  const [notify, notice] = useNotify();
 
-  const fetchLogs = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    adminApi
-      .getLogs({
-        level: levels.length > 0 ? levels : undefined,
-        limit: LOG_FETCH_LIMIT,
+  const load = useCallback(async () => {
+    try {
+      const { data } = await adminApi.getLogs({
+        level: FILTERS.find((f) => f.value === filter)?.levels,
+        limit: LIMIT,
         offset: 0,
-      })
-      .then((res) => setData(res.data))
-      .catch(() => setError('Failed to load logs'))
-      .finally(() => setLoading(false));
-  }, [levels]);
+      });
+      setLogs(data);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [filter]);
 
   useEffect(() => {
-    fetchLogs();
-  }, [fetchLogs]);
+    void load();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [load]);
 
   useEffect(() => {
-    if (!autoRefresh) {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-      return;
-    }
-    intervalRef.current = setInterval(fetchLogs, AUTO_REFRESH_INTERVAL_MS);
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-    };
-  }, [autoRefresh, fetchLogs]);
+    adminApi
+      .getConfig()
+      .then((res) => setDetail(res.data.log_level))
+      .catch(() => setDetail(null));
+  }, []);
 
-  const toggleLevel = (level: (typeof LOG_LEVELS)[number]) => {
-    setLevels((prev) =>
-      prev.includes(level) ? prev.filter((l) => l !== level) : [...prev, level]
-    );
-  };
-
-  const levelBtnClass = (level: string) => {
-    switch (level) {
-      case 'ERROR': return styles.levelError;
-      case 'WARN': return styles.levelWarn;
-      case 'INFO': return styles.levelInfo;
-      case 'DEBUG': return styles.levelDebug;
-      default: return '';
+  const changeDetail = async (level: AdminLogLevel) => {
+    const before = detail;
+    setDetail(level);
+    try {
+      await adminApi.updateConfig({ log_level: level });
+      notify(level === 'debug' ? 'Debug messages are on' : 'Debug messages are off');
+    } catch {
+      setDetail(before);
+      notify('Could not change it', 'error');
     }
   };
-
-  const entryLevelClass = (level: string) => {
-    switch (level) {
-      case 'ERROR': return styles.logLevelError;
-      case 'WARN': return styles.logLevelWarn;
-      case 'INFO': return styles.logLevelInfo;
-      case 'DEBUG': return styles.logLevelDebug;
-      default: return '';
-    }
-  };
-
-  const bracketLevelClass = (level: string) => {
-    switch (level) {
-      case 'ERROR': return styles.levelError;
-      case 'WARN': return styles.levelWarn;
-      case 'INFO': return styles.levelInfo;
-      case 'DEBUG': return styles.levelDebug;
-      default: return '';
-    }
-  };
-
-  if (error) return <ErrorMessage message={error} />;
 
   return (
-    <div className={pageLayout.settingsLayout}>
-      <div className={styles.panel}>
-        <div className={styles.header}>
-          <h2 className={styles.title}>Application Logs</h2>
-          <div className={styles.controls}>
-            <div className={styles.levelButtons}>
-              {LOG_LEVELS.map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  className={`${styles.levelBtn} ${levelBtnClass(l.toUpperCase())} ${levels.includes(l) ? styles.active : ''}`}
-                  onClick={() => toggleLevel(l)}
-                >
-                  {l.toUpperCase()}
-                </button>
-              ))}
-            </div>
-            <div className={styles.refreshControls}>
-              <Button
-                variant="secondary"
-                className={styles.autoRefreshBtn}
-                onClick={() => setAutoRefresh((v) => !v)}
-              >
-                <HiRefresh className={styles.refreshIcon} aria-hidden />
-                Auto Refresh {autoRefresh ? 'On' : 'Off'}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={fetchLogs}
-                disabled={loading}
-              >
-                <HiRefresh className={styles.refreshIcon} aria-hidden />
-                Refresh
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        <p className={styles.hint}>
-          API requests are logged at INFO level. Rebuild the app image if you only see errors.
-        </p>
-        {loading && !data ? (
-          <LoadingSpinner message="Loading logs..." />
-        ) : (
-          <>
-            <div className={styles.meta}>
-              {data?.total ?? 0} log entries
-            </div>
-            <div className={`${styles.list} ${styles.listDark}`}>
-              {(data?.entries ?? []).map((entry: AdminLogEntry, i: number) => {
-                const id = `${entry.timestamp}-${i}`;
-                const isExpanded = expandedId === id;
-                const hasDetails = !!(entry.error || entry.request);
-                const tags = formatTags(entry);
-                return (
-                  <div
-                    key={id}
-                    className={`${styles.logRow} ${entryLevelClass(entry.level)} ${hasDetails ? styles.logRowExpandable : ''}`}
-                  >
-                    <div
-                      className={styles.logRowMain}
-                      onClick={() => hasDetails && setExpandedId(isExpanded ? null : id)}
-                      role={hasDetails ? 'button' : undefined}
-                      tabIndex={hasDetails ? 0 : undefined}
-                      onKeyDown={(e) => {
-                        if (hasDetails && (e.key === 'Enter' || e.key === ' ')) {
-                          e.preventDefault();
-                          setExpandedId(isExpanded ? null : id);
-                        }
-                      }}
-                    >
-                      <span className={styles.logChevron}>
-                        {hasDetails ? (isExpanded ? '▼' : '>') : ''}
-                      </span>
-                      <span className={styles.logTime}>{entry.timestamp}</span>
-                      <span className={`${styles.logLevelBracket} ${bracketLevelClass(entry.level)}`}>
-                        [{entry.level}]
-                      </span>
-                      {tags.length > 0 && (
-                        tags.map((tag, ti) => (
-                          <span key={ti} className={styles.logTag}>[{tag}]</span>
-                        ))
-                      )}
-                      <span className={styles.logMessage}>{entry.message}</span>
-                      {hasDetails && (
-                        <span className={styles.logExpandHint}>(click to expand)</span>
-                      )}
-                    </div>
-                    {isExpanded && hasDetails && (
-                      <div className={styles.logRowDetails}>
-                        {entry.error && (
-                          <pre className={styles.logError}>{entry.error.message}</pre>
-                        )}
-                        {entry.request && (
-                          <div className={styles.logRequest}>
-                            {entry.request.method} {entry.request.path}
-                            {entry.request.ip && ` · ${entry.request.ip}`}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
+    <div className={ui.page}>
+      <div className={styles.bar}>
+        <SegmentedControl.Root value={filter} onValueChange={setFilter} aria-label="Show">
+          {FILTERS.map((f) => (
+            <SegmentedControl.Item key={f.value} value={f.value}>
+              {f.label}
+            </SegmentedControl.Item>
+          ))}
+        </SegmentedControl.Root>
+        <span className={`${ui.muted} ${ui.small}`}>
+          {failed
+            ? 'Not updating, can’t reach the server'
+            : logs && `${plural(logs.total, 'entry', 'entries')}, updating live`}
+        </span>
       </div>
+
+      {!logs ? (
+        failed ? (
+          <ErrorMessage message="Could not load the logs" onRetry={() => void load()} />
+        ) : (
+          <LoadingSpinner message="Loading logs…" />
+        )
+      ) : (
+        <Card>
+          {logs.entries.length === 0 ? (
+            <p className={ui.empty}>Nothing here.</p>
+          ) : (
+            <ol className={`${ui.rows} ${styles.list}`}>
+              {logs.entries.map((entry, i) => (
+                <LogRow key={`${entry.timestamp}-${i}`} entry={entry} />
+              ))}
+            </ol>
+          )}
+        </Card>
+      )}
+
+      {detail && (
+        <SettingRow title="Detail" detail="Turn on debug while you chase a problem">
+          <SegmentedControl.Root
+            value={detail === 'debug' ? 'debug' : 'info'}
+            onValueChange={(v) => void changeDetail(v as AdminLogLevel)}
+            aria-label="Detail"
+          >
+            <SegmentedControl.Item value="info">Normal</SegmentedControl.Item>
+            <SegmentedControl.Item value="debug">Debug</SegmentedControl.Item>
+          </SegmentedControl.Root>
+        </SettingRow>
+      )}
+      {notice}
     </div>
   );
 }
+
+function LogRow({ entry }: { entry: AdminLogEntry }) {
+  const level = LEVELS[entry.level] ?? { label: entry.level };
+  const { request, error } = entry;
+  const requestLine = request && [request.method, request.path, request.ip].filter(Boolean).join(' ');
+
+  return (
+    <li className={styles.entry}>
+      <time dateTime={entry.timestamp}>{formatTime(entry.timestamp)}</time>
+      <span className={level.className ?? styles.level}>{level.label}</span>
+      <span className={styles.message}>{entry.message}</span>
+      {(requestLine || error) && (
+        <pre className={styles.details}>
+          {[requestLine, error?.message].filter(Boolean).join('\n')}
+        </pre>
+      )}
+    </li>
+  );
+}
+
+export default AdminLogs;

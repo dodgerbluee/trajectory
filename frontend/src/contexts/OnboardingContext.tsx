@@ -41,9 +41,9 @@ const STEP_INDEX: Record<OnboardingStep, number> = ONBOARDING_STEPS.reduce(
 /** Canonical route for each step so Back can navigate to the right page */
 const STEP_CANONICAL: Partial<Record<OnboardingStep, { pathname: string; state?: { tab?: string; familySubTab?: string } }>> = {
   welcome_home: { pathname: '/' },
-  go_settings_family: { pathname: '/family' },
-  create_family: { pathname: '/family' },
-  add_child: { pathname: '/family' },
+  go_settings_family: { pathname: '/' },
+  create_family: { pathname: '/settings/family' },
+  add_child: { pathname: '/settings/family' },
   return_home_click_child: { pathname: '/' },
 };
 
@@ -134,17 +134,15 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { user, checkAuth } = useAuth();
 
-  const fromInvite = (location.state as { fromInvite?: boolean } | null)?.fromInvite === true;
 
   const userId = user?.id;
   const isCompletedFromBackend = user?.onboardingCompleted === true;
   const isCompletedFromLocal = isCompletedFromStorage(userId);
 
   const isActive = useMemo(() => {
-    if (fromInvite) return false;
     if (isCompletedFromBackend || isCompletedFromLocal) return false;
     return true;
-  }, [fromInvite, isCompletedFromBackend, isCompletedFromLocal]);
+  }, [isCompletedFromBackend, isCompletedFromLocal]);
 
   const [step, setStepState] = useState<OnboardingStep>(() => {
     const stored = getStoredStep(userId);
@@ -214,7 +212,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const reportPersonAdded = useCallback(
     (_personId: number) => {
       advance('return_home_click_child');
-      navigate('/', { replace: true, state: { tab: 'family' } });
+      navigate('/', { replace: true });
     },
     [advance, navigate]
   );

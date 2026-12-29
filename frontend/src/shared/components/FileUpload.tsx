@@ -1,81 +1,40 @@
-/**
- * File Upload Component
- * Handles file selection and upload for measurement attachments
- */
-
-import { useState, useRef, ChangeEvent } from 'react';
-import Button from './Button';
+import { useRef, useState, type DragEvent } from 'react';
 import styles from './FileUpload.module.css';
 
 interface FileUploadProps {
   onUpload: (file: File) => Promise<void>;
-  accept?: string;
-  maxSize?: number;
   disabled?: boolean;
   multiple?: boolean;
 }
 
-function FileUpload({
-  onUpload,
-  accept = 'image/*,.pdf',
-  maxSize = 10 * 1024 * 1024, // 10MB
-  disabled = false,
-  multiple = false,
-}: FileUploadProps) {
+const MAX_BYTES = 10 * 1024 * 1024;
+
+function problemWith(file: File): string | null {
+  if (file.size > MAX_BYTES) return `${file.name} is over 10 MB.`;
+  if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
+    return `${file.name} is not an image or a PDF.`;
+  }
+  return null;
+}
+
+/** Drop files on it or press it to choose. */
+function FileUpload({ onUpload, disabled = false, multiple = false }: FileUploadProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [over, setOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const off = disabled || uploading;
 
-  const validateFile = (file: File): string | null => {
-    // Validate file size
-    if (file.size > maxSize) {
-      return `File "${file.name}" is too large. Maximum size: ${(maxSize / 1024 / 1024).toFixed(0)}MB`;
-    }
-
-    // Validate file type
-    const acceptedTypes = accept.split(',').map((t) => t.trim());
-    const isImage = acceptedTypes.includes('image/*') && file.type.startsWith('image/');
-    const isPdf = acceptedTypes.includes('.pdf') && file.type === 'application/pdf';
-    const isSpecificType = acceptedTypes.includes(file.type);
-
-    if (!isImage && !isPdf && !isSpecificType) {
-      return `File "${file.name}" type not allowed. Please upload an image or PDF.`;
-    }
-
-    return null;
-  };
-
-  const handleFileSelect = async (e: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
+  const upload = async (list: FileList | null) => {
+    const files = Array.from(list ?? []).slice(0, multiple ? undefined : 1);
+    if (files.length === 0 || off) return;
+    const problems = files.map(problemWith).filter(Boolean);
+    if (problems.length > 0) return setError(problems.join(' '));
 
     setError(null);
-
-    // Validate all files first
-    const errors: string[] = [];
-    files.forEach(file => {
-      const error = validateFile(file);
-      if (error) errors.push(error);
-    });
-
-    if (errors.length > 0) {
-      setError(errors.join(' '));
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-      return;
-    }
-
+    setUploading(true);
     try {
-      setUploading(true);
-      // Upload files sequentially to avoid overwhelming the server
-      for (const file of files) {
-        await onUpload(file);
-      }
-      // Clear the input so the same files can be uploaded again
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      for (const file of files) await onUpload(file);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
@@ -83,38 +42,48 @@ function FileUpload({
     }
   };
 
-  const handleClick = () => {
-    fileInputRef.current?.click();
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setOver(false);
+    void upload(e.dataTransfer.files);
   };
 
   return (
-    <div className={styles.root}>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept={accept}
-        onChange={handleFileSelect}
-        disabled={disabled || uploading}
-        multiple={multiple}
-        style={{ display: 'none' }}
-      />
-      
-      <Button
+    <div>
+      <button
         type="button"
-        onClick={handleClick}
-        disabled={disabled || uploading}
-        variant="secondary"
-        size="sm"
-        className={styles.uploadButton}
+        className={styles.zone}
+        data-over={over || undefined}
+        disabled={off}
+        onClick={() => inputRef.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={onDrop}
       >
-        {uploading ? '📤 Uploading...' : '📎 Attach File'}
-      </Button>
-
-      {error && <div className={styles.uploadError}>{error}</div>}
-      
-      <div className={styles.uploadHint}>
-        Images (JPEG, PNG, GIF, WebP) or PDF • Max 10MB
-      </div>
+        {uploading ? 'Uploading…' : 'Drop a file or choose one'}
+        <span className={styles.hint}>Image or PDF, up to 10 MB</span>
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*,.pdf"
+        multiple={multiple}
+        hidden
+        onChange={(e) => {
+          // Reset after reading so the same file can be chosen again
+          void upload(e.target.files).finally(() => {
+            if (inputRef.current) inputRef.current.value = '';
+          });
+        }}
+      />
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

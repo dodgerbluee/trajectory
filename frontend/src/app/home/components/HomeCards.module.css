@@ -1,0 +1,76 @@
+.people {
+  display: flex;
+  gap: var(--spacing-sm);
+  /* Room for the ring around a sick person's photo */
+  padding: 4px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.people::-webkit-scrollbar {
+  display: none;
+}
+
+.person {
+  flex: 1 0 64px;
+  max-width: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-6);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.personPhoto {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.personSick {
+  box-shadow: 0 0 0 2px var(--color-background), 0 0 0 4px var(--color-sick);
+}
+
+.personName {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent {
+  padding: 0.3125rem 0;
+}
+
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.name:hover {
+  color: var(--color-link);
+}
+
+.sick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: var(--spacing-sm-plus) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-sm);
+}
+
+.sick li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}

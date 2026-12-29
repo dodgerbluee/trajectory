@@ -3,10 +3,13 @@
  */
 
 export interface CalendarEvent {
-  /** Event title (e.g. "Dental - Emma") */
+  /** Event title (e.g. "Emma, cleaning") */
   title: string;
   /** Date in YYYY-MM-DD format */
   date: string;
+  /** "HH:MM", local. Without it the event lasts all day. */
+  time?: string | null;
+  location?: string | null;
   /** Unique id for the event (e.g. "visit-123@trajectory") */
   uid: string;
 }
@@ -21,108 +24,44 @@ function toIcsDate(isoDate: string): string {
   return isoDate.replace(/-/g, '');
 }
 
-/**
- * Build iCalendar (RFC 5545) content for a list of all-day events.
- */
-export function buildIcsFromEvents(events: CalendarEvent[]): string {
-  const now = new Date();
-  const dtstamp =
-    now.getUTCFullYear() +
-    String(now.getUTCMonth() + 1).padStart(2, '0') +
-    String(now.getUTCDate()).padStart(2, '0') +
-    'T' +
-    String(now.getUTCHours()).padStart(2, '0') +
-    String(now.getUTCMinutes()).padStart(2, '0') +
-    String(now.getUTCSeconds()).padStart(2, '0') +
-    'Z';
+const pad = (n: number) => String(n).padStart(2, '0');
 
-  const vevents = events
-    .map((e) => {
-      const start = toIcsDate(e.date);
-      const endDate = new Date(e.date + 'T12:00:00Z');
-      endDate.setUTCDate(endDate.getUTCDate() + 1);
-      const end =
-        endDate.getUTCFullYear() +
-        String(endDate.getUTCMonth() + 1).padStart(2, '0') +
-        String(endDate.getUTCDate()).padStart(2, '0');
-
-      return [
-        'BEGIN:VEVENT',
-        `UID:${escapeIcsText(e.uid)}`,
-        `DTSTAMP:${dtstamp}`,
-        `DTSTART;VALUE=DATE:${start}`,
-        `DTEND;VALUE=DATE:${end}`,
-        `SUMMARY:${escapeIcsText(e.title)}`,
-        'END:VEVENT',
-      ].join('\r\n');
-    })
-    .join('\r\n');
-
-  return [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Trajectory//Upcoming Visits//EN',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-    vevents,
-    'END:VCALENDAR',
-  ].join('\r\n');
-}
-
-/**
- * Build iCalendar content for a single event, supporting optional time and location.
- */
-export function buildSingleEventIcs(event: {
-  title: string;
-  date: string;
-  time?: string | null;
-  location?: string | null;
-  uid: string;
-}): string {
-  const now = new Date();
-  const dtstamp =
-    now.getUTCFullYear() +
-    String(now.getUTCMonth() + 1).padStart(2, '0') +
-    String(now.getUTCDate()).padStart(2, '0') +
-    'T' +
-    String(now.getUTCHours()).padStart(2, '0') +
-    String(now.getUTCMinutes()).padStart(2, '0') +
-    String(now.getUTCSeconds()).padStart(2, '0') +
-    'Z';
-
+function icsEvent(event: CalendarEvent, dtstamp: string): string {
+  const date = event.date.split('T')[0];
   const lines = ['BEGIN:VEVENT', `UID:${escapeIcsText(event.uid)}`, `DTSTAMP:${dtstamp}`];
 
-  if (event.time && /^\d{1,2}:\d{2}$/.test(event.time.trim())) {
-    const [h, m] = event.time.trim().split(':').map((s) => parseInt(s, 10));
-    const datePart = toIcsDate(event.date);
-    const start = `${datePart}T${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}00`;
-    const endH = (h + 1) % 24;
-    const end = `${datePart}T${String(endH).padStart(2, '0')}${String(m).padStart(2, '0')}00`;
-    lines.push(`DTSTART:${start}`, `DTEND:${end}`);
+  const time = /^(\d{1,2}):(\d{2})/.exec(event.time?.trim() ?? '');
+  if (time) {
+    const [h, m] = [Number(time[1]), time[2]];
+    lines.push(
+      `DTSTART:${toIcsDate(date)}T${pad(h)}${m}00`,
+      `DTEND:${toIcsDate(date)}T${h === 23 ? '235900' : `${pad(h + 1)}${m}00`}`
+    );
   } else {
-    const start = toIcsDate(event.date);
-    const endDate = new Date(event.date + 'T12:00:00Z');
-    endDate.setUTCDate(endDate.getUTCDate() + 1);
-    const end =
-      endDate.getUTCFullYear() +
-      String(endDate.getUTCMonth() + 1).padStart(2, '0') +
-      String(endDate.getUTCDate()).padStart(2, '0');
-    lines.push(`DTSTART;VALUE=DATE:${start}`, `DTEND;VALUE=DATE:${end}`);
+    const end = new Date(`${date}T12:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 1);
+    lines.push(
+      `DTSTART;VALUE=DATE:${toIcsDate(date)}`,
+      `DTEND;VALUE=DATE:${toIcsDate(end.toISOString().slice(0, 10))}`
+    );
   }
 
   lines.push(`SUMMARY:${escapeIcsText(event.title)}`);
-  if (event.location?.trim()) {
-    lines.push(`LOCATION:${escapeIcsText(event.location.trim())}`);
-  }
+  if (event.location?.trim()) lines.push(`LOCATION:${escapeIcsText(event.location.trim())}`);
   lines.push('END:VEVENT');
+  return lines.join('\r\n');
+}
 
+/** Build iCalendar (RFC 5545) content for one or more events. */
+export function buildIcs(events: CalendarEvent[]): string {
+  const dtstamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Trajectory//Visit Export//EN',
+    'PRODID:-//Trajectory//Visits//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    lines.join('\r\n'),
+    ...events.map((e) => icsEvent(e, dtstamp)),
     'END:VCALENDAR',
   ].join('\r\n');
 }

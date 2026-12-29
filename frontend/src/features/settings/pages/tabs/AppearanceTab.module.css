@@ -1,0 +1,44 @@
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm-plus);
+  padding: 4px;
+}
+
+.swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--accent-contrast);
+  background-color: var(--accent-9);
+  cursor: pointer;
+}
+
+.swatch[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--color-background),
+    0 0 0 4px var(--color-text-primary);
+}
+
+@media (max-width: 767.98px) {
+  /* Three full dates only just fit a phone */
+  .dates {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .dates :global(.rt-SegmentedControlItemLabel) {
+    padding-inline: 2px;
+    font-size: 0.8125rem;
+  }
+
+  .swatch {
+    width: 36px;
+    height: 36px;
+  }
+}

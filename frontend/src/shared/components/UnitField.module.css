@@ -1,0 +1,24 @@
+.wrap {
+  position: relative;
+}
+
+.wrap input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.wrap input::-webkit-outer-spin-button,
+.wrap input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.unit {
+  position: absolute;
+  top: 50%;
+  right: var(--spacing-sm-plus);
+  transform: translateY(-50%);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  pointer-events: none;
+}

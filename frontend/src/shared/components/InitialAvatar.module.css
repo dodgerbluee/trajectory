@@ -1,0 +1,39 @@
+.root {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+}
+
+.root[data-hue='violet'] {
+  color: var(--violet-11);
+  background-color: var(--violet-4);
+}
+
+.root[data-hue='blue'] {
+  color: var(--blue-11);
+  background-color: var(--blue-4);
+}
+
+.root[data-hue='jade'] {
+  color: var(--jade-11);
+  background-color: var(--jade-4);
+}
+
+.root[data-hue='amber'] {
+  color: var(--amber-11);
+  background-color: var(--amber-4);
+}
+
+.root[data-hue='crimson'] {
+  color: var(--crimson-11);
+  background-color: var(--crimson-4);
+}
+
+.root[data-hue='plum'] {
+  color: var(--plum-11);
+  background-color: var(--plum-4);
+}

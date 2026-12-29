@@ -9,9 +9,7 @@
       "@/*": ["*"],
       "@features/*": ["features/*"],
       "@shared/*": ["shared/*"],
-      "@lib/*": ["shared/lib/*"],
-      "@visit-form": ["features/visits/visit-form"],
-      "@visit-form/*": ["features/visits/visit-form/*"]
+      "@lib/*": ["shared/lib/*"]
     },
     "skipLibCheck": true,
     "moduleResolution": "bundler",
