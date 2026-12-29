@@ -71,12 +71,12 @@
 }
 
 .btnPrimary {
-  background: var(--color-primary);
-  color: var(--color-text-inverse);
+  background: var(--color-text-primary);
+  color: var(--color-background);
 }
 
 .btnPrimary:hover {
-  background: var(--color-primary-hover);
+  opacity: 0.88;
 }
 
 .btnSecondary {

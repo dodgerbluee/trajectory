@@ -109,7 +109,7 @@ function IllnessDetailPage() {
               )}
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger>
-                  <IconButton variant="surface" color="gray" highContrast aria-label="More">
+                  <IconButton variant="soft" color="gray" highContrast aria-label="More">
                     <LuEllipsis aria-hidden="true" />
                   </IconButton>
                 </DropdownMenu.Trigger>

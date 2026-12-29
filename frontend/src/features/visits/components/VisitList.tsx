@@ -116,7 +116,7 @@ function VisitList({ visits, people, showPerson = true, empty }: VisitListProps)
       ))}
       {visits.length > limit && (
         <div className={styles.more}>
-          <Button variant="tertiary" onClick={() => setLimit((n) => n + PAGE)}>
+          <Button variant="secondary" onClick={() => setLimit((n) => n + PAGE)}>
             Show older visits
           </Button>
         </div>

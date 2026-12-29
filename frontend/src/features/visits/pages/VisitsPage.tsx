@@ -1,15 +1,17 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SegmentedControl } from '@radix-ui/themes';
-import { LuCalendarDays } from 'react-icons/lu';
+import { LuCalendarDays, LuPlus } from 'react-icons/lu';
+import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
-import Button from '@shared/components/Button';
+import Button, { LinkButton } from '@shared/components/Button';
 import Card from '@shared/components/Card';
 import ErrorMessage from '@shared/components/ErrorMessage';
 import PageHeader from '@shared/components/PageHeader';
 import PageSkeleton from '@shared/components/PageSkeleton';
 import PersonTabs from '@shared/components/PersonTabs';
 import VisitTypeFilter, { VISIT_TYPES } from '@shared/components/VisitTypeFilter';
+import { useIsMobile } from '@shared/hooks';
 import { buildIcs, downloadIcs } from '@lib/calendar-export';
 import { isUpcoming, plural, visitTitle } from '@lib/health';
 import type { VisitType } from '@shared/types/api';
@@ -19,6 +21,8 @@ import ui from '@shared/styles/ui.module.css';
 
 function VisitsPage() {
   const { people, visits, loading, error, reload } = useHealthData();
+  const { canEdit } = useFamilyPermissions();
+  const isMobile = useIsMobile();
   const [params, setParams] = useSearchParams();
 
   const personId = Number(params.get('person')) || null;
@@ -63,12 +67,21 @@ function VisitsPage() {
         title="Visits"
         note={<span className={ui.muted}>{plural(shown.length, 'visit')}</span>}
         actions={
-          upcoming.length > 0 && (
-            <Button variant="secondary" onClick={exportUpcoming}>
-              <LuCalendarDays aria-hidden="true" />
-              Export to calendar
-            </Button>
-          )
+          <>
+            {upcoming.length > 0 && (
+              <Button variant="secondary" onClick={exportUpcoming}>
+                <LuCalendarDays aria-hidden="true" />
+                Export to calendar
+              </Button>
+            )}
+            {/* Phones have the + in the tab bar */}
+            {canEdit && !isMobile && (
+              <LinkButton to={personId ? `/people/${personId}/visits/new` : '/visits/new'}>
+                <LuPlus aria-hidden="true" />
+                Log a visit
+              </LinkButton>
+            )}
+          </>
         }
       />
       <PersonTabs

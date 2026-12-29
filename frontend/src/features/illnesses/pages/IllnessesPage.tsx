@@ -71,7 +71,7 @@ function IllnessesPage() {
             {firstYear < thisYear && (
               <div className={styles.years} role="group" aria-label="Year">
                 <Button
-                  variant="tertiary"
+                  variant="secondary"
                   aria-label={`Show ${year - 1}`}
                   disabled={year <= firstYear}
                   onClick={() => setFilter('year', String(year - 1))}
@@ -80,7 +80,7 @@ function IllnessesPage() {
                 </Button>
                 <span className={ui.strong}>{year}</span>
                 <Button
-                  variant="tertiary"
+                  variant="secondary"
                   aria-label={`Show ${year + 1}`}
                   disabled={year >= thisYear}
                   onClick={() => setFilter('year', year + 1 === thisYear ? null : String(year + 1))}

@@ -26,24 +26,6 @@
   text-decoration: none;
 }
 
-.actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-}
-
-.search {
-  justify-content: flex-start;
-  font-weight: var(--font-weight-normal);
-}
-
-.shortcut {
-  margin-left: auto;
-  font: inherit;
-  font-size: var(--font-size-sm-tight);
-  color: var(--color-text-secondary);
-}
-
 /* Only the links scroll in a short window; the account row stays put */
 .scroll {
   flex: 1 1 auto;
