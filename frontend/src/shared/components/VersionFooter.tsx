@@ -1,9 +1,8 @@
-import packageJson from '../../../package.json';
+import { APP_VERSION } from '@lib/version';
 import styles from './VersionFooter.module.css';
 
 const GITHUB_REPO_URL = 'https://github.com/dodgerbluee/trajectory';
 const APP_NAME = 'Trajectory';
-const version = (import.meta.env?.VITE_APP_VERSION as string) || packageJson.version;
 
 function VersionFooter() {
   return (
@@ -37,10 +36,10 @@ function VersionFooter() {
       </span>
       <span
         className={`${styles.link} ${styles.text}`}
-        aria-label={`${APP_NAME} v${version}`}
+        aria-label={`${APP_NAME} ${APP_VERSION}`}
       >
         <span>{APP_NAME}</span>
-        <span className={styles.version}> v{version}</span>
+        <span className={styles.version}> {APP_VERSION}</span>
       </span>
     </footer>
   );
