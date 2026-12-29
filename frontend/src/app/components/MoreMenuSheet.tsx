@@ -23,13 +23,11 @@ import {
 } from 'react-icons/lu';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import packageJson from '../../../package.json';
+import { APP_VERSION } from '@lib/version';
 import styles from './MoreMenuSheet.module.css';
 
 const GITHUB_REPO_URL = 'https://github.com/dodgerbluee/trajectory';
 const APP_NAME = 'Trajectory';
-const version =
-  (import.meta.env?.VITE_APP_VERSION as string) || packageJson.version;
 
 function MoreMenuSheet() {
   const navigate = useNavigate();
@@ -196,9 +194,9 @@ function MoreMenuSheet() {
             </span>
             <span
               className={styles.footerVersion}
-              aria-label={`${APP_NAME} v${version}`}
+              aria-label={`${APP_NAME} ${APP_VERSION}`}
             >
-              {APP_NAME} v{version}
+              {APP_NAME} {APP_VERSION}
             </span>
           </div>
         </div>
