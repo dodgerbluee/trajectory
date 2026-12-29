@@ -27,6 +27,15 @@
   --chart-bar: var(--accent-8);
   --chart-band: #eeeeec;
   --chart-muted: #c4c4c0;
+  /* One per person when several share a chart */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
   --heat-0: #ececea;
   --heat-1: var(--accent-6);
   --heat-2: var(--accent-8);
@@ -250,6 +259,14 @@
   --color-surface-hover: #25282d;
   --chart-band: #212429;
   --chart-muted: #4b5057;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
   --heat-0: #23262a;
   --heat-1: var(--accent-5);
   --color-link: var(--accent-11);

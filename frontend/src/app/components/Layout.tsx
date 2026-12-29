@@ -79,13 +79,13 @@ function Shell({ children }: LayoutProps) {
 
       <div className={styles.content}>
         <main id="main" tabIndex={-1} className={styles.main}>
-          {isMobile ? (
-            <PullToRefresh onRefresh={reload} disabled={!VIEWS.some((v) => v.to === pathname)}>
-              {children}
-            </PullToRefresh>
-          ) : (
-            children
-          )}
+          {/* Same wrapper at every width, so rotating a phone keeps a half-filled form. */}
+          <PullToRefresh
+            onRefresh={reload}
+            disabled={!isMobile || !VIEWS.some((v) => v.to === pathname)}
+          >
+            {children}
+          </PullToRefresh>
         </main>
         {!isMobile && (
           <div className={styles.footerWrapper}>
