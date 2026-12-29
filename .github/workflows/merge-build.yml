@@ -10,20 +10,20 @@ jobs:
     name: Build All Components
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '26'
           cache: 'npm'
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: '**/package-lock.json'
       
-      - name: Install root dependencies
-        run: npm ci
-      
-      - name: Install all dependencies
-        run: npm run install:all
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix backend
+          npm ci --prefix frontend
       
       - name: Lint all
         run: npm run lint
@@ -32,13 +32,17 @@ jobs:
         working-directory: backend
         run: npm test
       
+      - name: Test frontend
+        working-directory: frontend
+        run: npm run test:run
+      
       - name: Build all
         run: npm run build
         env:
           VITE_API_URL: ''
       
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: success()
         with:
           name: build-artifacts

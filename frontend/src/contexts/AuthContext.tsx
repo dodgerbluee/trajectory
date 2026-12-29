@@ -148,7 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           );
           setUser(retryResponse.data);
           localStorage.setItem(USER_KEY, JSON.stringify(retryResponse.data));
-        } catch (refreshError) {
+        } catch {
           // Refresh also failed, clear everything
           clearTokens();
           setUser(null);
@@ -219,7 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ refreshToken: refreshTokenValue }),
         });
       }
-    } catch (error) {
+    } catch {
       // Ignore logout errors, still clear local state
     } finally {
       clearTokens();

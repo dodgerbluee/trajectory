@@ -24,7 +24,14 @@ module.exports = {
         esModuleInterop: true,
       },
     }],
+    'node_modules/.+\\.js$': ['ts-jest', {
+      isolatedModules: true,
+      diagnostics: false,
+      tsconfig: { allowJs: true, module: 'CommonJS', esModuleInterop: true },
+    }],
   },
+  // These packages ship only ES modules, which Jest cannot load untransformed.
+  transformIgnorePatterns: ['/node_modules/(?!(archiver|compress-commons|crc32-stream|is-stream|readdir-glob|zip-stream)/)'],
   testMatch: ['**/__tests__/**/*.test.ts'],
   collectCoverageFrom: [
     'src/**/*.ts',
