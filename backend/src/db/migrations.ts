@@ -68,6 +68,32 @@ async function getMigrationPath(filename: string): Promise<string | null> {
   return null;
 }
 
+/**
+ * Migrations that turn the old `children` tables into `people`. schema.sql already
+ * creates `people`, so on a database that started from it they have nothing to
+ * convert and fail on the old names.
+ */
+const RENAMED_IN_SCHEMA = [
+  '20260428-000000-personal-records.sql',
+  '20260429-000000-self-as-family-member.sql',
+  '20260430-000000-self-record-prompt-dismissed.sql',
+  '20260501-000000-rename-child-to-person.sql',
+];
+
+/** Record those migrations as applied when `people` came from schema.sql, not from the rename. */
+async function skipMigrationsAlreadyInSchema(): Promise<void> {
+  const applied = await getAppliedMigrations();
+  if (applied.includes(RENAMED_IN_SCHEMA[RENAMED_IN_SCHEMA.length - 1])) return;
+
+  const result = await query<{ exists: boolean }>("SELECT to_regclass('people') IS NOT NULL AS exists");
+  if (!result.rows[0]?.exists) return;
+
+  await query(
+    'INSERT INTO migrations (name) SELECT unnest($1::text[]) ON CONFLICT (name) DO NOTHING',
+    [RENAMED_IN_SCHEMA]
+  );
+}
+
 async function applyIncrementalMigrations(): Promise<void> {
   const appliedMigrations = await getAppliedMigrations();
   const migrationFiles = await getMigrationFiles();
@@ -180,6 +206,7 @@ export async function runMigrations(): Promise<void> {
   try {
     await ensureMigrationsTable();
     await applyBaseSchema();
+    await skipMigrationsAlreadyInSchema();
     await applyIncrementalMigrations();
 
     const appliedMigrations = await getAppliedMigrations();

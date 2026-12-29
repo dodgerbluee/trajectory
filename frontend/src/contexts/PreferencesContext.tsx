@@ -73,6 +73,15 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         setThemeState(t);
         setDateFormatState(df);
         setDateFormatInUtils(df);
+        const picked = localStorage.getItem(STORAGE_ACCENT);
+        if (res.data.accent) {
+          const a = parseAccent(res.data.accent);
+          setAccentState(a);
+          localStorage.setItem(STORAGE_ACCENT, a);
+        } else if (picked) {
+          // Picked back when the color was only kept on the device.
+          preferencesApi.update({ accent: parseAccent(picked) }).catch(() => {});
+        }
       })
       .catch(() => {
         if (!cancelled) setDateFormatInUtils(dateFormat);
@@ -101,11 +110,16 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     [user]
   );
 
-  // Per device for now: the preferences API has no accent field.
-  const setAccent = useCallback((newAccent: Accent) => {
-    setAccentState(newAccent);
-    localStorage.setItem(STORAGE_ACCENT, newAccent);
-  }, []);
+  const setAccent = useCallback(
+    (newAccent: Accent) => {
+      setAccentState(newAccent);
+      localStorage.setItem(STORAGE_ACCENT, newAccent);
+      if (user) {
+        preferencesApi.update({ accent: newAccent }).catch(() => {});
+      }
+    },
+    [user]
+  );
 
   const setDateFormat = useCallback(
     (newFormat: DateFormat) => {

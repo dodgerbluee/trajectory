@@ -90,6 +90,19 @@ jobs:
   unit-tests:
     name: Unit Tests (backend)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: trajectory
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     needs: [validate-commits]
     steps:
       - uses: actions/checkout@v7
@@ -108,6 +121,15 @@ jobs:
       - name: Run backend tests
         working-directory: backend
         run: npm test
+
+      - name: Set up an empty database, twice
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:test@localhost:5432/trajectory
+        run: |
+          npm run build
+          node dist/cli.js migrate
+          node dist/cli.js migrate
 
   frontend-tests:
     name: Unit Tests (frontend)

@@ -24,10 +24,21 @@ interface UserListRow {
 interface PreferencesRow {
   theme: string | null;
   date_format: string | null;
+  accent: string | null;
 }
 
 const THEME_VALUES = ['light', 'dark', 'system'];
 const DATE_FORMAT_VALUES = ['MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD'];
+/** Keep in step with frontend/src/shared/lib/accents.ts. */
+const ACCENT_VALUES = ['indigo', 'blue', 'violet', 'plum', 'crimson', 'orange', 'amber', 'jade'];
+
+function toPreferences(row: PreferencesRow) {
+  return {
+    theme: row.theme ?? 'system',
+    date_format: row.date_format ?? 'MM/DD/YYYY',
+    accent: row.accent,
+  };
+}
 
 export const usersRouter = Router();
 
@@ -35,25 +46,20 @@ usersRouter.use(authenticate);
 
 /**
  * GET /api/users/me/preferences
- * Current user's theme and date_format. Authenticated only.
+ * Current user's theme, date_format and accent (null if never picked). Authenticated only.
  */
 usersRouter.get('/me/preferences', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const userId = req.userId!;
     const result = await query<PreferencesRow>(
-      'SELECT theme, date_format FROM users WHERE id = $1',
+      'SELECT theme, date_format, accent FROM users WHERE id = $1',
       [userId]
     );
     if (result.rows.length === 0) {
       throw new NotFoundError('User');
     }
     const row = result.rows[0];
-    res.json(
-      createResponse({
-        theme: row.theme ?? 'system',
-        date_format: row.date_format ?? 'MM/DD/YYYY',
-      })
-    );
+    res.json(createResponse(toPreferences(row)));
   } catch (error) {
     next(error);
   }
@@ -61,12 +67,16 @@ usersRouter.get('/me/preferences', async (req: AuthRequest, res: Response, next:
 
 /**
  * PATCH /api/users/me/preferences
- * Update current user's theme and/or date_format. Authenticated only.
+ * Update current user's theme, date_format and/or accent. Authenticated only.
  */
 usersRouter.patch('/me/preferences', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const userId = req.userId!;
-    const { theme, date_format } = req.body as { theme?: string; date_format?: string };
+    const { theme, date_format, accent } = req.body as {
+      theme?: string;
+      date_format?: string;
+      accent?: string;
+    };
 
     const updates: string[] = [];
     const values: (string | null)[] = [];
@@ -88,20 +98,22 @@ usersRouter.patch('/me/preferences', async (req: AuthRequest, res: Response, nex
       updates.push(`date_format = $${paramIndex++}`);
       values.push(df ?? 'MM/DD/YYYY');
     }
+    if (accent !== undefined) {
+      if (!ACCENT_VALUES.includes(accent)) {
+        throw new BadRequestError(`accent must be one of: ${ACCENT_VALUES.join(', ')}`);
+      }
+      updates.push(`accent = $${paramIndex++}`);
+      values.push(accent);
+    }
 
     if (updates.length === 0) {
       const result = await query<PreferencesRow>(
-        'SELECT theme, date_format FROM users WHERE id = $1',
+        'SELECT theme, date_format, accent FROM users WHERE id = $1',
         [userId]
       );
       if (result.rows.length === 0) throw new NotFoundError('User');
       const row = result.rows[0];
-      return res.json(
-        createResponse({
-          theme: row.theme ?? 'system',
-          date_format: row.date_format ?? 'MM/DD/YYYY',
-        })
-      );
+      return res.json(createResponse(toPreferences(row)));
     }
 
     values.push(String(userId));
@@ -111,16 +123,11 @@ usersRouter.patch('/me/preferences', async (req: AuthRequest, res: Response, nex
     );
 
     const result = await query<PreferencesRow>(
-      'SELECT theme, date_format FROM users WHERE id = $1',
+      'SELECT theme, date_format, accent FROM users WHERE id = $1',
       [userId]
     );
     const row = result.rows[0];
-    return res.json(
-      createResponse({
-        theme: row.theme ?? 'system',
-        date_format: row.date_format ?? 'MM/DD/YYYY',
-      })
-    );
+    return res.json(createResponse(toPreferences(row)));
   } catch (error) {
     return next(error);
   }
