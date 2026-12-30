@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Released version to promote, such as 2.0.0'
+        description: 'Released version to promote, such as 0.2.0'
         required: true
         type: string
 

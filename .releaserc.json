@@ -18,7 +18,7 @@
           { "type": "build", "release": "patch" },
           { "type": "ci", "release": "patch" },
           { "type": "chore", "release": false },
-          { "breaking": true, "release": "major" }
+          { "breaking": true, "release": "minor" }
         ]
       }
     ],
