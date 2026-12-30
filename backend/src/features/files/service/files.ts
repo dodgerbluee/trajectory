@@ -41,7 +41,9 @@ const KINDS = {
 /** Absolute path of a stored file, or null if the name is not a plain file name. */
 export function storedPath(kind: FileKind, name: string): string | null {
   if (!/^[\w-][\w.-]*$/.test(name)) return null;
-  return path.resolve(KINDS[kind].dir(), name);
+  const dir = path.resolve(KINDS[kind].dir());
+  const file = path.resolve(dir, name);
+  return file.startsWith(dir + path.sep) ? file : null;
 }
 
 export async function existingPath(kind: FileKind, name: string): Promise<string | null> {

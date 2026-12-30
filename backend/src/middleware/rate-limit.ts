@@ -1,7 +1,8 @@
 /**
- * Rate limits for endpoints that can be used to guess a password or a code.
+ * Rate limits: a generous one for every request, and a strict one for endpoints
+ * that can be used to guess a password or a code.
  *
- * Failed attempts are counted per address and account, so one person's typos do
+ * For the strict one, failed attempts are counted per address and account, so one person's typos do
  * not lock out everyone behind the same router or proxy. A higher limit per
  * address catches someone trying many accounts.
  */
@@ -22,6 +23,19 @@ function limiter(options: Partial<Options>) {
       next(new AppError(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`));
     },
     ...options,
+  });
+}
+
+/** Far above what a household needs, but it stops a script from keeping the server busy. */
+export function createRequestLimiter() {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max: 1000,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, _res, next) => {
+      next(new AppError(429, 'Too many requests. Try again in a minute.'));
+    },
   });
 }
 

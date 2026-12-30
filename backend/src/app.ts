@@ -18,6 +18,7 @@ import { adminRouter } from './routers/admin.js';
 import { oauthAdminRouter } from './routers/oauth-admin.js';
 import { meRouter } from './routers/me.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { createRequestLimiter } from './middleware/rate-limit.js';
 import { logRequest } from './middleware/error-logger.js';
 
 /**
@@ -55,6 +56,12 @@ export function createApp(): express.Application {
       strictTransportSecurity: false,
     })
   );
+  // For Docker health checks and load balancers. The server only listens once the database is ready.
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'ok' });
+  });
+
+  app.use(createRequestLimiter());
   app.use(express.json({ limit: '1mb' }));
 
   if (process.env.NODE_ENV !== 'test') {
@@ -66,11 +73,6 @@ export function createApp(): express.Application {
       next();
     });
   }
-
-  // For Docker health checks and load balancers. The server only listens once the database is ready.
-  app.get('/health', (_req, res) => {
-    res.json({ status: 'ok' });
-  });
 
   app.use('/api', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');

@@ -93,7 +93,11 @@ export function validatePasswordStrength(password: string): { valid: boolean; er
   };
 }
 
+/** No real address is longer, and the pattern below gets very slow on huge input. */
+const MAX_EMAIL_LENGTH = 254;
+
 export function validateEmail(email: string): boolean {
+  if (email.length > MAX_EMAIL_LENGTH) return false;
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   return emailRegex.test(email);
 }
