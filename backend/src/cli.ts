@@ -3,12 +3,9 @@
  * Usage: node dist/cli.js migrate
  */
 
-import dotenv from 'dotenv';
+import 'dotenv/config';
 import { testConnection, closePool } from './db/connection.js';
 import { runMigrations } from './db/migrations.js';
-
-// Load environment variables
-dotenv.config();
 
 async function main() {
   const command = process.argv[2];

@@ -4,43 +4,15 @@
  */
 
 // ============================================================================
-// Base entity with timestamps
-// ============================================================================
-
-export interface BaseEntity {
-  id: number;
-  created_at: Date;
-  updated_at: Date;
-}
-
-// ============================================================================
 // People
 // ============================================================================
 
 export type Gender = 'male' | 'female';
 
-export interface Person extends BaseEntity {
-  family_id: number;
-  // When non-null, this person row represents the user account itself
-  // (the "self" row). Adult-account features can branch on
-  // user_id IS NOT NULL.
-  user_id: number | null;
-  name: string;
-  date_of_birth: Date;
-  gender: Gender;
-  avatar: string | null;
-  notes: string | null;
-  due_date: Date | null;
-  birth_weight: number | null;
-  birth_weight_ounces: number | null;
-  birth_height: number | null;
-}
-
 export interface CreatePersonInput {
   name: string;
   date_of_birth: string; // ISO date string from API
   gender: Gender;
-  avatar?: string | null;
   notes?: string | null;
   due_date?: string | null; // ISO date string from API
   birth_weight?: number | null;
@@ -48,49 +20,13 @@ export interface CreatePersonInput {
   birth_height?: number | null;
 }
 
-export interface UpdatePersonInput {
-  name?: string;
-  date_of_birth?: string; // ISO date string from API
-  gender?: Gender | null;
-  avatar?: string | null;
-  notes?: string | null;
-  due_date?: string | null; // ISO date string from API
-  birth_weight?: number | null;
-  birth_height?: number | null;
-}
-
 // ============================================================================
 // Measurements
 // ============================================================================
 
-export interface Measurement extends BaseEntity {
-  person_id: number;
-  measurement_date: Date;
-  label: string | null;
-  weight_value: number | null;
-  weight_ounces: number | null;
-  weight_percentile: number | null;
-  height_value: number | null;
-  height_percentile: number | null;
-  head_circumference_value: number | null;
-  head_circumference_percentile: number | null;
-}
-
 export interface CreateMeasurementInput {
   person_id: number;
   measurement_date: string; // ISO date string from API
-  label?: string | null;
-  weight_value?: number | null;
-  weight_ounces?: number | null;
-  weight_percentile?: number | null;
-  height_value?: number | null;
-  height_percentile?: number | null;
-  head_circumference_value?: number | null;
-  head_circumference_percentile?: number | null;
-}
-
-export interface UpdateMeasurementInput {
-  measurement_date?: string; // ISO date string from API
   label?: string | null;
   weight_value?: number | null;
   weight_ounces?: number | null;
@@ -107,14 +43,6 @@ export interface UpdateMeasurementInput {
 
 export type EventType = 'doctor_visit' | 'illness';
 
-export interface MedicalEvent extends BaseEntity {
-  person_id: number;
-  event_type: EventType;
-  start_date: Date;
-  end_date: Date | null;
-  description: string;
-}
-
 export interface CreateMedicalEventInput {
   person_id: number;
   event_type: EventType;
@@ -123,20 +51,13 @@ export interface CreateMedicalEventInput {
   description: string;
 }
 
-export interface UpdateMedicalEventInput {
-  event_type?: EventType;
-  start_date?: string; // ISO date string from API
-  end_date?: string | null; // ISO date string from API
-  description?: string;
-}
-
 // ============================================================================
 // Database query result types
 // ============================================================================
 
 /**
  * Raw row from PostgreSQL query
- * Date fields come back as Date objects from node-postgres
+ * DATE columns come back as 'YYYY-MM-DD' strings, timestamps as Date objects
  * Numeric/decimal fields come back as strings and need parsing
  */
 export interface PersonRow {
@@ -144,11 +65,11 @@ export interface PersonRow {
   family_id: number;
   user_id: number | null;
   name: string;
-  date_of_birth: Date;
+  date_of_birth: string;
   gender: Gender;
   avatar: string | null;
   notes: string | null;
-  due_date: Date | null;
+  due_date: string | null;
   birth_weight: string | null; // Decimal comes as string
   birth_weight_ounces: number | null;
   birth_height: string | null; // Decimal comes as string
@@ -159,7 +80,7 @@ export interface PersonRow {
 export interface MeasurementRow {
   id: number;
   person_id: number;
-  measurement_date: Date;
+  measurement_date: string;
   label: string | null;
   weight_value: string | null; // Decimal comes as string
   weight_ounces: number | null; // Integer comes as number
@@ -176,8 +97,8 @@ export interface MedicalEventRow {
   id: number;
   person_id: number;
   event_type: EventType;
-  start_date: Date;
-  end_date: Date | null;
+  start_date: string;
+  end_date: string | null;
   description: string;
   created_at: Date;
   updated_at: Date;
@@ -189,18 +110,23 @@ export interface MedicalEventRow {
 
 export type VisitType = 'wellness' | 'sick' | 'injury' | 'vision' | 'dental';
 
-export type IllnessType = 
-  | 'flu'
-  | 'strep'
-  | 'rsv'
-  | 'covid'
-  | 'cold'
-  | 'stomach_bug'
-  | 'ear_infection'
-  | 'hand_foot_mouth'
-  | 'croup'
-  | 'pink_eye'
-  | 'other';
+export const VISIT_TYPES: readonly VisitType[] = ['wellness', 'sick', 'injury', 'vision', 'dental'];
+
+export const ILLNESS_TYPES = [
+  'flu',
+  'strep',
+  'rsv',
+  'covid',
+  'cold',
+  'stomach_bug',
+  'ear_infection',
+  'hand_foot_mouth',
+  'croup',
+  'pink_eye',
+  'other',
+] as const;
+
+export type IllnessType = (typeof ILLNESS_TYPES)[number];
 
 export interface Prescription {
   medication: string;
@@ -289,139 +215,10 @@ export interface Visit {
   has_attachments?: boolean;
 }
 
-export interface CreateVisitInput {
-  person_id: number;
-  visit_date: string;
-  visit_time?: string | null; // "HH:MM"
-  visit_type: VisitType;
-  location?: string | null;
-  doctor_name?: string | null;
-  title?: string | null;
-  
-  weight_value?: number | null;
-  weight_ounces?: number | null;
-  weight_percentile?: number | null;
-  height_value?: number | null;
-  height_percentile?: number | null;
-  head_circumference_value?: number | null;
-  head_circumference_percentile?: number | null;
-  bmi_value?: number | null;
-  bmi_percentile?: number | null;
-  blood_pressure?: string | null;
-  heart_rate?: number | null;
-  
-  symptoms?: string | null;
-  temperature?: number | null;
-  illness_start_date?: string | null;
-  end_date?: string | null;
-  
-  // Injury visit fields
-  injury_type?: string | null;
-  injury_location?: string | null;
-  treatment?: string | null;
-  
-  // Vision visit fields
-  vision_prescription?: string | null;
-  vision_refraction?: {
-    od?: { sphere?: number | null; cylinder?: number | null; axis?: number | null } | null;
-    os?: { sphere?: number | null; cylinder?: number | null; axis?: number | null } | null;
-    notes?: string | null;
-  } | null;
-  ordered_glasses?: boolean | null;
-  ordered_contacts?: boolean | null;
-  needs_glasses?: boolean | null;
-  
-  // Dental visit fields
-  dental_procedure_type?: string | null;
-  dental_notes?: string | null;
-  cleaning_type?: string | null;
-  cavities_found?: number | null;
-  cavities_filled?: number | null;
-  xrays_taken?: boolean | null;
-  fluoride_treatment?: boolean | null;
-  sealants_applied?: boolean | null;
-  dental_procedures?: {
-    procedure: string;
-    tooth_number?: string | null;
-    location?: string | null;
-    notes?: string | null;
-  }[] | null;
-  
-  vaccines_administered?: string[] | null;
-  prescriptions?: Prescription[] | null;
-  
-  tags?: string[] | null;
-  notes?: string | null;
-  create_illness?: boolean; // Auto-create illness entry from sick visit
-  illness_severity?: number | null; // Severity (1-10) for illness entry when create_illness is true
-}
-
-export interface UpdateVisitInput {
-  visit_date?: string;
-  visit_time?: string | null; // "HH:MM"
-  visit_type?: VisitType;
-  location?: string | null;
-  doctor_name?: string | null;
-  title?: string | null;
-  
-  weight_value?: number | null;
-  weight_ounces?: number | null;
-  weight_percentile?: number | null;
-  height_value?: number | null;
-  height_percentile?: number | null;
-  head_circumference_value?: number | null;
-  head_circumference_percentile?: number | null;
-  bmi_value?: number | null;
-  bmi_percentile?: number | null;
-  
-  symptoms?: string | null;
-  temperature?: number | null;
-  illness_start_date?: string | null;
-  end_date?: string | null;
-  
-  // Injury visit fields
-  injury_type?: string | null;
-  injury_location?: string | null;
-  treatment?: string | null;
-  
-  // Vision visit fields
-  vision_prescription?: string | null;
-  vision_refraction?: {
-    od?: { sphere?: number | null; cylinder?: number | null; axis?: number | null } | null;
-    os?: { sphere?: number | null; cylinder?: number | null; axis?: number | null } | null;
-    notes?: string | null;
-  } | null;
-  ordered_glasses?: boolean | null;
-  ordered_contacts?: boolean | null;
-  needs_glasses?: boolean | null;
-  
-  // Dental visit fields
-  dental_procedure_type?: string | null;
-  dental_notes?: string | null;
-  cleaning_type?: string | null;
-  cavities_found?: number | null;
-  cavities_filled?: number | null;
-  xrays_taken?: boolean | null;
-  fluoride_treatment?: boolean | null;
-  sealants_applied?: boolean | null;
-  dental_procedures?: {
-    procedure: string;
-    tooth_number?: string | null;
-    location?: string | null;
-    notes?: string | null;
-  }[] | null;
-  
-  vaccines_administered?: string[] | null;
-  prescriptions?: Prescription[] | null;
-  
-  tags?: string[] | null;
-  notes?: string | null;
-}
-
 export interface VisitRow {
   id: number;
   person_id: number;
-  visit_date: Date;
+  visit_date: string;
   visit_time: string | null; // pg returns "HH:MM:SS"
   visit_type: VisitType;
   location: string | null;
@@ -442,8 +239,8 @@ export interface VisitRow {
   
   symptoms: string | null;
   temperature: string | null; // Decimal comes as string
-  illness_start_date: Date | null;
-  end_date: Date | null;
+  illness_start_date: string | null;
+  end_date: string | null;
   
   // Injury visit fields
   injury_type: string | null;
@@ -484,6 +281,18 @@ export interface VisitRow {
   has_attachments?: boolean;
 }
 
+/** A list kept in a text column: JSON, or comma-separated in rows from older versions. */
+function parseTextList(value: string | null): string[] | null {
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.map(String);
+  } catch {
+    // Not JSON, so comma-separated.
+  }
+  return value.split(',').map((item) => item.trim()).filter(Boolean);
+}
+
 /**
  * Convert VisitRow from database to Visit for API response
  */
@@ -515,7 +324,7 @@ export function visitRowToVisit(row: VisitRow): Visit {
   return {
     id: row.id,
     person_id: row.person_id,
-    visit_date: row.visit_date.toISOString().split('T')[0],
+    visit_date: row.visit_date,
     visit_time: visitTime,
     visit_type: row.visit_type,
     location: row.location,
@@ -537,8 +346,8 @@ export function visitRowToVisit(row: VisitRow): Visit {
     // visit-level illness_type removed; illnesses are returned separately from visit_illnesses
     symptoms: row.symptoms,
     temperature: row.temperature ? parseFloat(row.temperature) : null,
-    illness_start_date: row.illness_start_date ? row.illness_start_date.toISOString().split('T')[0] : null,
-    end_date: row.end_date ? row.end_date.toISOString().split('T')[0] : null,
+    illness_start_date: row.illness_start_date,
+    end_date: row.end_date,
     
     // Injury visit fields
     injury_type: row.injury_type,
@@ -599,17 +408,10 @@ export function visitRowToVisit(row: VisitRow): Visit {
       return null;
     })(),
     
-    vaccines_administered: row.vaccines_administered ? row.vaccines_administered.split(',').map(v => v.trim()).filter(v => v) : null,
+    vaccines_administered: parseTextList(row.vaccines_administered),
     prescriptions: parsePrescriptions(row.prescriptions),
     
-    tags: row.tags ? (() => {
-      try {
-        return JSON.parse(row.tags) as string[];
-      } catch {
-        // Fallback: treat as comma-separated
-        return row.tags.split(',').map(t => t.trim()).filter(t => t);
-      }
-    })() : null,
+    tags: parseTextList(row.tags),
     notes: row.notes,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
@@ -617,134 +419,6 @@ export function visitRowToVisit(row: VisitRow): Visit {
   };
 }
 
-
-// ============================================================================
-// Measurement Attachments
-// ============================================================================
-
-export interface MeasurementAttachment extends BaseEntity {
-  measurement_id: number;
-  original_filename: string;
-  stored_filename: string;
-  file_type: string;
-  file_size: number;
-}
-
-export interface MeasurementAttachmentRow {
-  id: number;
-  measurement_id: number;
-  original_filename: string;
-  stored_filename: string;
-  file_type: string;
-  file_size: number;
-  created_at: Date;
-}
-
-// ============================================================================
-// Visit Attachments
-// ============================================================================
-
-export interface VisitAttachment extends BaseEntity {
-  visit_id: number;
-  original_filename: string;
-  stored_filename: string;
-  file_type: string;
-  file_size: number;
-}
-
-export interface VisitAttachmentRow {
-  id: number;
-  visit_id: number;
-  original_filename: string;
-  stored_filename: string;
-  file_type: string;
-  file_size: number;
-  created_at: Date;
-}
-
-// ============================================================================
-// Person Attachments
-// ============================================================================
-
-export interface PersonAttachment extends BaseEntity {
-  person_id: number;
-  document_type: string;
-  original_filename: string;
-  stored_filename: string;
-  file_type: string;
-  file_size: number;
-}
-
-export interface PersonAttachmentRow {
-  id: number;
-  person_id: number;
-  document_type: string;
-  original_filename: string;
-  stored_filename: string;
-  file_type: string;
-  file_size: number;
-  created_at: Date;
-}
-
-// ============================================================================
-// Type conversion helpers
-// ============================================================================
-
-/**
- * Convert MeasurementRow (with string decimals) to Measurement (with numbers)
- */
-export function measurementRowToEntity(row: MeasurementRow): Measurement {
-  return {
-    id: row.id,
-    person_id: row.person_id,
-    measurement_date: row.measurement_date,
-    label: row.label,
-    weight_value: row.weight_value ? parseFloat(row.weight_value) : null,
-    weight_ounces: row.weight_ounces,
-    weight_percentile: row.weight_percentile ? parseFloat(row.weight_percentile) : null,
-    height_value: row.height_value ? parseFloat(row.height_value) : null,
-    height_percentile: row.height_percentile ? parseFloat(row.height_percentile) : null,
-    head_circumference_value: row.head_circumference_value ? parseFloat(row.head_circumference_value) : null,
-    head_circumference_percentile: row.head_circumference_percentile ? parseFloat(row.head_circumference_percentile) : null,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  };
-}
-
-/**
- * Person rows don't need conversion, but keep for consistency
- */
-export function personRowToEntity(row: PersonRow): Person {
-  const parseDecimal = (val: string | null): number | null => {
-    if (val === null || val === undefined) return null;
-    const parsed = typeof val === 'string' ? parseFloat(val) : val;
-    return isNaN(parsed) ? null : parsed;
-  };
-
-  return {
-    id: row.id,
-    family_id: row.family_id,
-    user_id: row.user_id,
-    name: row.name,
-    date_of_birth: row.date_of_birth,
-    gender: row.gender,
-    avatar: row.avatar,
-    notes: row.notes,
-    due_date: row.due_date,
-    birth_weight: parseDecimal(row.birth_weight),
-    birth_weight_ounces: row.birth_weight_ounces,
-    birth_height: parseDecimal(row.birth_height),
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  };
-}
-
-/**
- * MedicalEvent rows don't need conversion, but keep for consistency
- */
-export function medicalEventRowToEntity(row: MedicalEventRow): MedicalEvent {
-  return row;
-}
 
 // ============================================================================
 // Illnesses (Standalone illness tracking)
@@ -765,34 +439,11 @@ export interface Illness {
   updated_at: string;
 }
 
-export interface CreateIllnessInput {
-  person_id: number;
-  illness_types: IllnessType[];
-  start_date: string;
-  end_date?: string | null;
-  symptoms?: string | null;
-  temperature?: number | null;
-  severity?: number | null; // 1-10 scale
-  visit_id?: number | null;
-  notes?: string | null;
-}
-
-export interface UpdateIllnessInput {
-  illness_types?: IllnessType[];
-  start_date?: string;
-  end_date?: string | null;
-  symptoms?: string | null;
-  temperature?: number | null;
-  severity?: number | null; // 1-10 scale
-  visit_id?: number | null;
-  notes?: string | null;
-}
-
 export interface IllnessRow {
   id: number;
   person_id: number;
-  start_date: Date;
-  end_date: Date | null;
+  start_date: string;
+  end_date: string | null;
   symptoms: string | null;
   temperature: string | null; // Decimal comes as string
   severity: number | null;
@@ -810,8 +461,8 @@ export function illnessRowToIllness(row: IllnessRow, illnessTypes: IllnessType[]
     id: row.id,
     person_id: row.person_id,
     illness_types: illnessTypes,
-    start_date: row.start_date.toISOString().split('T')[0],
-    end_date: row.end_date ? row.end_date.toISOString().split('T')[0] : null,
+    start_date: row.start_date,
+    end_date: row.end_date,
     symptoms: row.symptoms,
     temperature: row.temperature ? parseFloat(row.temperature) : null,
     severity: row.severity,
@@ -820,21 +471,4 @@ export function illnessRowToIllness(row: IllnessRow, illnessTypes: IllnessType[]
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
-}
-
-// ============================================================================
-// Heatmap Data (for metrics dashboard)
-// ============================================================================
-
-export interface HeatmapDay {
-  date: string; // YYYY-MM-DD
-  count: number; // Number of people sick on this day
-  children: number[]; // Array of child_ids who were sick
-}
-
-export interface HeatmapData {
-  year: number;
-  days: HeatmapDay[];
-  totalDays: number;
-  maxCount: number; // Maximum people sick on any single day
 }

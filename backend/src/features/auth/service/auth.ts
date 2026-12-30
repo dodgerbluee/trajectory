@@ -7,52 +7,33 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { JwtPayload } from 'jsonwebtoken';
 import crypto from 'crypto';
+import { loadSecrets } from './secrets.js';
 
-const PLACEHOLDER_SECRETS = new Set([
-  '',
-  'change-me-in-production',
-  'change-me-in-production-refresh',
-  'change-me-in-production-use-strong-random-secret',
-  'change-me-in-production-use-strong-random-refresh-secret',
-]);
+let secrets: { access: string; refresh: string } | null = null;
 
-function getRequiredSecret(name: string, value: string | undefined, fallback: string): string {
-  const raw = (value ?? '').trim();
-  if (process.env.NODE_ENV === 'production') {
-    if (!raw || PLACEHOLDER_SECRETS.has(raw)) {
-      throw new Error(
-        `${name} must be set to a strong random value in production. Do not use the default placeholder. See .env.example and DEPLOYMENT.md.`
-      );
-    }
-    return raw;
-  }
-  return raw || fallback;
+function getSecrets() {
+  return (secrets ??= loadSecrets(process.env));
 }
 
-const JWT_SECRET = getRequiredSecret(
-  'JWT_SECRET',
-  process.env.JWT_SECRET,
-  'change-me-in-production'
-);
-const JWT_REFRESH_SECRET = getRequiredSecret(
-  'JWT_REFRESH_SECRET',
-  process.env.JWT_REFRESH_SECRET,
-  'change-me-in-production-refresh'
-);
 const BCRYPT_ROUNDS = 12;
 
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, BCRYPT_ROUNDS);
 }
 
-export async function verifyPassword(password: string, hash: string): Promise<boolean> {
-  return bcrypt.compare(password, hash);
+// Compared against when there is no password to check, so that an unknown username
+// takes as long to reject as a wrong password.
+const NO_PASSWORD_HASH = bcrypt.hashSync(crypto.randomUUID(), BCRYPT_ROUNDS);
+
+export async function verifyPassword(password: string, hash: string | null | undefined): Promise<boolean> {
+  const matches = await bcrypt.compare(password, hash ?? NO_PASSWORD_HASH);
+  return matches && hash != null;
 }
 
 export function generateAccessToken(userId: number, email: string): string {
   return jwt.sign(
     { userId, email, type: 'access' },
-    JWT_SECRET,
+    getSecrets().access,
     { expiresIn: '15m' }
   );
 }
@@ -60,13 +41,14 @@ export function generateAccessToken(userId: number, email: string): string {
 export function generateRefreshToken(userId: number, email: string): string {
   return jwt.sign(
     { userId, email, type: 'refresh' },
-    JWT_REFRESH_SECRET,
-    { expiresIn: '7d' }
+    getSecrets().refresh,
+    // The id keeps two tokens made in the same second apart.
+    { expiresIn: '7d', jwtid: crypto.randomUUID() }
   );
 }
 
 export function verifyToken(token: string, isRefresh = false): { userId: number; email: string; type: string } {
-  const secret = isRefresh ? JWT_REFRESH_SECRET : JWT_SECRET;
+  const secret = isRefresh ? getSecrets().refresh : getSecrets().access;
   const decoded = jwt.verify(token, secret);
   if (typeof decoded === 'string') {
     throw new Error('Invalid token payload');
@@ -76,10 +58,6 @@ export function verifyToken(token: string, isRefresh = false): { userId: number;
     throw new Error('Invalid token payload');
   }
   return { userId: payload.userId, email: payload.email, type: payload.type };
-}
-
-export function generateResetToken(): string {
-  return crypto.randomBytes(32).toString('hex');
 }
 
 export function hashToken(token: string): string {
@@ -118,4 +96,21 @@ export function validatePasswordStrength(password: string): { valid: boolean; er
 export function validateEmail(email: string): boolean {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   return emailRegex.test(email);
+}
+
+/** Signed proof that someone finished SSO as `oauthId` and may link it to `targetUserId` with that account's password. */
+export interface LinkToken {
+  providerName: string;
+  oauthId: string;
+  targetUserId: number;
+}
+
+const LINK_AUDIENCE = 'trajectory-oauth-link';
+
+export function signLinkToken(payload: LinkToken): string {
+  return jwt.sign(payload, getSecrets().access, { expiresIn: '5m', audience: LINK_AUDIENCE });
+}
+
+export function verifyLinkToken(token: string): LinkToken {
+  return jwt.verify(token, getSecrets().access, { audience: LINK_AUDIENCE }) as LinkToken & JwtPayload;
 }

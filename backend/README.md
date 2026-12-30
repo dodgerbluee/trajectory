@@ -1,45 +1,37 @@
 # Backend
 
-Express API for Trajectory. TypeScript, `pg` for Postgres.
+The Trajectory API: Express and TypeScript, with plain SQL through `pg`. In production it also serves the built frontend.
 
-## Routes
-
-| Path | Description |
-|------|-------------|
-| `GET/POST /api/children` | List/create kids |
-| `GET/PUT/DELETE /api/children/:id` | Single child |
-| `GET/POST /api/visits` | List/create visits (wellness, sick, injury, vision) |
-| `GET/PUT/DELETE /api/visits/:id` | Single visit |
-| `GET/POST /api/illnesses` | List/create illnesses |
-| `GET/PUT/DELETE /api/illnesses/:id` | Single illness |
-| `GET /api/illnesses/metrics/heatmap` | Illness heatmap data |
-| `GET/POST /api/children/:childId/measurements` | Growth measurements per child |
-| `GET/POST /api/children/:childId/medical-events` | Medical events per child |
-| `GET/POST /api/children/:childId/avatar` | Avatar upload |
-| Attachments | Measurement, visit, and child attachment uploads/list/delete |
-
-## Environment
-
-Create a `.env` (or copy from `.env.example`). Used by both Docker and local dev:
-
-- `DATABASE_URL` — Postgres connection string (e.g. `postgresql://trajectory_user:password@localhost:5432/trajectory`)
-- `PORT` — API port (default 3001)
-- `UPLOAD_DIR` — Directory for attachment files
-- `AVATAR_DIR` — Directory for avatar images
+- [CONTRIBUTING.md](../CONTRIBUTING.md): set up a development copy
+- [src/STRUCTURE.md](src/STRUCTURE.md): where code goes
+- [migrations/README.md](migrations/README.md): changing the database
+- [TESTING.md](TESTING.md): running and writing tests
 
 ## Scripts
 
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Run with `tsx watch` |
-| `npm run build` | Compile TypeScript to `dist/` |
-| `npm start` | Run `dist/index.js` |
-| `npm run lint` | ESLint on `src` |
-| `npm run db:start` | `docker-compose up -d database` |
-| `npm run db:reset` | Recreate DB (down -v, up database) |
+| Command | What it does |
+|---|---|
+| `npm run dev` | Run and restart on changes |
+| `npm run build` | Compile to `dist/` |
+| `npm start` | Run the compiled server |
+| `npm test` | Run the tests once |
+| `npm run lint` | ESLint |
+| `npm run migrate` | Apply migrations without starting the server |
+| `npm run db:start`, `db:stop`, `db:logs` | The development database container |
+| `npm run db:seed` | Fill an empty database with a made-up family |
 
-## Local dev
+## Settings
 
-1. Start Postgres: `npm run db:start` (or `docker-compose up` for full stack).
-2. Ensure `DATABASE_URL` in `.env` points at that DB.
-3. `npm run dev`.
+In development the scripts read `.env` in the root of the repository. Copy it from `.env.example`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DATABASE_URL` | none | PostgreSQL connection URL |
+| `JWT_SECRET`, `JWT_REFRESH_SECRET` | none | Required when `NODE_ENV=production` |
+| `APP_PORT` | `5017` | Port to listen on. Development uses `5018`, where Vite expects the API. |
+| `HOST` | `0.0.0.0` | Address to listen on |
+| `UPLOAD_DIR`, `AVATAR_DIR` | `/app/uploads`, `/app/avatars` | Where files are stored |
+| `FRONTEND_DIR` | not set | Folder with the built frontend to serve |
+| `TRUST_PROXY` | not set | Number of reverse proxies in front |
+| `TZ` | `UTC` | Time zone for the server and its database sessions |
+| `OAUTH_*` | not set | [Single sign-on](https://dodgerbluee.github.io/trajectory-docs/sso) |
