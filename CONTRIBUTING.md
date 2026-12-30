@@ -44,9 +44,9 @@ Keep each pull request to one change. Include a screenshot if it changes the int
 
 ## Releases
 
-Merging to `main` runs semantic-release. `feat` makes a minor release, a breaking change (`feat!` or `BREAKING CHANGE:`) a major one, and every other type except `chore` a patch. Notes are on the [releases page](https://github.com/dodgerbluee/trajectory/releases).
+Merging to `main` builds `dev` and `dev-YYYYMMDD-SHA`, which are for testing. Numbered releases are cut by hand, with the Release workflow, which picks the version from the commit messages. Until 1.0, `feat` and breaking changes (`feat!` or `BREAKING CHANGE:`) make a minor release, and every other type except `chore` a patch. Notes are on the [releases page](https://github.com/dodgerbluee/trajectory/releases).
 
-Image tags have no `v`: release 1.8.0 is `1.8.0`, `1.8` and `1`. `latest` moves by hand, with the Promote to Latest workflow. Each merge also builds `dev` and `dev-YYYYMMDD-SHA`, which are for testing.
+Image tags have no `v`: release 0.2.0 is `0.2.0` and `0.2`. `latest` moves by hand too, with the Promote to Latest workflow.
 
 ## Licence
 
