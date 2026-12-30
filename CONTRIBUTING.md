@@ -1,0 +1,55 @@
+# Contributing
+
+Bug reports and pull requests are welcome. For anything bigger than a fix, open an issue first, so you don't spend time on something that won't be merged. Report security problems [privately](.github/SECURITY.md).
+
+## Set up
+
+You need Docker, Git and Node.js. CI uses Node.js 26.
+
+```bash
+git clone https://github.com/dodgerbluee/trajectory.git
+cd trajectory
+cp .env.example .env
+npm run install:all
+npm run db:start --prefix backend
+npm run dev
+```
+
+Open `http://localhost:5017`. The API is on port 5018 and PostgreSQL on `127.0.0.1:5432`. The setup code for the first account is printed in the terminal. To try it with a made-up family instead, run `npm run db:seed --prefix backend` before you create an account. It prints a username and password.
+
+[backend/src/STRUCTURE.md](backend/src/STRUCTURE.md) and [frontend/README.md](frontend/README.md) say where things go. Read [backend/migrations/README.md](backend/migrations/README.md) before you change the database.
+
+## Checks
+
+```bash
+npm test
+npm run lint
+npm run build
+```
+
+Add a test for what you change. A bug fix needs one that fails without the fix. Anything that reads or writes records needs one showing that people outside the family are refused. [backend/TESTING.md](backend/TESTING.md) explains the tests that use a database.
+
+If you change what users see or how the app is run, change the [documentation](https://github.com/dodgerbluee/trajectory-docs) too.
+
+## Commits and pull requests
+
+Commit messages and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org), and CI checks them. Start the subject with a lowercase letter:
+
+```text
+fix: keep the time when a visit is edited
+feat(visits): add a filter for doctor
+```
+
+Keep each pull request to one change. Include a screenshot if it changes the interface.
+
+## Releases
+
+Merging to `main` runs semantic-release. `feat` makes a minor release, a breaking change (`feat!` or `BREAKING CHANGE:`) a major one, and every other type except `chore` a patch. Notes are on the [releases page](https://github.com/dodgerbluee/trajectory/releases).
+
+Image tags have no `v`: release 1.8.0 is `1.8.0`, `1.8` and `1`. `latest` moves by hand, with the Promote to Latest workflow. Each merge also builds `dev` and `dev-YYYYMMDD-SHA`, which are for testing.
+
+## Licence
+
+Trajectory is under the [PolyForm Noncommercial License 1.0.0](LICENSE). By contributing, you agree that your work is under the same licence, and you confirm that you have the right to contribute it.
+
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).

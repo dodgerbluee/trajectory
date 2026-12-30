@@ -1,55 +1,73 @@
 # Trajectory
 
-Self-hosted, privacy-first app for tracking children's health data: growth, visits, illnesses, vaccines, and documents. For families and homelab users who want to keep this data on their own infrastructure.
+Trajectory keeps your family's medical records on your own server. You log doctor visits, illnesses, measurements, vaccines and files for each person, and it shows you growth charts, sick days and what is coming up. It runs as one app container and a PostgreSQL database, with no telemetry and no outside account.
 
-**Who it's for:** Parents and caregivers who self-host. Data stays on your server; no cloud account required. You create the first user and manage access via families (one family per household today; multi-user sharing is in progress).
+![Home page with upcoming visits, recent visits and a growth chart](docs/images/home.png)
 
----
+## Features
 
-## 📚 Documentation
+- Wellness, sick, injury, vision and dental visits, each with its own fields, plus notes, tags, prescriptions, vaccines and attachments
+- Growth charts for height, weight, BMI and head size, with siblings compared at the same age
+- Illness history with severity, and a calendar of sick days for each year
+- Vaccines given, with dates, and scans of vaccine records
+- Upcoming appointments, which you can add to your calendar as an `.ics` file
+- Records for children and adults
+- Several users per family as owner, parent or read-only, added with an invite link
+- Single sign-on with Authentik or any other OpenID Connect provider
+- Search, change history on visits, and a ZIP export of records and files
+- Works on phones, installs to the home screen, and shows recently loaded records offline
+- Admin pages for users, sign-in and logs
 
-For complete documentation, guides, and detailed information, please visit:
+## Screenshots
 
-**[📖 https://dodgerbluee.github.io/trajectory-docs/](https://dodgerbluee.github.io/trajectory-docs/)**
+| Trends | Illness | Phone |
+|---|---|---|
+| ![Growth charts](docs/images/trends.png) | ![Calendar of sick days](docs/images/illness.png) | ![Home page on a phone](docs/images/mobile.png) |
 
-This includes:
-- **Quick Start** - Get up and running in minutes
-- **Deployment Guide** - Production setup, backup, restore, and updates
-- **User Guide** - Features, how-tos, and best practices
-- **Security** - Threat model, authentication, and compliance information
-- **Operations** - Monitoring, troubleshooting, and maintenance
-- **FAQ** - Frequently asked questions
+## Quick start
 
----
+You need Docker with the Compose plugin, on amd64 or arm64.
 
-## Quick Links
+```bash
+mkdir trajectory && cd trajectory
+curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/dodgerbluee/trajectory/main/deploy/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/dodgerbluee/trajectory/main/deploy/.env.example
+```
 
-| Resource | Link |
-|----------|------|
-| 📖 Full Documentation | [https://dodgerbluee.github.io/trajectory-docs/](https://dodgerbluee.github.io/trajectory-docs/) |
-| 🚀 Quick Start Guide | [Quick Start](https://dodgerbluee.github.io/trajectory-docs/quick-start) |
-| 🐳 Deployment Guide | [Deployment](https://dodgerbluee.github.io/trajectory-docs/deployment-docs) |
-| 🔒 Security Info | [Security](https://dodgerbluee.github.io/trajectory-docs/security) |
-| 💬 FAQ | [FAQ](https://dodgerbluee.github.io/trajectory-docs/faq) |
-| 🐛 Report Issues | [GitHub Issues](https://github.com/dodgerbluee/trajectory/issues) |
-| 📋 License | [Polyform Noncommercial 1.0.0](./LICENSE) |
+Set `DB_PASSWORD`, `JWT_SECRET` and `JWT_REFRESH_SECRET` in `.env`. Run this once for each, so they are all different:
 
----
+```bash
+openssl rand -hex 32
+```
 
-## Repository Analytics
+Start it, and find the setup code for the first account in the log:
 
-![Repobeats analytics](https://repobeats.axiom.co/api/embed/39986e2891a5d4afb63ddbb16135a45180d964a6.svg "Repobeats analytics image")
+```bash
+docker compose up -d
+docker compose logs trajectory
+```
 
----
+Open `http://<server>:3007` and enter the code. The first account is the administrator. Nobody else can register unless you invite them or open registration.
 
-## Star History
+Next, read about [HTTPS](https://dodgerbluee.github.io/trajectory-docs/reverse-proxy) and [backups](https://dodgerbluee.github.io/trajectory-docs/operations). If you already run Trajectory from `docker-compose.prod.yml`, read the [upgrade notes](https://dodgerbluee.github.io/trajectory-docs/operations#if-you-installed-with-docker-composeprodyml) first, because the data paths changed.
 
-[![Star History Chart](https://api.star-history.com/svg?repos=dodgerbluee/trajectory&type=Date)](https://star-history.com/#dodgerbluee/trajectory&Date)
+## Limitations
 
----
+- US units only: pounds, inches and °F.
+- You type in percentiles from the doctor's printout. Trajectory doesn't calculate them.
+- No reminders, no vaccine schedule, and no email of any kind. An administrator resets forgotten passwords.
+- Data isn't encrypted at rest. Use an encrypted disk if you need that.
+- No import, and no connection to hospital systems.
+- No built-in two-factor sign-in. Your single sign-on provider can add it.
 
-## Contributors
+Trajectory keeps records. It doesn't give medical advice.
 
-Thank you to all the contributors who have helped make Trajectory better!
+## Documentation
 
-[![Contributors](https://contrib.rocks/image?repo=dodgerbluee/trajectory)](https://github.com/dodgerbluee/trajectory/graphs/contributors)
+- [Install](https://dodgerbluee.github.io/trajectory-docs/quick-start), [user guide](https://dodgerbluee.github.io/trajectory-docs/user-guide) and [troubleshooting](https://dodgerbluee.github.io/trajectory-docs/troubleshooting)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](.github/SECURITY.md)
+
+## Licence
+
+Source-available, and free for noncommercial use, under the [PolyForm Noncommercial License 1.0.0](LICENSE).
