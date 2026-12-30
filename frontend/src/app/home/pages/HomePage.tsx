@@ -15,6 +15,7 @@ import FamilyGrowthChart from '@shared/components/charts/FamilyGrowthChart';
 import { useIsMobile, useNotify } from '@shared/hooks';
 import { calculateAge } from '@lib/date-utils';
 import { familyHeadline, growthPoints, isSickNow, isUpcoming, needsResults } from '@lib/health';
+import { formatTemperature } from '@lib/units';
 import {
   ComingUpCard,
   FamilyCard,
@@ -66,7 +67,7 @@ function HomePage() {
     month: 'long',
     day: 'numeric',
   });
-  const temperature = only?.temperature ? ` ${only.temperature}°F at last check.` : '';
+  const temperature = only?.temperature ? ` ${formatTemperature(only.temperature)} at last check.` : '';
 
   return (
     <div className={ui.page}>

@@ -26,10 +26,12 @@ interface PreferencesRow {
   theme: string | null;
   date_format: string | null;
   accent: string | null;
+  units: string | null;
 }
 
 const THEME_VALUES = ['light', 'dark', 'system'];
 const DATE_FORMAT_VALUES = ['MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD'];
+const UNIT_VALUES = ['us', 'metric'];
 /** Keep in step with frontend/src/shared/lib/accents.ts. */
 const ACCENT_VALUES = ['indigo', 'blue', 'violet', 'plum', 'crimson', 'orange', 'amber', 'jade'];
 
@@ -38,6 +40,7 @@ function toPreferences(row: PreferencesRow) {
     theme: row.theme ?? 'system',
     date_format: row.date_format ?? 'MM/DD/YYYY',
     accent: row.accent,
+    units: row.units,
   };
 }
 
@@ -47,13 +50,13 @@ usersRouter.use(authenticate);
 
 /**
  * GET /api/users/me/preferences
- * Current user's theme, date_format and accent (null if never picked). Authenticated only.
+ * Current user's theme, date_format, accent and units (the last two null if never picked). Authenticated only.
  */
 usersRouter.get('/me/preferences', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const userId = req.userId!;
     const result = await query<PreferencesRow>(
-      'SELECT theme, date_format, accent FROM users WHERE id = $1',
+      'SELECT theme, date_format, accent, units FROM users WHERE id = $1',
       [userId]
     );
     if (result.rows.length === 0) {
@@ -68,15 +71,16 @@ usersRouter.get('/me/preferences', async (req: AuthRequest, res: Response, next:
 
 /**
  * PATCH /api/users/me/preferences
- * Update current user's theme, date_format and/or accent. Authenticated only.
+ * Update current user's theme, date_format, accent and/or units. Authenticated only.
  */
 usersRouter.patch('/me/preferences', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const userId = req.userId!;
-    const { theme, date_format, accent } = req.body as {
+    const { theme, date_format, accent, units } = req.body as {
       theme?: string;
       date_format?: string;
       accent?: string;
+      units?: string;
     };
 
     const updates: string[] = [];
@@ -106,10 +110,17 @@ usersRouter.patch('/me/preferences', async (req: AuthRequest, res: Response, nex
       updates.push(`accent = $${paramIndex++}`);
       values.push(accent);
     }
+    if (units !== undefined) {
+      if (!UNIT_VALUES.includes(units)) {
+        throw new BadRequestError(`units must be one of: ${UNIT_VALUES.join(', ')}`);
+      }
+      updates.push(`units = $${paramIndex++}`);
+      values.push(units);
+    }
 
     if (updates.length === 0) {
       const result = await query<PreferencesRow>(
-        'SELECT theme, date_format, accent FROM users WHERE id = $1',
+        'SELECT theme, date_format, accent, units FROM users WHERE id = $1',
         [userId]
       );
       if (result.rows.length === 0) throw new NotFoundError('User');
@@ -124,7 +135,7 @@ usersRouter.patch('/me/preferences', async (req: AuthRequest, res: Response, nex
     );
 
     const result = await query<PreferencesRow>(
-      'SELECT theme, date_format, accent FROM users WHERE id = $1',
+      'SELECT theme, date_format, accent, units FROM users WHERE id = $1',
       [userId]
     );
     const row = result.rows[0];

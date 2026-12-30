@@ -4,6 +4,7 @@ import { usePreferences } from '@/contexts/PreferencesContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import SettingRow from '@shared/components/SettingRow';
 import { ACCENTS } from '@lib/accents';
+import type { Units } from '@lib/units';
 import { formatDateWithFormat, type DateFormat } from '@lib/date-utils';
 import styles from './AppearanceTab.module.css';
 
@@ -12,7 +13,7 @@ const DATE_FORMATS: DateFormat[] = ['MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD'];
 /** Everything here applies as soon as it is picked. */
 function AppearanceTab() {
   const { theme, setTheme } = useTheme();
-  const { accent, setAccent, dateFormat, setDateFormat } = usePreferences();
+  const { accent, setAccent, dateFormat, setDateFormat, units, setUnits } = usePreferences();
   const accentName = ACCENTS.find((a) => a.id === accent)?.label.toLowerCase();
 
   return (
@@ -40,6 +41,12 @@ function AppearanceTab() {
               {formatDateWithFormat(new Date(), format)}
             </SegmentedControl.Item>
           ))}
+        </SegmentedControl.Root>
+      </SettingRow>
+      <SettingRow title="Units" detail="For weight, height and temperature. Only changes what you see.">
+        <SegmentedControl.Root value={units} onValueChange={(v) => setUnits(v as Units)} aria-label="Units">
+          <SegmentedControl.Item value="us">lb, in, °F</SegmentedControl.Item>
+          <SegmentedControl.Item value="metric">kg, cm, °C</SegmentedControl.Item>
         </SegmentedControl.Root>
       </SettingRow>
       <SettingRow

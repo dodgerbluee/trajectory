@@ -73,11 +73,6 @@ function shift(date: string, months: number, days = 0): string {
   return new Date(Date.UTC(year, month - 1 + months, Math.min(day, 28) + days)).toISOString().slice(0, 10);
 }
 
-function percentile(z: number): number {
-  const p = 1 / (1 + Math.exp(-1.702 * z));
-  return Math.round(p * 1000) / 10;
-}
-
 const round = (n: number) => Math.round(n * 10) / 10;
 
 async function seedChild(db: Queryable, familyId: number, child: Child): Promise<void> {
@@ -87,10 +82,8 @@ async function seedChild(db: Queryable, familyId: number, child: Child): Promise
     const z = { weight: child.build.weight + wobble, height: child.build.height - wobble / 2, head: child.build.head };
     return {
       weight_value: round(weight * (1 + 0.13 * z.weight)),
-      weight_percentile: percentile(z.weight),
       height_value: round(height * (1 + 0.04 * z.height)),
-      height_percentile: percentile(z.height),
-      ...(head ? { head_circumference_value: round(head * (1 + 0.025 * z.head)), head_circumference_percentile: percentile(z.head) } : {}),
+      ...(head ? { head_circumference_value: round(head * (1 + 0.025 * z.head)) } : {}),
     };
   };
 

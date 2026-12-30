@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import ChipSelect from '@shared/components/ChipSelect';
 import FormField from '@shared/components/FormField';
-import UnitField from '@shared/components/UnitField';
+import MeasureField from '@shared/components/MeasureField';
 import { ILLNESS_LABELS } from '@lib/health';
 import type { IllnessType } from '@shared/types/api';
 import styles from '@shared/styles/form.module.css';
@@ -57,9 +57,9 @@ function IllnessFields({ value, onChange, maxStart, disabled, children }: Illnes
           onChange={(e) => onChange({ end: e.target.value || null })}
           disabled={disabled}
         />
-        <UnitField
+        <MeasureField
           label="Temperature"
-          unit="°F"
+          measure="temperature"
           value={value.temperature}
           onChange={(temperature) => onChange({ temperature })}
           min={95}

@@ -3,6 +3,7 @@
  * have, which fields belong to each, and what gets sent when it is saved.
  */
 
+import { toShown, type Measure } from '@lib/units';
 import type { CreateVisitInput, IllnessType, UpdateVisitInput, Visit, VisitType } from '@shared/types/api';
 
 export type SectionId =
@@ -136,16 +137,16 @@ type NumberField = {
 }[keyof VisitDraft];
 
 /** Lowest and highest value that makes sense. The server refuses most of the rest. */
-const LIMITS: Partial<Record<SectionId, [NumberField, string, number, number][]>> = {
+const LIMITS: Partial<Record<SectionId, [NumberField, string, number, number, Measure?][]>> = {
   measurements: [
-    ['height_value', 'Height', 0, 120],
+    ['height_value', 'Height', 0, 120, 'length'],
     ['height_percentile', 'Height percentile', 0, 100],
-    ['weight_value', 'Weight', 0, 1500],
+    ['weight_value', 'Weight', 0, 1500, 'weight'],
     ['weight_ounces', 'Ounces', 0, 15],
     ['weight_percentile', 'Weight percentile', 0, 100],
     ['bmi_value', 'BMI', 0, 150],
     ['bmi_percentile', 'BMI percentile', 0, 100],
-    ['head_circumference_value', 'Head size', 0, 40],
+    ['head_circumference_value', 'Head size', 0, 40, 'length'],
     ['head_circumference_percentile', 'Head size percentile', 0, 100],
     ['heart_rate', 'Heart rate', 40, 250],
   ],
@@ -155,11 +156,19 @@ const LIMITS: Partial<Record<SectionId, [NumberField, string, number, number][]>
   ],
 };
 
-function outOfRange(value: number | null | undefined, label: string, min: number, max: number): string | null {
-  return value != null && !(value >= min && value <= max) ? `${label} should be from ${min} to ${max}.` : null;
+function outOfRange(
+  value: number | null | undefined,
+  label: string,
+  min: number,
+  max: number,
+  measure?: Measure
+): string | null {
+  if (value == null || (value >= min && value <= max)) return null;
+  const shown = (limit: number) => (measure && limit ? toShown(measure, limit) : limit);
+  return `${label} should be from ${shown(min)} to ${shown(max)}.`;
 }
 
-export const temperatureProblem = (value: number | null | undefined) => outOfRange(value, 'Temperature', 95, 110);
+export const temperatureProblem = (value: number | null | undefined) => outOfRange(value, 'Temperature', 95, 110, 'temperature');
 
 function refractionProblem(draft: VisitDraft): string | null {
   for (const [side, name] of [['od', 'Right eye'], ['os', 'Left eye']] as const) {
@@ -176,8 +185,8 @@ function refractionProblem(draft: VisitDraft): string | null {
 /** Numbers and dates that can't be right, in the sections being saved. */
 function findBadValue(draft: VisitDraft, sections: SectionId[]): string | null {
   for (const id of sections) {
-    for (const [field, label, min, max] of LIMITS[id] ?? []) {
-      const found = outOfRange(draft[field], label, min, max);
+    for (const [field, label, min, max, measure] of LIMITS[id] ?? []) {
+      const found = outOfRange(draft[field], label, min, max, measure);
       if (found) return found;
     }
   }

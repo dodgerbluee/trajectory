@@ -198,10 +198,11 @@ describe('preferences', () => {
   it('are saved, and refuse unknown values', async () => {
     const user = await createUser();
     const before = await user.get('/api/users/me/preferences').expect(200);
-    expect(before.body.data.accent).toBeNull();
+    expect(before.body.data).toMatchObject({ accent: null, units: null });
     await user.patch('/api/users/me/preferences', { accent: 'neon' }).expect(400);
-    await user.patch('/api/users/me/preferences', { accent: 'jade', theme: 'dark' }).expect(200);
+    await user.patch('/api/users/me/preferences', { units: 'stone' }).expect(400);
+    await user.patch('/api/users/me/preferences', { accent: 'jade', theme: 'dark', units: 'metric' }).expect(200);
     const after = await user.get('/api/users/me/preferences').expect(200);
-    expect(after.body.data).toMatchObject({ accent: 'jade', theme: 'dark' });
+    expect(after.body.data).toMatchObject({ accent: 'jade', theme: 'dark', units: 'metric' });
   });
 });
