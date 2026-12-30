@@ -20,11 +20,10 @@
     <link rel="icon" type="image/png" href="/logo/trajectory.png" />
     <!--
       iOS doesn't honor manifest background_color for the home-screen icon;
-      the PNG itself must be opaque. apple-touch-icon.png is pre-baked with
-      the dark-mode background so the white logo doesn't disappear on a
-      light home screen.
+      the PNG itself must be opaque and square (iOS rounds the corners).
+      Raise ?v= when the picture changes, or phones keep the old one.
     -->
-    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2" />
     <title>Trajectory</title>
   </head>
   <body>

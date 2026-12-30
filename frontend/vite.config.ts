@@ -31,34 +31,33 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        // Dark background so the home-screen icon (white logo) doesn't disappear
-        // into a white tile on Android, and the splash screen feels intentional.
+        // Matches the icon's dark background, so the splash screen blends with it.
         background_color: '#0a0a0a',
         theme_color: '#0a0a0a',
         categories: ['health', 'medical', 'lifestyle'],
         icons: [
           {
-            src: '/icons/icon-192.png',
+            src: '/icons/icon-192.png?v=2',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/icons/icon-512.png',
+            src: '/icons/icon-512.png?v=2',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
           },
-          // Maskable variants: logo sits at ~70% inside a dark square so
-          // Android's adaptive-icon masking can't clip the logo edges.
+          // Maskable variants: the logo stays inside the middle 80%, so
+          // Android's adaptive-icon masking can't clip its edges.
           {
-            src: '/icons/icon-192-maskable.png',
+            src: '/icons/icon-192-maskable.png?v=2',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'maskable',
           },
           {
-            src: '/icons/icon-512-maskable.png',
+            src: '/icons/icon-512-maskable.png?v=2',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
