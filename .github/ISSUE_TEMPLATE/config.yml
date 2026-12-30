@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/dodgerbluee/trajectory/security/advisories/new
+    about: Report it privately, not as an issue.
+  - name: Troubleshooting
+    url: https://dodgerbluee.github.io/trajectory-docs/troubleshooting
+    about: Fixes for common install and sign-in problems.

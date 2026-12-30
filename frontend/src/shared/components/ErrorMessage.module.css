@@ -14,11 +14,6 @@
   margin-bottom: var(--spacing-sm-plus);
 }
 
-.icon {
-  font-size: 1.5rem;
-  flex-shrink: 0;
-}
-
 .text {
   color: var(--color-danger);
   font-size: var(--font-size-base);

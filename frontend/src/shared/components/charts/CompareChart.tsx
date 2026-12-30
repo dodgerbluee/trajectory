@@ -1,10 +1,11 @@
 import { useState, type PointerEvent } from 'react';
 import { useElementWidth } from '@shared/hooks';
 import type { ChartPoint } from './LineChart';
+import { pressable } from './pressable';
 import { CHART_HEIGHT, linePath, nearestBy, niceTicks, readingsAt, yTickCount } from './scale';
 import styles from './charts.module.css';
 
-export interface CompareSeries {
+interface CompareSeries {
   id: number;
   name: string;
   color: string;
@@ -87,12 +88,11 @@ function CompareChart({
         ref={ref}
         className={`${styles.chart} ${onExpand ? styles.expandable : ''}`}
         style={{ height }}
-        role="img"
+        {...pressable(onExpand)}
         aria-label={label}
         onPointerMove={onPointerMove}
         onPointerDown={onPointerMove}
         onPointerLeave={(e) => e.pointerType !== 'touch' && setAge(null)}
-        onClick={onExpand}
       >
         {all.length > 0 && (
           <svg width={width} height={height} aria-hidden="true">

@@ -1,83 +1,46 @@
 /**
- * Backend entry point
- * 
- * Startup Sequence (fail-fast on errors):
- * 1. Load environment variables
- * 2. Connect to database (with retry logic and exponential backoff)
- * 3. Run database migrations (ensures schema is up-to-date)
- * 4. Create Express application
- * 5. Start HTTP server (binds to 0.0.0.0 for Docker compatibility)
- * 6. Server only accepts requests after all initialization is complete
- * 
- * Error Handling:
- * - All connection attempts are wrapped in try/catch
- * - Database connection retries with exponential backoff (prevents noisy ECONNREFUSED errors)
- * - Concise, friendly error messages instead of full stack traces
- * - Application exits with code 1 if initialization fails
+ * Backend entry point. Starts in this order and exits on the first failure:
+ * settings, database, migrations, SSO providers, HTTP server.
  */
 
-import dotenv from 'dotenv';
+import 'dotenv/config';
 import { createApp } from './app.js';
 import { testConnection, closePool } from './db/connection.js';
 import { runMigrations } from './db/migrations.js';
 import { ensureInstanceSettingsTable, getInstanceSetting } from './features/shared/service/instance-settings.js';
-import { setRuntimeLogLevel, type LogLevelValue } from './features/admin/service/admin-config.js';
-import { initializeOAuthProviders } from './features/auth/service/oauth/index.js';
-
-// Load environment variables
-dotenv.config();
+import { setRuntimeLogLevel } from './features/admin/service/admin-config.js';
+import { initializeOAuthProviders, isLocalLoginAllowed } from './features/auth/service/oauth/index.js';
+import { announceSetupCode, hasAnyUsers } from './features/auth/service/registration.js';
+import { loadSecrets } from './features/auth/service/secrets.js';
 
 const PORT = parseInt(process.env.APP_PORT || '5017', 10);
-const HOST = process.env.HOST || '0.0.0.0'; // Bind to 0.0.0.0 for Docker container accessibility
+const HOST = process.env.HOST || '0.0.0.0'; // All interfaces, so Docker can reach it
 
 async function main() {
   console.log('Trajectory Backend\n');
 
   try {
-    // Step 1: Connect to database with retry logic
-    // This handles cases where the database container isn't ready yet
-    // Retries with exponential backoff prevent noisy ECONNREFUSED errors
+    loadSecrets(process.env);
+
     console.log('Connecting to database...');
     await testConnection();
-    
-    // Step 2: Run database migrations before starting server
-    // 
-    // First-run initialization:
-    // - On first run against an empty database, creates the migrations table
-    // - Applies all migration files from backend/migrations/ in alphabetical order
-    // - Records each applied migration to prevent re-running
-    // - All migrations are idempotent (safe to run multiple times)
-    // - If migrations fail, the application exits with an error (fail-fast)
-    //
-    // Subsequent runs:
-    // - Checks which migrations have been applied
-    // - Only applies new migrations that haven't been run yet
-    // - Ensures schema is always up-to-date
     await runMigrations();
 
     // Load global instance settings (e.g. log_level) from DB into runtime
     await ensureInstanceSettingsTable();
     const savedLogLevel = await getInstanceSetting('log_level');
     if (savedLogLevel === 'info' || savedLogLevel === 'debug') {
-      setRuntimeLogLevel(savedLogLevel as LogLevelValue);
+      setRuntimeLogLevel(savedLogLevel);
     }
 
     // Initialize OAuth providers (DB-configured, with env-var fallback)
     await initializeOAuthProviders();
 
-    // Step 3: Create Express application
-    // Only create the app after database is ready to ensure all routes
-    // can safely use the database connection
     const app = createApp();
-    
-    // Step 4: Start HTTP server
-    // Bind to 0.0.0.0 (not just localhost) so the server is accessible
-    // from outside the container (required for Docker)
-    // Server only starts listening after database connection and migrations are complete
+    const needsFirstAccount = isLocalLoginAllowed() && !(await hasAnyUsers());
     const server = app.listen(PORT, HOST, () => {
-      console.log(`✓ Server listening on ${HOST}:${PORT}`);
-      console.log(`  Health check: http://${HOST}:${PORT}/health`);
-      console.log(`  API base URL: http://${HOST}:${PORT}/api`);
+      console.log(`✓ Listening on http://${HOST}:${PORT}`);
+      if (needsFirstAccount) announceSetupCode();
     });
 
     // Handle server errors gracefully

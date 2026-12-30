@@ -5,6 +5,7 @@ import SavePanel from '@shared/components/SavePanel';
 import TagInput from '@shared/components/TagInput';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { isFutureDate } from '@lib/date-utils';
+import { isAdult } from '@lib/health';
 import type { Person } from '@shared/types/api';
 import {
   findProblem,
@@ -51,6 +52,8 @@ interface VisitFormProps {
   intro?: ReactNode;
   /** At the end of the illness section. */
   illnessExtra?: ReactNode;
+  /** Something outside the draft has changed too, so leaving would lose it. */
+  changedElsewhere?: boolean;
   /** After the notes. Not shown for an upcoming visit. */
   children?: ReactNode;
 }
@@ -67,9 +70,12 @@ function VisitForm({
   onCancel,
   intro,
   illnessExtra,
+  changedElsewhere = false,
   children,
 }: VisitFormProps) {
   const { visits } = useHealthData();
+  const [initial] = useState(draft);
+  const changed = changedElsewhere || JSON.stringify(draft) !== JSON.stringify(initial);
   const type = draft.visit_type;
   const main = MAIN_SECTION[type];
   const [extra, setExtra] = useState<SectionId[]>(() => openSections(type, draft).slice(1));
@@ -90,6 +96,8 @@ function VisitForm({
     setProblem(null);
     onChange((d) => ({ ...d, ...patch }));
   };
+
+  const adult = person !== null && isAdult(person.date_of_birth, draft.visit_date || undefined);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -144,7 +152,7 @@ function VisitForm({
             return (
               <section key={id} className={`${styles.section} ${styles.divided}`}>
                 <h2>{SECTION_LABELS[id]}</h2>
-                <Section draft={draft} set={set} disabled={saving} adult={person?.user_id != null} />
+                <Section draft={draft} set={set} disabled={saving} adult={adult} />
                 {id === 'illness' && illnessExtra}
               </section>
             );
@@ -161,15 +169,15 @@ function VisitForm({
             onChange={(e) => set({ notes: e.target.value || null })}
             disabled={saving}
           />
-          <FormFieldGroup label="Tags">
-            <TagInput tags={draft.tags ?? []} onChange={(tags) => set({ tags })} disabled={saving} placeholder="Follow-up" />
+          <FormFieldGroup label="Tags" labelFor="visit-tags">
+            <TagInput id="visit-tags" tags={draft.tags ?? []} onChange={(tags) => set({ tags })} disabled={saving} placeholder="Follow-up" />
           </FormFieldGroup>
         </section>
 
         {!upcoming && children}
       </div>
 
-      <SavePanel label={saveLabel} saving={saving} onCancel={onCancel} problem={problem}>
+      <SavePanel label={saveLabel} changed={changed} saving={saving} onCancel={onCancel} problem={problem}>
         {upcoming ? (
           <>
             <h2>Upcoming visit</h2>

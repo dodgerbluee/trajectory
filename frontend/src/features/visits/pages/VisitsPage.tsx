@@ -12,7 +12,7 @@ import PageSkeleton from '@shared/components/PageSkeleton';
 import PersonTabs from '@shared/components/PersonTabs';
 import VisitTypeFilter, { VISIT_TYPES } from '@shared/components/VisitTypeFilter';
 import { useIsMobile } from '@shared/hooks';
-import { buildIcs, downloadIcs } from '@lib/calendar-export';
+import { downloadIcs } from '@lib/calendar-export';
 import { isUpcoming, plural, visitTitle } from '@lib/health';
 import type { VisitType } from '@shared/types/api';
 import VisitList from '../components/VisitList';
@@ -58,7 +58,7 @@ function VisitsPage() {
       time: v.visit_time,
       location: v.location,
     }));
-    downloadIcs(buildIcs(events), 'upcoming-visits.ics');
+    downloadIcs(events, 'upcoming-visits.ics');
   };
 
   return (

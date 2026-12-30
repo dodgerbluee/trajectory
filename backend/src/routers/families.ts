@@ -5,10 +5,11 @@
 
 import { Router, Response, NextFunction } from 'express';
 import crypto from 'crypto';
-import { query } from '../db/connection.js';
+import { query, transaction } from '../db/connection.js';
 import { authenticate, type AuthRequest } from '../middleware/auth.js';
 import { hashToken } from '../features/auth/service/auth.js';
 import { getFamilyIdsForUser, getFamilyRole, canEditFamily } from '../features/families/service/family-access.js';
+import { removeMember, revokeInvitesBy } from '../features/families/service/membership.js';
 import { NotFoundError, BadRequestError, ForbiddenError } from '../middleware/error-handler.js';
 import { validatePositiveInteger, validateRequired } from '../middleware/validation.js';
 import { createResponse } from '../types/api.js';
@@ -34,19 +35,16 @@ familiesRouter.post('/', async (req: AuthRequest, res: Response, next: NextFunct
     if (name.length > 255) {
       throw new BadRequestError('Family name must be 255 characters or less.');
     }
-    const insert = await query<{ id: number; name: string }>(
-      'INSERT INTO families (name) VALUES ($1) RETURNING id, name',
-      [name]
-    );
-    const familyId = insert.rows[0].id;
-    await query(
-      'INSERT INTO family_members (family_id, user_id, role) VALUES ($1, $2, $3)',
-      [familyId, userId, 'owner']
-    );
+    const familyId = await transaction(async (db) => {
+      const created = await db.query<{ id: number }>('INSERT INTO families (name) VALUES ($1) RETURNING id', [name]);
+      const { id } = created.rows[0];
+      await db.query("INSERT INTO family_members (family_id, user_id, role) VALUES ($1, $2, 'owner')", [id, userId]);
+      return id;
+    });
     res.status(201).json(
       createResponse({
         id: familyId,
-        name: insert.rows[0].name ?? name,
+        name,
         role: 'owner',
       })
     );
@@ -141,7 +139,7 @@ familiesRouter.delete(
       );
       if (parseInt(personCount.rows[0].count, 10) > 0) {
         throw new BadRequestError(
-          'Cannot delete a family that has people. Remove or transfer the people first.'
+          'This family still has people in it. Remove them first.'
         );
       }
 
@@ -224,10 +222,13 @@ familiesRouter.patch(
         throw new BadRequestError('Cannot change the role of an owner.');
       }
 
-      const result = await query(
-        'UPDATE family_members SET role = $1 WHERE family_id = $2 AND user_id = $3 RETURNING user_id, role',
-        [newRole, familyId, targetUserId]
-      );
+      const result = await transaction(async (db) => {
+        if (newRole === 'read_only') await revokeInvitesBy(db, familyId, targetUserId);
+        return db.query<{ user_id: number; role: string }>(
+          'UPDATE family_members SET role = $1 WHERE family_id = $2 AND user_id = $3 RETURNING user_id, role',
+          [newRole, familyId, targetUserId]
+        );
+      });
 
       if (result.rows.length === 0) {
         throw new NotFoundError('Family member');
@@ -273,18 +274,14 @@ familiesRouter.delete(
           [familyId, 'owner']
         );
         if (parseInt(ownerCount.rows[0].count, 10) <= 1) {
-          throw new BadRequestError('Cannot remove the last owner. Transfer ownership first or delete the family.');
+          throw new BadRequestError(
+            'A family needs an owner, and you are the only one. To close the family, remove its people and delete it.'
+          );
         }
       }
 
-      const result = await query(
-        'DELETE FROM family_members WHERE family_id = $1 AND user_id = $2 RETURNING user_id',
-        [familyId, targetUserId]
-      );
-
-      if (result.rows.length === 0) {
-        throw new NotFoundError('Family member');
-      }
+      const removed = await transaction((db) => removeMember(db, familyId, targetUserId));
+      if (!removed) throw new NotFoundError('Family member');
 
       res.status(204).send();
     } catch (error) {

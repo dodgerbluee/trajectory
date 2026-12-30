@@ -1,32 +1,14 @@
-# Database setup (backend)
+# Migrations
 
-This directory holds the **schema** the app uses to set up the database on startup.
+The server runs these when it starts, or run `npm run migrate`. The `migrations` table records what has been applied. There are no down migrations.
 
-## schema.sql
+- `schema.sql` is the whole current schema. It runs first on a new database, and is the only place the full schema is written down.
+- `YYYYMMDD-HHMMSS-name.sql` files run after it, in order, once each, on new and existing databases.
 
-Single source of truth for the database schema (tables, indexes, triggers). Applied by the backend on startup via `src/db/migrations.ts`. Idempotent (IF NOT EXISTS etc.); safe on fresh or existing DB.
+To change the schema, edit `schema.sql` **and** add a dated file that makes the same change to an existing database.
 
-The app records when `schema.sql` has been applied in a `migrations` table and does not re-run it.
+A new install runs both, so your dated file has to do nothing when the change is already there. Use `IF NOT EXISTS` and `IF EXISTS`.
 
+The files from 20260428 to 20260501 can't do that, because they rename tables. `src/db/migrations.ts` marks them as applied when `schema.sql` has already created `people`.
 
-## Dated migrations
-
-`YYYYMMDD-HHMMSS-name.sql` files run after `schema.sql`, once each, on new and existing databases. A new install therefore runs `schema.sql` with your change already in it and then your migration, so write migrations that do nothing when the change is already there (`IF NOT EXISTS`).
-
-The four from 20260428 to 20260501 can't do that, because they rename tables. `src/db/migrations.ts` marks them as applied when `schema.sql` has already created `people`.
-
-**Note:** `../../database/init.sql` is a Docker Postgres init script that includes all schema and migration changes consolidated together. It is kept in sync with `schema.sql`.
-
-## Manual run
-
-To run database setup without starting the server:
-
-```bash
-npm run migrate
-```
-
-Or in production:
-
-```bash
-node dist/cli.js migrate
-```
+Never edit a dated file that has been released.

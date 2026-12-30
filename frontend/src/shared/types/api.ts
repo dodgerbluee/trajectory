@@ -8,28 +8,6 @@
 
 export interface ApiResponse<T> {
   data: T;
-  meta?: ResponseMeta;
-}
-
-export interface ResponseMeta {
-  timestamp?: string;
-  pagination?: PaginationMeta;
-  filters?: FilterMeta;
-}
-
-export interface PaginationMeta {
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
-  hasNextPage: boolean;
-  hasPreviousPage: boolean;
-}
-
-export interface FilterMeta {
-  person_id?: number;
-  start_date?: string;
-  end_date?: string;
 }
 
 export type FamilyRole = 'owner' | 'parent' | 'read_only';
@@ -69,13 +47,36 @@ export interface ApiError {
     type: string;
     statusCode: number;
     field?: string;
-    details?: unknown;
   };
-  meta: {
-    timestamp: string;
-    path?: string;
-    method?: string;
-  };
+}
+
+// ============================================================================
+// Accounts
+// ============================================================================
+
+export interface User {
+  id: number;
+  email: string | null;
+  username: string;
+  createdAt?: string;
+  isInstanceAdmin?: boolean;
+  onboardingCompleted?: boolean;
+  /** Whether the user is also a person in the family. */
+  hasSelfRecord?: boolean;
+  /** Whether they have answered the first sign-in question about adding themselves. */
+  selfRecordPromptDismissed?: boolean;
+}
+
+export interface UserPreferences {
+  theme: string;
+  date_format: string;
+  /** null until the person picks one. */
+  accent: string | null;
+}
+
+export interface SsoProvider {
+  name: string;
+  displayName: string;
 }
 
 // ============================================================================
@@ -86,6 +87,27 @@ export type AdminLogLevel = 'info' | 'debug';
 
 export interface AdminConfig {
   log_level: AdminLogLevel;
+  /** Whether anyone who can reach the server can create an account. */
+  registration_open: boolean;
+}
+
+export interface OAuthProviderConfig {
+  id: number;
+  name: string;
+  displayName: string;
+  providerType: 'authentik' | 'generic_oidc';
+  clientId: string;
+  issuerUrl: string;
+  scopes: string;
+  autoRegister: boolean;
+  enabled: boolean;
+  hasClientSecret: boolean;
+}
+
+export interface OAuthProviderInput
+  extends Omit<OAuthProviderConfig, 'id' | 'name' | 'hasClientSecret'> {
+  /** Left out to keep the saved one. */
+  clientSecret?: string;
 }
 
 export interface AdminUser {
@@ -126,8 +148,9 @@ export type Gender = 'male' | 'female';
 
 export interface Person {
   id: number;
-  family_id?: number; // present when backend supports multi-family; used for grouping
-  user_id: number | null; // non-null for self-rows (account holder's own person record)
+  family_id: number;
+  /** The account this person signs in with, if they have one. */
+  user_id: number | null;
   name: string;
   date_of_birth: string; // YYYY-MM-DD
   gender: Gender;
@@ -146,66 +169,15 @@ export interface CreatePersonInput {
   name: string;
   date_of_birth: string;
   gender: Gender;
-  // `illnesses` is the canonical list of illnesses; legacy single `illness_type` removed
-  notes?: string;
+  notes?: string | null;
   due_date?: string | null;
   birth_weight?: number | null;
   birth_weight_ounces?: number | null;
   birth_height?: number | null;
 }
 
-export interface UpdatePersonInput {
-  family_id?: number; // when set, moves the person to another family the user can edit
-  name?: string;
-  date_of_birth?: string;
-  gender?: Gender;
-  avatar?: string;
-  notes?: string;
-  due_date?: string | null;
-  birth_weight?: number | null;
-  birth_weight_ounces?: number | null;
-  birth_height?: number | null;
-}
-
-export interface Measurement {
-  id: number;
-  person_id: number;
-  measurement_date: string; // YYYY-MM-DD
-  label: string | null;
-  weight_value: number | null;
-  weight_ounces: number | null;
-  weight_percentile: number | null;
-  height_value: number | null;
-  height_percentile: number | null;
-  head_circumference_value: number | null;
-  head_circumference_percentile: number | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface CreateMeasurementInput {
-  measurement_date: string;
-  label?: string;
-  weight_value?: number;
-  weight_ounces?: number;
-  weight_percentile?: number;
-  height_value?: number;
-  height_percentile?: number;
-  head_circumference_value?: number;
-  head_circumference_percentile?: number;
-}
-
-export interface UpdateMeasurementInput {
-  measurement_date?: string;
-  label?: string;
-  weight_value?: number;
-  weight_ounces?: number;
-  weight_percentile?: number;
-  height_value?: number;
-  height_percentile?: number;
-  head_circumference_value?: number;
-  head_circumference_percentile?: number;
-}
+/** Setting family_id moves the person to another family the user can edit. */
+export type UpdatePersonInput = Partial<CreatePersonInput>;
 
 // ============================================================================
 // Visits (Unified wellness and sick visits)
@@ -213,7 +185,7 @@ export interface UpdateMeasurementInput {
 
 export type VisitType = 'wellness' | 'sick' | 'injury' | 'vision' | 'dental';
 
-export type IllnessType = 
+export type IllnessType =
   | 'flu'
   | 'strep'
   | 'rsv'
@@ -239,13 +211,13 @@ export type EyeRefraction = {
   axis: number | null;
 };
 
-export type VisionRefraction = {
+type VisionRefraction = {
   od: EyeRefraction;
   os: EyeRefraction;
   notes?: string;
 };
 
-export type DentalProcedure = {
+type DentalProcedure = {
   procedure: string;
   tooth_number?: string | null;
   location?: string | null;
@@ -255,20 +227,13 @@ export type DentalProcedure = {
 export interface Visit {
   id: number;
   person_id: number;
-  /**
-   * Adult-personal owner. Kid visits have this null/absent; adult-personal
-   * visits have user_id set (and person_id is a phantom 0 for type-compat).
-   */
-  user_id?: number | null;
-  /** Per-row privacy override for adult-personal visits. Always false for kids. */
-  is_private?: boolean;
   visit_date: string;
-  visit_time: string | null; // "HH:MM" optional
+  visit_time: string | null; // HH:MM
   visit_type: VisitType;
   location: string | null;
   doctor_name: string | null;
   title: string | null;
-  
+
   // Measurements
   weight_value: number | null;
   weight_ounces: number | null;
@@ -281,28 +246,27 @@ export interface Visit {
   bmi_percentile: number | null;
   blood_pressure: string | null;
   heart_rate: number | null;
-  
+
   // Sick visit
   illness_type: IllnessType | null;
-  // New: multiple illnesses associated with this visit
   illnesses?: IllnessType[] | null;
   symptoms: string | null;
   temperature: number | null;
   illness_start_date: string | null;
   end_date: string | null;
-  
+
   // Injury visit
   injury_type: string | null;
   injury_location: string | null;
   treatment: string | null;
-  
+
   // Vision visit
   vision_prescription: string | null;
   vision_refraction?: VisionRefraction | null;
   ordered_glasses: boolean | null;
   ordered_contacts: boolean | null;
   needs_glasses: boolean | null;
-  
+
   // Dental visit
   dental_procedure_type: string | null;
   dental_notes: string | null;
@@ -314,11 +278,11 @@ export interface Visit {
   sealants_applied: boolean | null;
   next_appointment_date: string | null;
   dental_procedures?: DentalProcedure[] | null;
-  
+
   // Medical
   vaccines_administered: string[] | null;
   prescriptions: Prescription[] | null;
-  
+
   tags: string[] | null;
   notes: string | null;
   created_at: string;
@@ -330,12 +294,12 @@ export interface Visit {
 export interface CreateVisitInput {
   person_id: number;
   visit_date: string;
-  visit_time?: string | null; // "HH:MM"
+  visit_time?: string | null; // HH:MM
   visit_type: VisitType;
   location?: string | null;
   doctor_name?: string | null;
   title?: string | null;
-  
+
   weight_value?: number | null;
   weight_ounces?: number | null;
   weight_percentile?: number | null;
@@ -347,26 +311,25 @@ export interface CreateVisitInput {
   bmi_percentile?: number | null;
   blood_pressure?: string | null;
   heart_rate?: number | null;
-  
-  // illnesses array is used instead of single illness_type
+
   illnesses?: IllnessType[] | null;
   symptoms?: string | null;
   temperature?: number | null;
   illness_start_date?: string | null;
   end_date?: string | null;
-  
+
   // Injury visit fields
   injury_type?: string | null;
   injury_location?: string | null;
   treatment?: string | null;
-  
+
   // Vision visit fields
   vision_prescription?: string | null;
   vision_refraction?: VisionRefraction | null;
   ordered_glasses?: boolean | null;
   ordered_contacts?: boolean | null;
   needs_glasses?: boolean | null;
-  
+
   // Dental visit fields
   dental_procedure_type?: string | null;
   dental_notes?: string | null;
@@ -378,79 +341,24 @@ export interface CreateVisitInput {
   sealants_applied?: boolean | null;
   next_appointment_date?: string | null;
   dental_procedures?: DentalProcedure[] | null;
-  
+
   vaccines_administered?: string[] | null;
   prescriptions?: Prescription[] | null;
-  
+
   tags?: string[] | null;
   notes?: string | null;
   create_illness?: boolean; // Auto-create illness entry from sick visit
   illness_severity?: number | null; // Severity (1-10) for illness entry when create_illness is true
 }
 
-export interface UpdateVisitInput {
-  visit_date?: string;
-  visit_time?: string | null; // "HH:MM"
-  visit_type?: VisitType;
-  location?: string | null;
-  doctor_name?: string | null;
-  title?: string | null;
-  
-  weight_value?: number | null;
-  weight_ounces?: number | null;
-  weight_percentile?: number | null;
-  height_value?: number | null;
-  height_percentile?: number | null;
-  head_circumference_value?: number | null;
-  head_circumference_percentile?: number | null;
-  bmi_value?: number | null;
-  bmi_percentile?: number | null;
-  blood_pressure?: string | null;
-  heart_rate?: number | null;
-  
-  illness_type?: IllnessType | null;
-  illnesses?: IllnessType[] | null;
-  symptoms?: string | null;
-  temperature?: number | null;
-  illness_start_date?: string | null;
-  end_date?: string | null;
-  
-  // Injury visit fields
-  injury_type?: string | null;
-  injury_location?: string | null;
-  treatment?: string | null;
-  
-  // Vision visit fields
-  vision_prescription?: string | null;
-  vision_refraction?: VisionRefraction | null;
-  ordered_glasses?: boolean | null;
-  ordered_contacts?: boolean | null;
-  needs_glasses?: boolean | null;
-  
-  // Dental visit fields
-  dental_procedure_type?: string | null;
-  dental_notes?: string | null;
-  cleaning_type?: string | null;
-  cavities_found?: number | null;
-  cavities_filled?: number | null;
-  xrays_taken?: boolean | null;
-  fluoride_treatment?: boolean | null;
-  sealants_applied?: boolean | null;
-  next_appointment_date?: string | null;
-  dental_procedures?: DentalProcedure[] | null;
-  
-  vaccines_administered?: string[] | null;
-  prescriptions?: Prescription[] | null;
-  
-  tags?: string[] | null;
-  notes?: string | null;
-}
+export type UpdateVisitInput = Partial<
+  Omit<CreateVisitInput, 'person_id' | 'create_illness' | 'illness_severity'>
+>;
 
 export interface VisitAttachment {
   id: number;
   visit_id: number;
   original_filename: string;
-  stored_filename: string;
   file_type: string;
   file_size: number;
   created_at: string;
@@ -461,35 +369,6 @@ export interface PersonAttachment {
   person_id: number;
   document_type: string;
   original_filename: string;
-  stored_filename: string;
-  file_type: string;
-  file_size: number;
-  created_at: string;
-}
-
-// ============================================================================
-// Query Parameters
-// ============================================================================
-
-export interface PaginationParams {
-  page?: number;
-  limit?: number;
-}
-
-export interface DateRangeParams {
-  start_date?: string;
-  end_date?: string;
-}
-
-// ============================================================================
-// Measurement Attachments
-// ============================================================================
-
-export interface MeasurementAttachment {
-  id: number;
-  measurement_id: number;
-  original_filename: string;
-  stored_filename: string;
   file_type: string;
   file_size: number;
   created_at: string;
@@ -502,10 +381,6 @@ export interface MeasurementAttachment {
 export interface Illness {
   id: number;
   person_id: number;
-  /** Adult-personal owner; null for kid illnesses. */
-  user_id?: number | null;
-  /** Per-row privacy override for adult-personal illnesses. */
-  is_private?: boolean;
   illness_types: IllnessType[];
   start_date: string;
   end_date: string | null;
@@ -530,51 +405,7 @@ export interface CreateIllnessInput {
   notes?: string | null;
 }
 
-export interface UpdateIllnessInput {
-  illness_types?: IllnessType[];
-  start_date?: string;
-  end_date?: string | null;
-  symptoms?: string | null;
-  temperature?: number | null;
-  severity?: number | null; // 1-10 scale
-  visit_id?: number | null;
-  notes?: string | null;
-}
-
-// ============================================================================
-// Heatmap Data (for metrics dashboard)
-// ============================================================================
-
-export interface HeatmapDay {
-  date: string; // YYYY-MM-DD
-  count: number; // Number of people sick on this day
-  children: number[]; // Array of child_ids who were sick
-}
-
-export interface HeatmapData {
-  year: number;
-  days: HeatmapDay[];
-  totalDays: number;
-  maxCount: number; // Maximum people sick on any single day
-}
-
-export interface GrowthDataPoint {
-  visit_id: number;
-  visit_date: string;
-  age_months: number;
-  age_days: number;
-  weight_value: number | null;
-  weight_percentile: number | null;
-  height_value: number | null;
-  height_percentile: number | null;
-  head_circumference_value: number | null;
-  head_circumference_percentile: number | null;
-  bmi_value: number | null;
-  bmi_percentile: number | null;
-  person_id: number;
-  person_name: string;
-  gender: Gender;
-}
+export type UpdateIllnessInput = Partial<Omit<CreateIllnessInput, 'person_id'>>;
 
 // ============================================================================
 // Audit History
@@ -592,4 +423,3 @@ export interface AuditHistoryEvent {
   changes: Record<string, { before: unknown; after: unknown }>;
   summary: string | null;
 }
-

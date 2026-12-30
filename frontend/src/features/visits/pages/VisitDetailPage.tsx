@@ -12,13 +12,14 @@ import { DetailSection, Facts } from '@shared/components/DetailSection';
 import ErrorMessage from '@shared/components/ErrorMessage';
 import FileList from '@shared/components/FileList';
 import FileUpload from '@shared/components/FileUpload';
+import NotFoundMessage from '@shared/components/NotFoundMessage';
 import PageHeader from '@shared/components/PageHeader';
 import PageSkeleton from '@shared/components/PageSkeleton';
 import PercentileBar from '@shared/components/charts/PercentileBar';
 import VisitTypeChip, { VisitTypeIcon } from '@shared/components/VisitTypeChip';
 import { useArrivalProblem, useNotify } from '@shared/hooks';
-import { ApiClientError, visitsApi } from '@lib/api-client';
-import { buildIcs, downloadIcs, getGoogleCalendarAddEventUrl } from '@lib/calendar-export';
+import { errorMessage, visitsApi } from '@lib/api';
+import { downloadIcs, getGoogleCalendarAddEventUrl } from '@lib/calendar-export';
 import { formatTime } from '@lib/date-utils';
 import {
   formatDay,
@@ -35,7 +36,7 @@ import {
   visitTypeLabel,
 } from '@lib/health';
 import type { EyeRefraction, Visit } from '@shared/types/api';
-import { useVisitDetail } from '../hooks';
+import { useVisitDetail } from '../hooks/useVisitDetail';
 import ui from '@shared/styles/ui.module.css';
 import detail from '@shared/styles/detail.module.css';
 import styles from './VisitDetailPage.module.css';
@@ -52,9 +53,8 @@ function VisitDetailPage() {
   const [busy, setBusy] = useState(false);
 
   if (loading) return <PageSkeleton cards={2} />;
-  if (error || !visit || !person) {
-    return <ErrorMessage message={error ?? 'We couldn’t find this visit'} onRetry={reload} />;
-  }
+  if (error) return <ErrorMessage message={error} onRetry={reload} />;
+  if (!visit || !person) return <NotFoundMessage>We couldn’t find this visit.</NotFoundMessage>;
 
   const title = visitTitle(visit);
   const upcoming = isUpcoming(visit);
@@ -73,7 +73,7 @@ function VisitDetailPage() {
       await visitsApi.delete(visit.id);
       navigate(`/people/${person.id}?tab=visits`, { replace: true });
     } catch (err) {
-      notify(err instanceof ApiClientError ? err.message : 'Could not delete the visit', 'error');
+      notify(errorMessage(err, 'Could not delete the visit'), 'error');
       setBusy(false);
       setDeleting(false);
     }
@@ -127,7 +127,7 @@ function VisitDetailPage() {
                 <DropdownMenu.Item
                   onSelect={() =>
                     downloadIcs(
-                      buildIcs([{ ...event, uid: `visit-${visit.id}@trajectory` }]),
+                      [{ ...event, uid: `visit-${visit.id}@trajectory` }],
                       `${event.title.replace(/[^\w]+/g, '-')}.ics`
                     )
                   }

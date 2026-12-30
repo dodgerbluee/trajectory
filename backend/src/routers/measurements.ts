@@ -3,12 +3,13 @@
  */
 
 import express from 'express';
-import type { Request, Response, NextFunction } from 'express';
-import { query } from '../db/connection.js';
+import type { Response, NextFunction } from 'express';
+import { pool, query } from '../db/connection.js';
+import { attachmentFilesOf, deleteFiles } from '../features/files/service/files.js';
 import type { MeasurementRow, CreateMeasurementInput } from '../types/database.js';
-import { NotFoundError, ForbiddenError } from '../middleware/error-handler.js';
-import type { AuthRequest } from '../middleware/auth.js';
-import { canEditPerson } from '../features/families/service/family-access.js';
+import { NotFoundError, ValidationError } from '../middleware/error-handler.js';
+import { authenticate, type AuthRequest } from '../middleware/auth.js';
+import { requirePersonAccess, requirePersonEdit } from '../features/families/service/family-access.js';
 import {
   validateDate,
   validateOptionalString,
@@ -26,15 +27,17 @@ import {
 import { createResponse, createPaginatedResponse } from '../types/api.js';
 
 export const measurementsRouter = express.Router({ mergeParams: true });
+measurementsRouter.use(authenticate);
 
 /**
  * GET /api/people/:personId/measurements
  * Get all measurements for a person with pagination and date filtering
  * Query params: page, limit, start_date, end_date
  */
-measurementsRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
+measurementsRouter.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const personId = validatePositiveInteger(req.params.personId, 'personId');
+    await requirePersonAccess(req.userId!, personId, 'Person');
     const pagination = parsePaginationParams(req.query);
     const dateRange = parseDateRange(req.query);
 
@@ -83,7 +86,7 @@ measurementsRouter.get('/', async (req: Request, res: Response, next: NextFuncti
  * GET /api/measurements/:id
  * Get a single measurement by ID
  */
-measurementsRouter.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
+measurementsRouter.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const id = validatePositiveInteger(req.params.id, 'id');
 
@@ -92,9 +95,7 @@ measurementsRouter.get('/:id', async (req: Request, res: Response, next: NextFun
       [id]
     );
 
-    if (result.rows.length === 0) {
-      throw new NotFoundError('Measurement');
-    }
+    await requirePersonAccess(req.userId!, result.rows[0]?.person_id, 'Measurement');
 
     res.json(createResponse(formatMeasurementForResponse(result.rows[0])));
   } catch (error) {
@@ -106,12 +107,10 @@ measurementsRouter.get('/:id', async (req: Request, res: Response, next: NextFun
  * POST /api/people/:personId/measurements
  * Create a new measurement
  */
-measurementsRouter.post('/', async (req: Request, res: Response, next: NextFunction) => {
+measurementsRouter.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const personId = validatePositiveInteger(req.params.personId, 'personId');
-    if (!(await canEditPerson((req as AuthRequest).userId!, personId))) {
-      throw new ForbiddenError('You do not have permission to add measurements for this person.');
-    }
+    await requirePersonEdit(req.userId!, personId, 'Person');
 
     const input: CreateMeasurementInput = {
       person_id: personId,
@@ -173,19 +172,14 @@ measurementsRouter.post('/', async (req: Request, res: Response, next: NextFunct
  * PUT /api/measurements/:id
  * Update a measurement
  */
-measurementsRouter.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
+measurementsRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const id = validatePositiveInteger(req.params.id, 'id');
     const existing = await query<{ person_id: number }>(
       'SELECT person_id FROM measurements WHERE id = $1',
       [id]
     );
-    if (existing.rows.length === 0) {
-      throw new NotFoundError('Measurement');
-    }
-    if (!(await canEditPerson((req as AuthRequest).userId!, existing.rows[0].person_id))) {
-      throw new ForbiddenError('You do not have permission to edit this measurement.');
-    }
+    await requirePersonEdit(req.userId!, existing.rows[0]?.person_id, 'Measurement');
 
     // Build dynamic update query
     const updates: string[] = [];
@@ -242,7 +236,7 @@ measurementsRouter.put('/:id', async (req: Request, res: Response, next: NextFun
     }
 
     if (updates.length === 0) {
-      throw new NotFoundError('Measurement');
+      throw new ValidationError('No fields to update');
     }
 
     values.push(id);
@@ -269,20 +263,16 @@ measurementsRouter.put('/:id', async (req: Request, res: Response, next: NextFun
  * DELETE /api/measurements/:id
  * Delete a measurement
  */
-measurementsRouter.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
+measurementsRouter.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const id = validatePositiveInteger(req.params.id, 'id');
     const existing = await query<{ person_id: number }>(
       'SELECT person_id FROM measurements WHERE id = $1',
       [id]
     );
-    if (existing.rows.length === 0) {
-      throw new NotFoundError('Measurement');
-    }
-    if (!(await canEditPerson((req as AuthRequest).userId!, existing.rows[0].person_id))) {
-      throw new ForbiddenError('You do not have permission to delete this measurement.');
-    }
+    await requirePersonEdit(req.userId!, existing.rows[0]?.person_id, 'Measurement');
 
+    const files = await attachmentFilesOf(pool, { measurementId: id });
     const result = await query(
       'DELETE FROM measurements WHERE id = $1 RETURNING id',
       [id]
@@ -292,6 +282,7 @@ measurementsRouter.delete('/:id', async (req: Request, res: Response, next: Next
       throw new NotFoundError('Measurement');
     }
 
+    await deleteFiles('attachment', files);
     res.status(204).send();
   } catch (error) {
     next(error);
@@ -306,7 +297,7 @@ function formatMeasurementForResponse(row: MeasurementRow) {
   return {
     id: row.id,
     person_id: row.person_id,
-    measurement_date: row.measurement_date.toISOString().split('T')[0],
+    measurement_date: row.measurement_date,
     label: row.label,
     weight_value: row.weight_value ? parseFloat(row.weight_value) : null,
     weight_ounces: row.weight_ounces,

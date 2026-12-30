@@ -3,10 +3,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { PersonAvatar } from '@features/people/components';
 import ErrorMessage from '@shared/components/ErrorMessage';
+import NotFoundMessage from '@shared/components/NotFoundMessage';
 import PageHeader from '@shared/components/PageHeader';
 import PageSkeleton from '@shared/components/PageSkeleton';
 import { useLeaveForm, useNotify } from '@shared/hooks';
-import { ApiClientError, illnessesApi } from '@lib/api-client';
+import { errorMessage, illnessesApi } from '@lib/api';
 import { illnessTitle, lowerFirst } from '@lib/health';
 import IllnessForm, { type IllnessPayload } from '../components/IllnessForm';
 import ui from '@shared/styles/ui.module.css';
@@ -22,9 +23,8 @@ function EditIllnessPage() {
   if (loading) return <PageSkeleton cards={2} />;
   const illness = illnesses.find((i) => i.id === id);
   const person = people.find((p) => p.id === illness?.person_id);
-  if (error || !illness || !person) {
-    return <ErrorMessage message={error ?? 'We couldn’t find this illness'} onRetry={reload} />;
-  }
+  if (error) return <ErrorMessage message={error} onRetry={reload} />;
+  if (!illness || !person) return <NotFoundMessage>We couldn’t find this illness.</NotFoundMessage>;
 
   const save = async (payload: IllnessPayload) => {
     setSaving(true);
@@ -33,7 +33,7 @@ function EditIllnessPage() {
       await reload();
       navigate(`/illnesses/${id}`, { replace: true });
     } catch (err) {
-      notify(err instanceof ApiClientError ? err.message : 'Could not save the illness', 'error');
+      notify(errorMessage(err, 'Could not save the illness'), 'error');
       setSaving(false);
     }
   };

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useState, ReactN
 import { Theme as RadixTheme } from '@radix-ui/themes';
 import { usePreferences } from './PreferencesContext';
 
-export type Theme = 'light' | 'dark' | 'system';
+type Theme = 'light' | 'dark' | 'system';
 
 interface ThemeContextType {
   theme: Theme;

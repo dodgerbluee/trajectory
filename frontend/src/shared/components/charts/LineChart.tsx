@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from 'react';
 import { useElementWidth } from '@shared/hooks';
+import { pressable } from './pressable';
 import { linePath, niceTicks, yTickCount } from './scale';
 import styles from './charts.module.css';
 
@@ -83,12 +84,11 @@ function LineChart({
       ref={ref}
       className={`${styles.chart} ${onExpand ? styles.expandable : ''}`}
       style={{ height }}
-      role="img"
+      {...pressable(onExpand)}
       aria-label={label}
       onPointerMove={onPointerMove}
       onPointerDown={onPointerMove}
       onPointerLeave={(e) => e.pointerType !== 'touch' && setActive(null)}
-      onClick={onExpand}
     >
       <svg width={width} height={height} aria-hidden="true">
         {band && (

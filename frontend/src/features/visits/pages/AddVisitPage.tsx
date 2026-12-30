@@ -14,7 +14,7 @@ import PickCards from '@shared/components/PickCards';
 import VisitTypeChip from '@shared/components/VisitTypeChip';
 import { VISIT_TYPES } from '@shared/components/VisitTypeFilter';
 import { useLeaveForm, useNotify } from '@shared/hooks';
-import { ApiClientError, visitsApi } from '@lib/api-client';
+import { errorMessage, visitsApi } from '@lib/api';
 import { isSickNow, todayKey, visitTypeLabel } from '@lib/health';
 import type { VisitType } from '@shared/types/api';
 import { emptyDraft, type toPayload } from '../visit-form/model';
@@ -92,7 +92,7 @@ function AddVisitPage() {
         state: failed > 0 ? { problem: 'The visit is saved, but not every file uploaded. Add them again here.' } : null,
       });
     } catch (err) {
-      notify(err instanceof ApiClientError ? err.message : 'Could not save the visit', 'error');
+      notify(errorMessage(err, 'Could not save the visit'), 'error');
       setSaving(false);
     }
   };
@@ -108,6 +108,7 @@ function AddVisitPage() {
         saving={saving}
         onSave={(payload, upcoming) => void save(payload, upcoming)}
         onCancel={leave}
+        changedElsewhere={files.length > 0 || severity !== null}
         intro={
           <>
             <section className={form.section}>

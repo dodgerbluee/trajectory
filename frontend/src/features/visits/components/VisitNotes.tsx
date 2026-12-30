@@ -11,7 +11,7 @@ interface VisitNotesProps {
   showPerson?: boolean;
 }
 
-export const hasNotes = (visit: Visit) => Boolean(visit.notes?.trim() || visit.dental_notes?.trim());
+const hasNotes = (visit: Visit) => Boolean(visit.notes?.trim() || visit.dental_notes?.trim());
 
 /** Just what was written down, newest first, for reading back through. */
 function VisitNotes({ visits, people, showPerson = true }: VisitNotesProps) {

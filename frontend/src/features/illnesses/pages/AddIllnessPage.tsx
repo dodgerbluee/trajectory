@@ -8,7 +8,7 @@ import PageHeader from '@shared/components/PageHeader';
 import PageSkeleton from '@shared/components/PageSkeleton';
 import PickCards from '@shared/components/PickCards';
 import { useLeaveForm, useNotify } from '@shared/hooks';
-import { ApiClientError, illnessesApi } from '@lib/api-client';
+import { errorMessage, illnessesApi } from '@lib/api';
 import IllnessForm, { type IllnessPayload } from '../components/IllnessForm';
 import ui from '@shared/styles/ui.module.css';
 import form from '@shared/styles/form.module.css';
@@ -43,9 +43,10 @@ function AddIllnessPage() {
     setSaving(true);
     try {
       const { data } = await illnessesApi.create({ ...payload, person_id: personId });
+      await reload();
       navigate(`/illnesses/${data.id}`, { replace: true });
     } catch (err) {
-      notify(err instanceof ApiClientError ? err.message : 'Could not save the illness', 'error');
+      notify(errorMessage(err, 'Could not save the illness'), 'error');
       setSaving(false);
     }
   };

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { PersonAvatar } from '@features/people/components';
-import { illnessDays, illnessSpan, illnessTitle, isSickNow, lowerFirst, plural } from '@lib/health';
+import { illnessDays, illnessDetail, illnessSpan, illnessTitle, isSickNow, lowerFirst, plural } from '@lib/health';
 import type { Illness, Person } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 import styles from './IllnessList.module.css';
@@ -10,12 +10,6 @@ interface IllnessListProps {
   people: Person[];
   showPerson?: boolean;
   empty: string;
-}
-
-export function illnessDetail(illness: Illness): string {
-  return [illness.temperature ? `${illness.temperature}°F` : '', illness.symptoms?.trim()]
-    .filter(Boolean)
-    .join(', ');
 }
 
 function IllnessList({ illnesses, people, showPerson = true, empty }: IllnessListProps) {

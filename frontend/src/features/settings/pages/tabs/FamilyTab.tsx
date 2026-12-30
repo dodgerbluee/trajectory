@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
@@ -12,7 +12,7 @@ import ErrorMessage from '@shared/components/ErrorMessage';
 import FormField from '@shared/components/FormField';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import { useNotify } from '@shared/hooks';
-import { ApiClientError, familiesApi } from '@lib/api-client';
+import { errorMessage, familiesApi } from '@lib/api';
 import styles from './FamilyTab.module.css';
 
 function FamilyTab() {
@@ -27,12 +27,6 @@ function FamilyTab() {
   const [saving, setSaving] = useState(false);
   const [addingSelf, setAddingSelf] = useState(false);
 
-  const step = onboarding?.isActive ? onboarding.step : null;
-  const reportHere = onboarding?.reportOnSettingsFamilyTab;
-  useEffect(() => {
-    if (step === 'go_settings_family') reportHere?.();
-  }, [step, reportHere]);
-
   const refresh = () => Promise.all([reload(), reloadPeople(), refreshPermissions()]);
 
   const create = async () => {
@@ -43,9 +37,9 @@ function FamilyTab() {
       setName('');
       notify('Family created');
       await refresh();
-      onboarding?.reportFamilyCreated();
+      onboarding?.advance('add_child');
     } catch (err) {
-      notify(err instanceof ApiClientError ? err.message : 'Could not create the family', 'error');
+      notify(errorMessage(err, 'Could not create the family'), 'error');
     } finally {
       setSaving(false);
     }
@@ -65,7 +59,7 @@ function FamilyTab() {
         <FamilySection
           key={family.id}
           family={family}
-          people={people.filter((p) => (p.family_id ?? families[0].id) === family.id)}
+          people={people.filter((p) => p.family_id === family.id)}
           moveTargets={families.filter((f) => f.id !== family.id && canManage(f))}
           isFirst={i === 0}
           notify={notify}
@@ -133,13 +127,10 @@ function FamilyTab() {
 
       {addingSelf && (
         <SelfRecordPromptModal
-          onResolved={(result) => {
+          onResolved={({ added, photoProblem }) => {
             setAddingSelf(false);
-            if (result.kind === 'created-avatar-failed') {
-              notify(`You were added, but the photo failed: ${result.avatarError}`, 'error');
-            } else if (result.kind === 'created') {
-              notify('You were added');
-            }
+            if (photoProblem) notify(`You were added, but the photo failed: ${photoProblem}`, 'error');
+            else if (added) notify('You were added');
             void checkAuth();
             void refresh();
           }}

@@ -1,6 +1,5 @@
 /**
- * Error logging utilities
- * Respects runtime log level (admin config) or LOG_LEVEL env. Default: info.
+ * Logging, to the console and to the admin logs page. The level is set there too.
  */
 
 import type { Request } from 'express';
@@ -29,7 +28,7 @@ function getConfiguredLevel(): LogLevel {
   return LogLevel.INFO;
 }
 
-/** In-memory log buffer for admin logs view (no sensitive data). */
+/** In-memory log buffer for the admin logs page. */
 const MAX_LOG_BUFFER = 2000;
 const logBuffer: LogEntry[] = [];
 
@@ -40,8 +39,7 @@ function pushToBuffer(entry: LogEntry): void {
   }
 }
 
-/** True if the given level should be logged given LOG_LEVEL env. */
-export function shouldLog(level: LogLevel): boolean {
+function shouldLog(level: LogLevel): boolean {
   const configured = getConfiguredLevel();
   return LEVEL_PRIORITY[level] <= LEVEL_PRIORITY[configured];
 }
@@ -62,41 +60,8 @@ export interface LogEntry {
   request?: {
     method: string;
     path: string;
-    params?: Record<string, unknown>;
-    query?: Record<string, unknown>;
-    body?: unknown;
     ip?: string;
   };
-}
-
-const SENSITIVE_KEYS = new Set([
-  'password',
-  'passwordHash',
-  'currentPassword',
-  'newPassword',
-  'confirmPassword',
-  'token',
-  'accessToken',
-  'refreshToken',
-  'authorization',
-  'apiKey',
-  'secret',
-]);
-
-function sanitizeValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map((item) => sanitizeValue(item));
-  }
-  if (value && typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    return Object.fromEntries(
-      Object.entries(record).map(([key, val]) => [
-        key,
-        SENSITIVE_KEYS.has(key) ? '[REDACTED]' : sanitizeValue(val),
-      ])
-    );
-  }
-  return value;
 }
 
 /**
@@ -119,86 +84,20 @@ export function getLogBuffer(options: {
 }
 
 /**
- * Format and log error with context
+ * Log a failed request. Bodies and query strings are left out: they hold health data
+ * and credentials. A 4xx is the client's mistake and only a warning.
  */
-export function logError(
-  error: Error,
-  req?: Request,
-  statusCode?: number
-): void {
+export function logError(error: Error, req: Request, statusCode: number): void {
+  const level = statusCode >= 500 ? LogLevel.ERROR : LogLevel.WARN;
   const entry: LogEntry = {
     timestamp: new Date().toISOString(),
-    level: LogLevel.ERROR,
+    level,
     message: error.message,
-    error: {
-      name: error.name,
-      message: error.message,
-      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined,
-      statusCode,
-    },
+    error: { name: error.name, message: error.message, stack: level === LogLevel.ERROR ? error.stack : undefined, statusCode },
+    request: { method: req.method, path: req.path, ip: req.ip },
   };
-
-  if (req) {
-    entry.request = {
-      method: req.method,
-      path: req.path,
-      params: sanitizeValue(req.params) as Record<string, unknown>,
-      query: sanitizeValue(req.query) as Record<string, unknown>,
-      body: sanitizeValue(req.body),
-      ip: req.ip,
-    };
-  }
-
-  if (process.env.NODE_ENV !== 'test') {
-    console.error(JSON.stringify(entry, null, 2));
-    pushToBuffer(entry);
-  }
-}
-
-/**
- * Log warning
- */
-export function logWarning(message: string, context?: Record<string, unknown>): void {
-  const entry: LogEntry = {
-    timestamp: new Date().toISOString(),
-    level: LogLevel.WARN,
-    message,
-  };
-
-  if (process.env.NODE_ENV !== 'test' && shouldLog(LogLevel.WARN)) {
-    console.warn(JSON.stringify({ ...entry, ...context }, null, 2));
-    pushToBuffer(entry);
-  }
-}
-
-/**
- * Log info
- */
-export function logInfo(message: string, context?: Record<string, unknown>): void {
-  const entry: LogEntry = {
-    timestamp: new Date().toISOString(),
-    level: LogLevel.INFO,
-    message,
-  };
-
-  if (process.env.NODE_ENV !== 'test' && shouldLog(LogLevel.INFO)) {
-    console.log(JSON.stringify({ ...entry, ...context }, null, 2));
-    pushToBuffer(entry);
-  }
-}
-
-/**
- * Log debug
- */
-export function logDebug(message: string, context?: Record<string, unknown>): void {
-  const entry: LogEntry = {
-    timestamp: new Date().toISOString(),
-    level: LogLevel.DEBUG,
-    message,
-  };
-
-  if (process.env.NODE_ENV !== 'test' && shouldLog(LogLevel.DEBUG)) {
-    console.log(JSON.stringify({ ...entry, ...context }, null, 2));
+  if (process.env.NODE_ENV !== 'test' && shouldLog(level)) {
+    console.error(`${entry.timestamp} ${level} ${req.method} ${req.path} ${statusCode}: ${entry.error?.stack ?? error.message}`);
     pushToBuffer(entry);
   }
 }
@@ -216,7 +115,6 @@ export function logRequest(req: Request): void {
     request: {
       method: req.method,
       path: req.path,
-      query: req.query as Record<string, unknown>,
       ip: req.ip,
     },
   };

@@ -4,7 +4,8 @@ import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import Button from '@shared/components/Button';
 import SettingRow from '@shared/components/SettingRow';
 import { useNotify } from '@shared/hooks';
-import { ApiClientError, exportApi } from '@lib/api-client';
+import { downloadExport, errorMessage } from '@lib/api';
+import { saveFile } from '@lib/save-file';
 import { APP_VERSION } from '@lib/version';
 import ui from '@shared/styles/ui.module.css';
 
@@ -16,10 +17,11 @@ function DataTab() {
   const exportData = async () => {
     setExporting(true);
     try {
-      await exportApi.download();
+      const { blob, filename } = await downloadExport();
+      saveFile(blob, filename);
       notify('Export downloaded');
     } catch (err) {
-      notify(err instanceof ApiClientError && err.message ? err.message : 'Export failed', 'error');
+      notify(errorMessage(err, 'Export failed'), 'error');
     } finally {
       setExporting(false);
     }

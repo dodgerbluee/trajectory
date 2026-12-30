@@ -7,8 +7,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ApiClientError, illnessesApi, peopleApi, visitsApi } from '@lib/api-client';
-import { byDateDesc, isSickNow } from '@lib/health';
+import { errorMessage, illnessesApi, peopleApi, visitsApi } from '@lib/api';
+import { byDateDesc, isAdult, isSickNow } from '@lib/health';
 import type { Illness, Person, Visit } from '@shared/types/api';
 
 const EVERYTHING = 5000;
@@ -30,12 +30,11 @@ interface HealthData {
 
 const HealthDataContext = createContext<HealthData | null>(null);
 
-const ADULT_MS = 18 * 365.25 * 86_400_000;
-
 function orderPeople(people: Person[]): Person[] {
-  const born = (p: Person) => new Date(p.date_of_birth).getTime();
-  const isAdult = (p: Person) => Date.now() - born(p) >= ADULT_MS;
-  return [...people].sort((a, b) => Number(isAdult(a)) - Number(isAdult(b)) || born(a) - born(b));
+  const adult = (p: Person) => Number(isAdult(p.date_of_birth));
+  return [...people].sort(
+    (a, b) => adult(a) - adult(b) || a.date_of_birth.localeCompare(b.date_of_birth)
+  );
 }
 
 export function HealthDataProvider({ children }: { children: ReactNode }) {
@@ -61,7 +60,7 @@ export function HealthDataProvider({ children }: { children: ReactNode }) {
       setError(null);
     } catch (err) {
       if (request !== latestRequest.current) return;
-      setError(err instanceof ApiClientError ? err.message : 'Could not load your records');
+      setError(errorMessage(err, 'Could not load your records'));
     }
   }, []);
 

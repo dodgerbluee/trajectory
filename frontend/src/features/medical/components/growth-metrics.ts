@@ -24,7 +24,7 @@ export const GROWTH_PANELS: GrowthPanel[] = [
   { title: 'Head size percentile', metric: 'headPercentile', format: ordinal, percentile: true },
 ];
 
-export function ageTick(age: number): string {
+function ageTick(age: number): string {
   if (age === 0) return 'Birth';
   return Number.isInteger(age) ? `${age} yr${age === 1 ? '' : 's'}` : `${Math.round(age * 12)} mo`;
 }

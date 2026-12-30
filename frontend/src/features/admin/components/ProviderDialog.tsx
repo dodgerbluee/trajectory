@@ -5,7 +5,8 @@ import Dialog from '@shared/components/Dialog';
 import FormField from '@shared/components/FormField';
 import PasswordField from '@shared/components/PasswordField';
 import SettingRow from '@shared/components/SettingRow';
-import { oauthProvidersApi, type OAuthProviderConfig } from '@lib/api-client';
+import { errorMessage, oauthProvidersApi } from '@lib/api';
+import type { OAuthProviderConfig } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 
 interface ProviderDialogProps {
@@ -54,7 +55,7 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
       }
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the provider');
+      setError(errorMessage(err, 'Could not save the provider'));
       setSaving(false);
     }
   };
@@ -89,7 +90,7 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
           type="text"
           required
           placeholder="authentik"
-          hint={provider ? 'Can’t be changed' : 'Lowercase, used in the callback address'}
+          hint={provider ? 'Can’t be changed' : 'A short lowercase name that can’t be changed later'}
           {...text('name')}
           disabled={saving || provider !== null}
         />

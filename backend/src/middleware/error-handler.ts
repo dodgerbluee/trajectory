@@ -160,6 +160,20 @@ export function errorHandler(
       return;
     }
     
+    // A number that does not fit its column, or text that is too long for it
+    if (dbError.code === '22003' || dbError.code === '22001') {
+      logError(err, req, 400);
+      res.status(400).json(createErrorResponse(new ValidationError('A value is too large or too long'), 400, req));
+      return;
+    }
+
+    // Text the database cannot store, or a date outside the calendar
+    if (dbError.code === '22021' || dbError.code === '22007' || dbError.code === '22008') {
+      logError(err, req, 400);
+      res.status(400).json(createErrorResponse(new ValidationError('A value is not valid'), 400, req));
+      return;
+    }
+
     // Not null violation
     if (dbError.code === '23502') {
       const message = 'Required field is missing';
@@ -173,14 +187,12 @@ export function errorHandler(
     }
   }
 
-  // Handle JSON parsing errors
-  if (err instanceof SyntaxError && 'body' in err) {
-    logError(err, req, 400);
-    res.status(400).json(createErrorResponse(
-      new BadRequestError('Invalid JSON in request body'),
-      400,
-      req
-    ));
+  // Errors raised by Express itself, such as malformed JSON or a body that is too large
+  const status = (err as { status?: unknown }).status;
+  if (typeof status === 'number' && status >= 400 && status < 500) {
+    const message = err instanceof SyntaxError ? 'Invalid JSON in request body' : err.message;
+    logError(err, req, status);
+    res.status(status).json(createErrorResponse(new AppError(status, message), status, req));
     return;
   }
 

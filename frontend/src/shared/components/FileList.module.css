@@ -22,7 +22,12 @@
   align-items: center;
   gap: var(--spacing-sm-plus);
   color: var(--color-text-primary);
-  text-decoration: none;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
 }
 
 .open:hover {

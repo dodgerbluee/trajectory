@@ -1,95 +1,70 @@
-import { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import { useFieldIds } from '../hooks/useFieldIds';
 import styles from './FormField.module.css';
 
-interface BaseFieldProps {
+interface FieldText {
   label?: string;
   error?: string;
-  required?: boolean;
   hint?: string;
 }
 
-interface SelectOption {
-  value: string;
-  label: string;
+interface InputFieldProps extends FieldText, InputHTMLAttributes<HTMLInputElement> {
+  type?: 'text' | 'date' | 'time' | 'number' | 'email' | 'search' | 'tel' | 'url';
 }
 
-interface InputFieldProps extends BaseFieldProps, InputHTMLAttributes<HTMLInputElement> {
-  type?: 'text' | 'date' | 'time' | 'number' | 'email' | 'password' | 'search' | 'tel' | 'url';
-  options?: never;
-  list?: string;
-}
-
-interface SelectFieldProps extends BaseFieldProps {
+interface SelectFieldProps extends FieldText, SelectHTMLAttributes<HTMLSelectElement> {
   type: 'select';
-  value: string;
-  onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void;
-  options: SelectOption[];
-  disabled?: boolean;
-  required?: boolean;
-  id?: string;
+  options: { value: string; label: string }[];
 }
 
-interface TextareaFieldProps extends BaseFieldProps, TextareaHTMLAttributes<HTMLTextAreaElement> {
+interface TextareaFieldProps extends FieldText, TextareaHTMLAttributes<HTMLTextAreaElement> {
   type: 'textarea';
 }
 
 type FormFieldProps = InputFieldProps | TextareaFieldProps | SelectFieldProps;
 
-interface FormFieldGroupProps {
-  label?: string;
+interface FormFieldGroupProps extends FieldText {
   required?: boolean;
-  error?: string;
-  hint?: string;
-  children: ReactNode;
-  className?: string;
-  labelClassName?: string;
-  hintClassName?: string;
+  /** The input this labels. Leave it out when the children are not one input. */
   labelFor?: string;
+  /** For the error or hint, so the input can point to it with aria-describedby. */
+  messageId?: string;
+  children: ReactNode;
 }
 
-export function FormFieldHint({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
+/** A label, any kind of input, and the error or hint below it. */
+export function FormFieldGroup({ label, required, error, hint, labelFor, messageId, children }: FormFieldGroupProps) {
+  const Label = labelFor ? 'label' : 'span';
   return (
-    <div id={id} className={[styles.hint, 'form-hint', className].filter(Boolean).join(' ')}>
-      {children}
-    </div>
-  );
-}
-
-export function FormFieldGroup({
-  label,
-  required,
-  error,
-  hint,
-  children,
-  className,
-  labelClassName,
-  hintClassName,
-  labelFor,
-}: FormFieldGroupProps) {
-  return (
-    <div className={[styles.root, 'form-field', className].filter(Boolean).join(' ')}>
+    <div className={styles.root}>
       {label && (
-        <label
-          htmlFor={labelFor}
-          className={[styles.label, 'form-label', labelClassName].filter(Boolean).join(' ')}
-        >
+        <Label htmlFor={labelFor} className={styles.label}>
           {label}
-          {required && <span className={styles.requiredIndicator} aria-hidden="true">*</span>}
-        </label>
+          {required && (
+            <span className={styles.requiredIndicator} aria-hidden="true">
+              *
+            </span>
+          )}
+        </Label>
       )}
-
       {children}
-
-      {error && <span className={[styles.error, 'form-error'].filter(Boolean).join(' ')}>{error}</span>}
-      {!error && hint && <FormFieldHint className={hintClassName}>{hint}</FormFieldHint>}
+      {error ? (
+        <span id={messageId} role="alert" className={styles.error}>
+          {error}
+        </span>
+      ) : (
+        hint && (
+          <span id={messageId} className={styles.hint}>
+            {hint}
+          </span>
+        )
+      )}
     </div>
   );
 }
 
-// Default mobile keyboard hint by input type. Callers can still override
-// inputMode (e.g. inputMode="numeric" for integer-only fields). decimal is the
-// right default for measurements: weight, height, temperature, head circumference.
-const DEFAULT_INPUT_MODE: Record<string, InputHTMLAttributes<HTMLInputElement>['inputMode']> = {
+// Which keyboard phones show. Measurements need the decimal point.
+const INPUT_MODES: Record<string, InputHTMLAttributes<HTMLInputElement>['inputMode']> = {
   number: 'decimal',
   email: 'email',
   tel: 'tel',
@@ -97,46 +72,38 @@ const DEFAULT_INPUT_MODE: Record<string, InputHTMLAttributes<HTMLInputElement>['
   search: 'search',
 };
 
-function FormField({ label, error, required, hint, type = 'text', ...props }: FormFieldProps) {
-  const inputId = props.id || (label ? `field-${label.toLowerCase().replace(/\s+/g, '-')}` : `field-${Math.random().toString(36).substr(2, 9)}`);
-  const inputClass = ['form-input', error && 'error'].filter(Boolean).join(' ');
-  const textareaClass = ['form-textarea', error && 'error'].filter(Boolean).join(' ');
+function FormField({ label, error, hint, ...field }: FormFieldProps) {
+  const ids = useFieldIds(field.id, { error, hint });
+  const inputClass = error ? 'form-input error' : 'form-input';
 
   return (
-    <FormFieldGroup label={label} required={required} error={error} hint={hint} labelFor={inputId}>
-      {type === 'select' ? (
-        <select
-          id={inputId}
-          className={inputClass}
-          value={(props as SelectFieldProps).value}
-          onChange={(props as SelectFieldProps).onChange}
-          disabled={(props as SelectFieldProps).disabled}
-          required={required}
-        >
-          {(props as SelectFieldProps).options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      ) : type === 'textarea' ? (
-        <textarea
-          id={inputId}
-          className={textareaClass}
-          {...(props as TextareaHTMLAttributes<HTMLTextAreaElement>)}
-        />
+    <FormFieldGroup label={label} required={field.required} error={error} hint={hint} {...ids.group}>
+      {field.type === 'select' ? (
+        <SelectInput {...field} {...ids.input} className={inputClass} />
+      ) : field.type === 'textarea' ? (
+        <textarea {...field} {...ids.input} className={error ? 'form-textarea error' : 'form-textarea'} />
       ) : (
         <input
-          id={inputId}
-          type={type}
+          type="text"
+          inputMode={field.type && INPUT_MODES[field.type]}
+          {...field}
+          {...ids.input}
           className={inputClass}
-          {...(props as InputHTMLAttributes<HTMLInputElement>)}
-          inputMode={
-            (props as InputHTMLAttributes<HTMLInputElement>).inputMode ?? DEFAULT_INPUT_MODE[type]
-          }
         />
       )}
     </FormFieldGroup>
+  );
+}
+
+function SelectInput({ options, type: _type, ...props }: Omit<SelectFieldProps, keyof FieldText>) {
+  return (
+    <select {...props}>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
   );
 }
 

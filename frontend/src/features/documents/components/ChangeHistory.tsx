@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import Button from '@shared/components/Button';
 import Dialog from '@shared/components/Dialog';
-import { safeFormatDateTime } from '@lib/date-utils';
+import { formatDateTime } from '@lib/date-utils';
 import { plural } from '@lib/health';
 import type { AuditHistoryEvent } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
-import AuditDiffView, { formatChangeValue, realChanges, fieldLabel } from './AuditDiffView';
+import { fieldLabel, formatChangeValue, realChanges } from '../field-changes';
+import AuditDiffView from './AuditDiffView';
 import styles from './ChangeHistory.module.css';
 
 const SHOWN = 5;
@@ -54,7 +55,7 @@ function ChangeHistory({ events, noun }: ChangeHistoryProps) {
                 <span>{text}</span>
               )}
               <span className={ui.rowSub}>
-                {event.user_name || 'Someone'}, {safeFormatDateTime(event.changed_at)}
+                {event.user_name || 'Someone'}, {formatDateTime(event.changed_at)}
               </span>
             </li>
           );
@@ -77,7 +78,7 @@ function ChangeHistory({ events, noun }: ChangeHistoryProps) {
           }
         >
           <p className={ui.muted}>
-            {opened.user_name || 'Someone'}, {safeFormatDateTime(opened.changed_at)}
+            {opened.user_name || 'Someone'}, {formatDateTime(opened.changed_at)}
           </p>
           <AuditDiffView changes={opened.changes} />
         </Dialog>

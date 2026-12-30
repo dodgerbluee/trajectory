@@ -212,19 +212,15 @@
 /* Heatmap */
 .heatScroll {
   overflow-x: auto;
-  scrollbar-width: none;
+  scrollbar-width: thin;
   /* Room for the focus ring on the outer squares */
   padding: 2px;
   margin: -2px;
 }
 
-.heatScroll::-webkit-scrollbar {
-  display: none;
-}
-
 .heat {
   display: grid;
-  grid-template-columns: repeat(var(--weeks), minmax(10px, 18px));
+  grid-template-columns: repeat(var(--weeks), minmax(8px, 18px));
   gap: 3px;
 }
 
