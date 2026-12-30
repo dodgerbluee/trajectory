@@ -70,4 +70,4 @@ Trajectory keeps records. It doesn't give medical advice.
 
 ## Licence
 
-Source-available, and free for noncommercial use, under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+Source-available, and free for noncommercial use, under the [PolyForm Noncommercial License 1.0.0](LICENSE). You can run it, change it and share it, but not sell it or offer it as a paid service.
