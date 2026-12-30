@@ -3,7 +3,7 @@
  * and provider configuration CRUD.
  */
 
-import { query, transaction } from './connection.js';
+import { query, type Queryable } from './connection.js';
 
 export interface OAuthStateRow {
   state: string;
@@ -30,6 +30,7 @@ export async function createOAuthState(
   redirectUri: string,
   providerName: string
 ): Promise<void> {
+  await cleanExpiredOAuthStates();
   await query(
     `INSERT INTO oauth_states (state, code_verifier, nonce, redirect_uri, provider_name)
      VALUES ($1, $2, $3, $4, $5)`,
@@ -58,11 +59,14 @@ export async function consumeOAuthState(state: string): Promise<StoredOAuthState
   };
 }
 
-export async function cleanExpiredOAuthStates(): Promise<void> {
+async function cleanExpiredOAuthStates(): Promise<void> {
   await query(
     `DELETE FROM oauth_states WHERE created_at <= NOW() - INTERVAL '${OAUTH_STATE_TTL_MINUTES} minutes'`
   );
 }
+
+const USER_COLUMNS = `id, email, username, password_hash, is_instance_admin,
+  oauth_provider, oauth_provider_id, onboarding_completed`;
 
 export interface OAuthUserRow {
   id: number;
@@ -80,9 +84,7 @@ export async function getUserByOAuthId(
   providerId: string
 ): Promise<OAuthUserRow | null> {
   const result = await query<OAuthUserRow>(
-    `SELECT id, email, username, password_hash, is_instance_admin,
-            oauth_provider, oauth_provider_id, onboarding_completed
-     FROM users WHERE oauth_provider = $1 AND oauth_provider_id = $2`,
+    `SELECT ${USER_COLUMNS} FROM users WHERE oauth_provider = $1 AND oauth_provider_id = $2`,
     [provider, providerId]
   );
   return result.rows[0] ?? null;
@@ -90,9 +92,7 @@ export async function getUserByOAuthId(
 
 export async function getUserByEmailForOAuth(email: string): Promise<OAuthUserRow | null> {
   const result = await query<OAuthUserRow>(
-    `SELECT id, email, username, password_hash, is_instance_admin,
-            oauth_provider, oauth_provider_id, onboarding_completed
-     FROM users WHERE email = $1`,
+    `SELECT ${USER_COLUMNS} FROM users WHERE email = $1`,
     [email.toLowerCase()]
   );
   return result.rows[0] ?? null;
@@ -100,9 +100,7 @@ export async function getUserByEmailForOAuth(email: string): Promise<OAuthUserRo
 
 export async function getUserByUsernameForOAuth(username: string): Promise<OAuthUserRow | null> {
   const result = await query<OAuthUserRow>(
-    `SELECT id, email, username, password_hash, is_instance_admin,
-            oauth_provider, oauth_provider_id, onboarding_completed
-     FROM users WHERE LOWER(username) = LOWER($1)`,
+    `SELECT ${USER_COLUMNS} FROM users WHERE LOWER(username) = LOWER($1)`,
     [username]
   );
   return result.rows[0] ?? null;
@@ -119,7 +117,7 @@ export async function linkOAuthToUser(
   );
 }
 
-export async function createOAuthUser(params: {
+export async function createOAuthUser(db: Queryable, params: {
   username: string;
   email: string | null;
   oauthProvider: string;
@@ -127,19 +125,18 @@ export async function createOAuthUser(params: {
   isInstanceAdmin: boolean;
 }): Promise<OAuthUserRow> {
   const { username, email, oauthProvider, oauthProviderId, isInstanceAdmin } = params;
-  const result = await query<OAuthUserRow>(
+  const result = await db.query<OAuthUserRow>(
     `INSERT INTO users (username, email, oauth_provider, oauth_provider_id, is_instance_admin, email_verified)
      VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, email, username, password_hash, is_instance_admin,
-               oauth_provider, oauth_provider_id, onboarding_completed`,
+     RETURNING ${USER_COLUMNS}`,
     [username, email ? email.toLowerCase() : null, oauthProvider, oauthProviderId, isInstanceAdmin, !!email]
   );
   return result.rows[0];
 }
 
-export async function hasAnyUsers(): Promise<boolean> {
-  const result = await query<{ count: string }>('SELECT COUNT(*)::text as count FROM users');
-  return parseInt(result.rows[0]?.count ?? '0', 10) > 0;
+export async function getUserById(id: number): Promise<OAuthUserRow | null> {
+  const result = await query<OAuthUserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [id]);
+  return result.rows[0] ?? null;
 }
 
 export async function updateLastLogin(userId: number): Promise<void> {
@@ -261,5 +258,3 @@ export async function deleteOAuthProviderRow(id: number): Promise<boolean> {
   const result = await query('DELETE FROM oauth_providers WHERE id = $1', [id]);
   return (result.rowCount ?? 0) > 0;
 }
-
-export { transaction };

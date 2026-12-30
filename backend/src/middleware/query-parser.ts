@@ -3,6 +3,7 @@
  */
 
 import { ValidationError } from './error-handler.js';
+import { validateDate } from './validation.js';
 import type { DateRangeParams } from '../types/api.js';
 import { parsePaginationParams } from '../types/api.js';
 import type { ParsedQs } from 'qs';
@@ -20,10 +21,7 @@ export function parseDateRange(query: ParsedQs): DateRangeParams {
     undefined;
 
   if (start) {
-    if (!isValidDateString(start)) {
-      throw new ValidationError('start_date must be in YYYY-MM-DD format');
-    }
-    params.start_date = start;
+    params.start_date = validateDate(start, 'start_date');
   }
 
   const endVal = query.end_date;
@@ -33,10 +31,7 @@ export function parseDateRange(query: ParsedQs): DateRangeParams {
     undefined;
 
   if (end) {
-    if (!isValidDateString(end)) {
-      throw new ValidationError('end_date must be in YYYY-MM-DD format');
-    }
-    params.end_date = end;
+    params.end_date = validateDate(end, 'end_date');
   }
 
   // Validate range if both are provided
@@ -50,19 +45,6 @@ export function parseDateRange(query: ParsedQs): DateRangeParams {
   }
 
   return params;
-}
-
-/**
- * Validate date string format
- */
-function isValidDateString(value: string): boolean {
-  const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-  if (!dateRegex.test(value)) {
-    return false;
-  }
-  
-  const date = new Date(value);
-  return !isNaN(date.getTime());
 }
 
 /**

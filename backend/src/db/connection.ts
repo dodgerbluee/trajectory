@@ -1,11 +1,13 @@
 import pg from 'pg';
-import dotenv from 'dotenv';
+import 'dotenv/config';
 
-dotenv.config();
+const { Pool, types } = pg;
 
-const { Pool } = pg;
+// A DATE is a calendar day. pg would turn it into local midnight, which prints as
+// the day before in any timezone east of UTC, so keep it as 'YYYY-MM-DD'.
+types.setTypeParser(types.builtins.DATE, (value) => value);
 
-const appTimezone = process.env.TZ || 'UTC';
+const appTimezone = process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 const dbConfig = {
   connectionString: process.env.DATABASE_URL,
@@ -82,6 +84,9 @@ export async function closePool(): Promise<void> {
   await pool.end();
   console.log('Database pool closed');
 }
+
+/** Anything that can run a query: the pool, or a client inside a transaction. */
+export type Queryable = Pick<pg.Pool, 'query'>;
 
 export async function query<T extends pg.QueryResultRow = pg.QueryResultRow>(
   text: string,

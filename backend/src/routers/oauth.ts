@@ -5,16 +5,14 @@
 
 import express from 'express';
 import type { Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
-import { asyncHandler, BadRequestError, UnauthorizedError } from '../middleware/error-handler.js';
+import { asyncHandler, AppError, BadRequestError, ForbiddenError, UnauthorizedError } from '../middleware/error-handler.js';
+import { createAuthLimiters } from '../middleware/rate-limit.js';
 import { createResponse } from '../types/api.js';
-import {
-  generateAccessToken,
-  generateRefreshToken,
-  hashToken,
-  verifyPassword,
-} from '../features/auth/service/auth.js';
-import { query } from '../db/connection.js';
+import { transaction } from '../db/connection.js';
+import { signLinkToken, verifyLinkToken, type LinkToken } from '../features/auth/service/auth.js';
+import { acceptsPassword } from '../features/auth/service/account-lock.js';
+import { hasAnyUsers, lockFirstUser } from '../features/auth/service/registration.js';
+import { createSession } from '../features/auth/service/sessions.js';
 import {
   BaseProvider,
   type NormalizedOAuthUser,
@@ -23,37 +21,36 @@ import {
   getProvider,
   getConfiguredProviders,
   getProviderSettings,
-  isOAuthEnabled,
   isLocalLoginAllowed,
 } from '../features/auth/service/oauth/index.js';
 import {
   createOAuthState,
   consumeOAuthState,
+  getUserById,
   getUserByOAuthId,
   getUserByEmailForOAuth,
   getUserByUsernameForOAuth,
   linkOAuthToUser,
   createOAuthUser,
-  hasAnyUsers,
   updateLastLogin,
   type OAuthUserRow,
 } from '../db/oauth.js';
 
 export const oauthRouter = express.Router();
 
-const LINK_TOKEN_ISSUER = 'trajectory';
-const LINK_TOKEN_AUDIENCE = 'trajectory-oauth-link';
-const LINK_TOKEN_SECRET =
-  process.env.JWT_SECRET || process.env.JWT_REFRESH_SECRET || 'change-me-in-production';
+/** Ties a sign-in to the browser that started it, so a callback link sent to someone else is useless. */
+const STATE_COOKIE = 'trajectory_oauth_state';
+const STATE_COOKIE_PATH = '/api/auth/oauth';
 
-interface LinkTokenPayload {
-  purpose: 'oauth_link';
-  providerName: string;
-  oauthId: string;
-  oauthUsername: string;
-  oauthEmail: string | null;
-  targetUserId: number;
-  targetUsername: string;
+function readCookie(req: Request, name: string): string | null {
+  const pair = (req.headers.cookie ?? '').split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
+  return pair ? pair.slice(name.length + 1) : null;
+}
+
+/** The address the browser used. Forwarded headers only count when TRUST_PROXY is set. */
+function baseUrl(req: Request): string {
+  const forwardedHost = req.app.get('trust proxy') ? req.get('x-forwarded-host')?.split(',')[0].trim() : undefined;
+  return `${req.protocol}://${forwardedHost || req.get('host')}`;
 }
 
 /**
@@ -79,9 +76,6 @@ oauthRouter.get(
 oauthRouter.get(
   '/login',
   asyncHandler(async (req: Request, res: Response) => {
-    if (!isOAuthEnabled()) {
-      throw new BadRequestError('No OAuth providers are configured');
-    }
     const providerName = typeof req.query.provider === 'string' ? req.query.provider : '';
     if (!providerName) {
       throw new BadRequestError('Provider parameter is required');
@@ -95,9 +89,7 @@ oauthRouter.get(
     const state = BaseProvider.generateState();
     const nonce = BaseProvider.generateNonce();
 
-    const protocol = req.get('x-forwarded-proto') || req.protocol;
-    const host = req.get('x-forwarded-host') || req.get('host');
-    const callbackUrl = `${protocol}://${host}/api/auth/oauth/callback`;
+    const callbackUrl = `${baseUrl(req)}/api/auth/oauth/callback`;
 
     await createOAuthState(state, codeVerifier, nonce, callbackUrl, providerName);
 
@@ -108,6 +100,13 @@ oauthRouter.get(
       redirectUri: callbackUrl,
     });
 
+    res.cookie(STATE_COOKIE, state, {
+      httpOnly: true,
+      secure: req.secure,
+      sameSite: 'lax',
+      path: STATE_COOKIE_PATH,
+      maxAge: 10 * 60 * 1000,
+    });
     res.redirect(authorizationUrl);
   })
 );
@@ -120,9 +119,7 @@ oauthRouter.get(
 oauthRouter.get(
   '/callback',
   asyncHandler(async (req: Request, res: Response) => {
-    const protocol = req.get('x-forwarded-proto') || req.protocol;
-    const host = req.get('x-forwarded-host') || req.get('host');
-    const frontendBase = `${protocol}://${host}`;
+    const frontendBase = baseUrl(req);
     const completeUrl = `${frontendBase}/auth/oauth/complete`;
 
     const redirectError = (msg: string): void => {
@@ -152,7 +149,9 @@ oauthRouter.get(
       return;
     }
 
-    const stored = await consumeOAuthState(state);
+    const startedHere = readCookie(req, STATE_COOKIE) === state;
+    res.clearCookie(STATE_COOKIE, { path: STATE_COOKIE_PATH });
+    const stored = startedHere ? await consumeOAuthState(state) : null;
     if (!stored) {
       redirectError('Invalid or expired login session. Please try again.');
       return;
@@ -187,19 +186,10 @@ oauthRouter.get(
       const result = await resolveOAuthUser(providerName, normalizedUser);
 
       if ('linkRequired' in result) {
-        const linkPayload: LinkTokenPayload = {
-          purpose: 'oauth_link',
+        const linkToken = signLinkToken({
           providerName,
           oauthId: normalizedUser.id,
-          oauthUsername: normalizedUser.username,
-          oauthEmail: normalizedUser.email,
           targetUserId: result.existingUser.id,
-          targetUsername: result.existingUser.username,
-        };
-        const linkToken = jwt.sign(linkPayload, LINK_TOKEN_SECRET, {
-          expiresIn: '5m',
-          issuer: LINK_TOKEN_ISSUER,
-          audience: LINK_TOKEN_AUDIENCE,
         });
         const params = new URLSearchParams({
           linkRequired: 'true',
@@ -210,13 +200,7 @@ oauthRouter.get(
         return;
       }
 
-      const accessToken = generateAccessToken(result.id, result.email ?? '');
-      const refreshToken = generateRefreshToken(result.id, result.email ?? '');
-      await query(
-        `INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent, ip_address)
-         VALUES ($1, $2, NOW() + INTERVAL '7 days', $3, $4)`,
-        [result.id, hashToken(refreshToken), req.get('user-agent') || null, req.ip]
-      );
+      const { accessToken, refreshToken } = await createSession(result, req);
       await updateLastLogin(result.id);
 
       // Short-lived cookies bridge the redirect flow. The frontend
@@ -243,6 +227,10 @@ oauthRouter.get(
 
       res.redirect(completeUrl);
     } catch (error: unknown) {
+      if (error instanceof AppError) {
+        redirectError(error.message);
+        return;
+      }
       const raw = error instanceof Error ? error.message : String(error);
       console.error('OAuth callback failed:', raw);
       let userMessage = 'Authentication failed. Please try again or contact your administrator.';
@@ -254,8 +242,6 @@ oauthRouter.get(
           'Sign-in verification failed. Please try again or contact your administrator.';
       } else if (raw.includes('SSO provider unavailable')) {
         userMessage = 'Sign-in service is currently unavailable. Please try again later.';
-      } else if (raw.startsWith('linked to a different SSO provider')) {
-        userMessage = raw;
       }
       redirectError(userMessage);
     }
@@ -269,67 +255,30 @@ oauthRouter.get(
  */
 oauthRouter.post(
   '/link',
+  createAuthLimiters(),
   asyncHandler(async (req: Request, res: Response) => {
     const { linkToken, password } = req.body as { linkToken?: unknown; password?: unknown };
     if (typeof linkToken !== 'string' || typeof password !== 'string' || !linkToken || !password) {
       throw new BadRequestError('Link token and password are required');
     }
 
-    let payload: LinkTokenPayload;
+    let link: LinkToken;
     try {
-      const decoded = jwt.verify(linkToken, LINK_TOKEN_SECRET, {
-        issuer: LINK_TOKEN_ISSUER,
-        audience: LINK_TOKEN_AUDIENCE,
-      });
-      if (typeof decoded === 'string' || (decoded as LinkTokenPayload).purpose !== 'oauth_link') {
-        throw new Error('Invalid link token');
-      }
-      payload = decoded as LinkTokenPayload;
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error && error.name === 'TokenExpiredError'
-          ? 'This linking session has expired. Please try signing in with SSO again.'
-          : 'Invalid linking session. Please try signing in with SSO again.';
-      throw new BadRequestError(message);
+      link = verifyLinkToken(linkToken);
+    } catch {
+      throw new BadRequestError('This linking session has expired. Please try signing in with SSO again.');
     }
 
-    const user = await getUserByUsernameForOAuth(payload.targetUsername);
-    if (!user || user.id !== payload.targetUserId) {
-      throw new BadRequestError('User account not found');
-    }
-    if (!user.password_hash) {
-      throw new BadRequestError('Account cannot be linked: no password is set');
-    }
-
-    const passwordValid = await verifyPassword(password, user.password_hash);
-    if (!passwordValid) {
+    const user = await getUserById(link.targetUserId);
+    // Passwords are saved without surrounding spaces, so compare the same way.
+    if (!user || !(await acceptsPassword(user, password.trim()))) {
       throw new UnauthorizedError('Incorrect password');
     }
-
-    await linkOAuthToUser(user.id, payload.providerName, payload.oauthId);
-
-    const accessToken = generateAccessToken(user.id, user.email ?? '');
-    const refreshToken = generateRefreshToken(user.id, user.email ?? '');
-    await query(
-      `INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent, ip_address)
-       VALUES ($1, $2, NOW() + INTERVAL '7 days', $3, $4)`,
-      [user.id, hashToken(refreshToken), req.get('user-agent') || null, req.ip]
-    );
+    await linkOAuthToUser(user.id, link.providerName, link.oauthId);
+    const tokens = await createSession(user, req);
     await updateLastLogin(user.id);
 
-    res.json(
-      createResponse({
-        user: {
-          id: user.id,
-          email: user.email,
-          username: user.username,
-          isInstanceAdmin: user.is_instance_admin,
-          onboardingCompleted: user.onboarding_completed,
-        },
-        accessToken,
-        refreshToken,
-      })
-    );
+    res.json(createResponse({ user: toResolved(user), ...tokens }));
   })
 );
 
@@ -347,87 +296,54 @@ interface LinkRequiredResult {
 }
 
 /**
- * Resolve an OAuth identity to a local user.
+ * Resolve an SSO identity to a local user.
  *
- * Order:
- *   1. Linked OAuth identity → return user.
- *   2. Email match: if the existing user has no password, link silently.
- *      If they have a different OAuth provider, error. Otherwise → link required.
- *   3. Username match: same logic as email.
- *   4. No match → auto-register (if enabled). First user becomes instance admin.
+ *   1. Already linked: that user.
+ *   2. An account with the same email or username exists: never link it on the
+ *      provider's word alone. Its owner confirms with the account's password.
+ *   3. Otherwise create an account, if the provider allows it.
  */
-async function resolveOAuthUser(
+export async function resolveOAuthUser(
   providerName: string,
-  normalizedUser: NormalizedOAuthUser
+  identity: NormalizedOAuthUser
 ): Promise<ResolvedOAuthUser | LinkRequiredResult> {
-  const existingByOAuth = await getUserByOAuthId(providerName, normalizedUser.id);
-  if (existingByOAuth) {
-    return toResolved(existingByOAuth);
-  }
+  const linked = await getUserByOAuthId(providerName, identity.id);
+  if (linked) return toResolved(linked);
 
-  if (normalizedUser.email) {
-    const existingByEmail = await getUserByEmailForOAuth(normalizedUser.email);
-    if (existingByEmail) {
-      if (existingByEmail.oauth_provider && existingByEmail.oauth_provider !== providerName) {
-        throw new Error(
-          `This email is already linked to a different SSO provider (${existingByEmail.oauth_provider}). Please sign in with that provider instead.`
-        );
-      }
-      if (existingByEmail.password_hash) {
-        return {
-          linkRequired: true,
-          existingUser: { id: existingByEmail.id, username: existingByEmail.username },
-        };
-      }
-      await linkOAuthToUser(existingByEmail.id, providerName, normalizedUser.id);
-      return toResolved({
-        ...existingByEmail,
-        oauth_provider: providerName,
-        oauth_provider_id: normalizedUser.id,
-      });
-    }
-  }
-
-  const existingByUsername = await getUserByUsernameForOAuth(normalizedUser.username);
-  if (existingByUsername) {
-    if (existingByUsername.password_hash) {
-      return {
-        linkRequired: true,
-        existingUser: { id: existingByUsername.id, username: existingByUsername.username },
-      };
-    }
-    if (
-      existingByUsername.oauth_provider &&
-      existingByUsername.oauth_provider !== providerName
-    ) {
-      throw new Error(
-        'An account with this username already exists and is linked to a different SSO provider. Please contact your administrator.'
+  const existing =
+    (identity.email ? await getUserByEmailForOAuth(identity.email) : null) ??
+    (await getUserByUsernameForOAuth(identity.username));
+  if (existing) {
+    // An account linked before may be linked again: providers give out new ids after a reinstall.
+    if (!existing.password_hash) {
+      throw new ForbiddenError(
+        'An account with this email or username already uses another sign-in. Ask your administrator to set a password for it, then try again.'
       );
     }
-    await linkOAuthToUser(existingByUsername.id, providerName, normalizedUser.id);
-    return toResolved({
-      ...existingByUsername,
-      oauth_provider: providerName,
-      oauth_provider_id: normalizedUser.id,
+    return { linkRequired: true, existingUser: { id: existing.id, username: existing.username } };
+  }
+
+  if (!getProviderSettings(providerName).autoRegister) {
+    throw new ForbiddenError('There is no account for you here yet. Ask your administrator to create one.');
+  }
+
+  return transaction(async (db) => {
+    await lockFirstUser(db);
+    const isFirstUser = !(await hasAnyUsers(db));
+    // Whoever signs in first would become the admin, so ask for proof of access to the
+    // server. Without password sign-in there is no other way to create that account.
+    if (isFirstUser && isLocalLoginAllowed()) {
+      throw new ForbiddenError('Create the first account with the setup code from the server log, then use SSO.');
+    }
+    const created = await createOAuthUser(db, {
+      username: identity.username,
+      email: identity.email,
+      oauthProvider: providerName,
+      oauthProviderId: identity.id,
+      isInstanceAdmin: isFirstUser,
     });
-  }
-
-  const settings = getProviderSettings(providerName);
-  if (!settings.autoRegister) {
-    throw new Error(
-      'No account found for this identity. Please contact your administrator to create an account.'
-    );
-  }
-
-  const isFirstUser = !(await hasAnyUsers());
-  const created = await createOAuthUser({
-    username: normalizedUser.username,
-    email: normalizedUser.email,
-    oauthProvider: providerName,
-    oauthProviderId: normalizedUser.id,
-    isInstanceAdmin: isFirstUser,
+    return toResolved(created);
   });
-  return toResolved(created);
 }
 
 function toResolved(row: OAuthUserRow): ResolvedOAuthUser {

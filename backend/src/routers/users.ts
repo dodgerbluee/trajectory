@@ -5,8 +5,9 @@
  */
 
 import { Router, Response, NextFunction } from 'express';
-import { query } from '../db/connection.js';
+import { query, transaction } from '../db/connection.js';
 import { authenticate, requireInstanceAdmin, type AuthRequest } from '../middleware/auth.js';
+import { endUserSessions } from '../features/auth/service/sessions.js';
 import { hashPassword, validatePasswordStrength } from '../features/auth/service/auth.js';
 import { NotFoundError, BadRequestError } from '../middleware/error-handler.js';
 import { validatePositiveInteger } from '../middleware/validation.js';
@@ -252,7 +253,7 @@ usersRouter.get('/:id', async (req: AuthRequest, res: Response, next: NextFuncti
 
 /**
  * POST /api/users/:id/change-password
- * Admin sets a new password for a user. Instance admin only. No plaintext in logs.
+ * Admin sets a new password for a user, which signs them out everywhere. Instance admin only.
  */
 usersRouter.post(
   '/:id/change-password',
@@ -272,7 +273,13 @@ usersRouter.post(
         throw new NotFoundError('User');
       }
       const passwordHash = await hashPassword(newPassword.trim());
-      await query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, id]);
+      await transaction(async (db) => {
+        await db.query(
+          'UPDATE users SET password_hash = $1, failed_login_attempts = 0, locked_until = NULL WHERE id = $2',
+          [passwordHash, id]
+        );
+        await endUserSessions(db, id);
+      });
       res.json(createResponse({ success: true }));
     } catch (error) {
       next(error);
@@ -303,7 +310,7 @@ usersRouter.put(
         throw new NotFoundError('User');
       }
 
-      if (value === false) {
+      if (value === false && existing.rows[0].is_instance_admin) {
         const adminCount = await query<{ count: string }>(
           'SELECT COUNT(*)::text as count FROM users WHERE is_instance_admin = true',
           []

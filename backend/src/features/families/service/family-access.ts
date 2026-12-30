@@ -1,9 +1,12 @@
 /**
- * Family-based access: people belong to a family; only family members can see a person's data.
- * For now: one family per user. Later: multiple users can be members of the same family.
+ * Family-based access. People belong to a family, and only that family's members
+ * can see them. Owners and parents can edit; read-only members can only look.
+ *
+ * Every route that touches a person's data goes through this file.
  */
 
 import { query } from '../../../db/connection.js';
+import { ForbiddenError, NotFoundError } from '../../../middleware/error-handler.js';
 
 /**
  * Return family IDs the user is a member of (for filtering people).
@@ -162,15 +165,32 @@ export async function canDeletePerson(userId: number, personId: number): Promise
 }
 
 /**
- * True if the user can export data (owner or parent in at least one family).
- * Read-only members cannot export.
+ * Throws 404 unless the user can see the person. `resource` names what they asked
+ * for, so the answer never reveals whether someone else's record exists.
  */
-export async function canExportData(userId: number): Promise<boolean> {
-  const result = await query<{ role: string }>(
-    `SELECT role FROM family_members WHERE user_id = $1 AND role IN ('owner', 'parent') LIMIT 1`,
+export async function requirePersonAccess(userId: number, personId: number | undefined, resource: string): Promise<void> {
+  if (personId === undefined || !(await canAccessPerson(userId, personId))) {
+    throw new NotFoundError(resource);
+  }
+}
+
+/** Like requirePersonAccess, and throws 403 if the user can see the person but not edit. */
+export async function requirePersonEdit(userId: number, personId: number | undefined, resource: string): Promise<void> {
+  await requirePersonAccess(userId, personId, resource);
+  if (!(await canEditPerson(userId, personId!))) {
+    throw new ForbiddenError('You have read-only access to this family.');
+  }
+}
+
+/** People whose records the user may export: those in families where they are an owner or parent. */
+export async function getExportablePersonIds(userId: number): Promise<number[]> {
+  const result = await query<{ id: number }>(
+    `SELECT p.id FROM people p
+     INNER JOIN family_members fm ON fm.family_id = p.family_id
+     WHERE fm.user_id = $1 AND fm.role IN ('owner', 'parent')`,
     [userId]
   );
-  return result.rows.length > 0;
+  return result.rows.map((row) => row.id);
 }
 
 /**

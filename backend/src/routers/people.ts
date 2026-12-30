@@ -5,7 +5,9 @@
 
 import express from 'express';
 import type { Response, NextFunction } from 'express';
-import { query } from '../db/connection.js';
+import { pool, query, transaction } from '../db/connection.js';
+import { deleteAuditHistory } from '../features/shared/service/audit.js';
+import { attachmentFilesOf, deleteFiles } from '../features/files/service/files.js';
 import type { PersonRow, CreatePersonInput, Gender } from '../types/database.js';
 import { NotFoundError, ValidationError, ForbiddenError } from '../middleware/error-handler.js';
 import {
@@ -13,12 +15,20 @@ import {
   validateOptionalString,
   validateDate,
   validateOptionalNumber,
+  validateWeightOunces,
   validatePositiveInteger,
 } from '../middleware/validation.js';
 import { parsePaginationParams } from '../middleware/query-parser.js';
 import { createResponse, createPaginatedResponse } from '../types/api.js';
 import { authenticate, type AuthRequest } from '../middleware/auth.js';
-import { getFamilyIdsForUser, getOrCreateDefaultFamilyForUser, canAccessPerson, canEditFamily, canEditPersonIdentity, canDeletePerson } from '../features/families/service/family-access.js';
+import {
+  getFamilyIdsForUser,
+  getOrCreateDefaultFamilyForUser,
+  requirePersonAccess,
+  canEditFamily,
+  canEditPersonIdentity,
+  canDeletePerson,
+} from '../features/families/service/family-access.js';
 import { measurementsRouter } from './measurements.js';
 import { medicalEventsRouter } from './medical-events.js';
 
@@ -26,21 +36,8 @@ export const peopleRouter = express.Router();
 
 peopleRouter.use(authenticate);
 
-async function requirePersonAccess(req: AuthRequest, _res: Response, next: NextFunction): Promise<void> {
-  try {
-    const personId = validatePositiveInteger(req.params.personId, 'personId');
-    if (!(await canAccessPerson(req.userId!, personId))) {
-      next(new NotFoundError('Person'));
-      return;
-    }
-    next();
-  } catch (e) {
-    next(e);
-  }
-}
-
-peopleRouter.use('/:personId/measurements', requirePersonAccess, measurementsRouter);
-peopleRouter.use('/:personId/medical-events', requirePersonAccess, medicalEventsRouter);
+peopleRouter.use('/:personId/measurements', measurementsRouter);
+peopleRouter.use('/:personId/medical-events', medicalEventsRouter);
 
 /**
  * GET /api/people
@@ -81,9 +78,7 @@ peopleRouter.get('/', async (req: AuthRequest, res: Response, next: NextFunction
 peopleRouter.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const id = validatePositiveInteger(req.params.id, 'id');
-    if (!(await canAccessPerson(req.userId!, id))) {
-      throw new NotFoundError('Person');
-    }
+    await requirePersonAccess(req.userId!, id, 'Person');
 
     const result = await query<PersonRow>(
       'SELECT * FROM people WHERE id = $1',
@@ -130,25 +125,18 @@ peopleRouter.post('/', async (req: AuthRequest, res: Response, next: NextFunctio
       name: validateRequired(req.body.name, 'name'),
       date_of_birth: validateDate(req.body.date_of_birth, 'date_of_birth'),
       gender: gender,
-      avatar: validateOptionalString(req.body.avatar),
       notes: validateOptionalString(req.body.notes),
       due_date: req.body.due_date ? validateDate(req.body.due_date, 'due_date') : null,
-      birth_weight: req.body.birth_weight !== undefined && req.body.birth_weight !== null
-        ? parseFloat(req.body.birth_weight)
-        : null,
-      birth_weight_ounces: req.body.birth_weight_ounces !== undefined && req.body.birth_weight_ounces !== null
-        ? validateOptionalNumber(req.body.birth_weight_ounces, 'birth_weight_ounces', 0, 15)
-        : null,
-      birth_height: req.body.birth_height !== undefined && req.body.birth_height !== null
-        ? parseFloat(req.body.birth_height)
-        : null,
+      birth_weight: validateOptionalNumber(req.body.birth_weight, 'birth_weight', 0),
+      birth_weight_ounces: validateWeightOunces(req.body.birth_weight_ounces),
+      birth_height: validateOptionalNumber(req.body.birth_height, 'birth_height', 0),
     };
 
     const result = await query<PersonRow>(
-      `INSERT INTO people (family_id, name, date_of_birth, gender, avatar, notes, due_date, birth_weight, birth_weight_ounces, birth_height)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `INSERT INTO people (family_id, name, date_of_birth, gender, notes, due_date, birth_weight, birth_weight_ounces, birth_height)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING *`,
-      [familyId, input.name, input.date_of_birth, input.gender, input.avatar, input.notes, input.due_date, input.birth_weight, input.birth_weight_ounces, input.birth_height]
+      [familyId, input.name, input.date_of_birth, input.gender, input.notes, input.due_date, input.birth_weight, input.birth_weight_ounces, input.birth_height]
     );
 
     res.status(201).json(createResponse(formatPersonForResponse(result.rows[0])));
@@ -164,9 +152,7 @@ peopleRouter.post('/', async (req: AuthRequest, res: Response, next: NextFunctio
 peopleRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const id = validatePositiveInteger(req.params.id, 'id');
-    if (!(await canAccessPerson(req.userId!, id))) {
-      throw new NotFoundError('Person');
-    }
+    await requirePersonAccess(req.userId!, id, 'Person');
     if (!(await canEditPersonIdentity(req.userId!, id))) {
       throw new ForbiddenError('You do not have permission to edit this person.');
     }
@@ -210,17 +196,12 @@ peopleRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunct
     }
 
     if (req.body.gender !== undefined) {
-      const gender = validateOptionalString(req.body.gender) as Gender | null;
-      if (gender && !['male', 'female'].includes(gender)) {
+      const gender = validateRequired(req.body.gender, 'gender') as Gender;
+      if (!['male', 'female'].includes(gender)) {
         throw new ValidationError('gender must be male or female');
       }
       updates.push(`gender = $${paramCount++}`);
       values.push(gender);
-    }
-
-    if (req.body.avatar !== undefined) {
-      updates.push(`avatar = $${paramCount++}`);
-      values.push(validateOptionalString(req.body.avatar));
     }
 
     if (req.body.notes !== undefined) {
@@ -240,7 +221,7 @@ peopleRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunct
 
     if (req.body.birth_weight_ounces !== undefined) {
       updates.push(`birth_weight_ounces = $${paramCount++}`);
-      values.push(validateOptionalNumber(req.body.birth_weight_ounces, 'birth_weight_ounces', 0, 15));
+      values.push(validateWeightOunces(req.body.birth_weight_ounces));
     }
 
     if (req.body.birth_height !== undefined) {
@@ -279,21 +260,24 @@ peopleRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunct
 peopleRouter.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const id = validatePositiveInteger(req.params.id, 'id');
-    if (!(await canAccessPerson(req.userId!, id))) {
-      throw new NotFoundError('Person');
-    }
+    await requirePersonAccess(req.userId!, id, 'Person');
     if (!(await canDeletePerson(req.userId!, id))) {
       throw new ForbiddenError('You do not have permission to delete this person.');
     }
 
-    const result = await query(
-      'DELETE FROM people WHERE id = $1 RETURNING id',
-      [id]
-    );
-
+    const files = await attachmentFilesOf(pool, { personId: id });
+    const result = await transaction(async (db) => {
+      const visits = await db.query<{ id: number }>('SELECT id FROM visits WHERE person_id = $1', [id]);
+      const illnesses = await db.query<{ id: number }>('SELECT id FROM illnesses WHERE person_id = $1', [id]);
+      await deleteAuditHistory(db, 'visit', visits.rows.map((row) => row.id));
+      await deleteAuditHistory(db, 'illness', illnesses.rows.map((row) => row.id));
+      return db.query<{ avatar: string | null }>('DELETE FROM people WHERE id = $1 RETURNING avatar', [id]);
+    });
     if (result.rows.length === 0) {
       throw new NotFoundError('Person');
     }
+    const { avatar } = result.rows[0];
+    await Promise.all([deleteFiles('attachment', files), deleteFiles('avatar', avatar ? [avatar] : [])]);
 
     res.status(204).send();
   } catch (error) {
@@ -317,11 +301,11 @@ function formatPersonForResponse(row: PersonRow) {
     family_id: row.family_id,
     user_id: row.user_id,
     name: row.name,
-    date_of_birth: row.date_of_birth.toISOString().split('T')[0],
+    date_of_birth: row.date_of_birth,
     gender: row.gender,
     avatar: row.avatar,
     notes: row.notes,
-    due_date: row.due_date ? row.due_date.toISOString().split('T')[0] : null,
+    due_date: row.due_date,
     birth_weight: parseDecimal(row.birth_weight),
     birth_weight_ounces: row.birth_weight_ounces,
     birth_height: parseDecimal(row.birth_height),
