@@ -2,7 +2,7 @@
  * Image-cropping pipeline shared by every avatar upload entry point.
  *
  * The pipeline:
- *   1. Convert HEIC/HEIF (iPhone, many Androids) to JPEG via heic2any (lazy-loaded).
+ *   1. Convert HEIC/HEIF (iPhone, many Androids) to JPEG (lazy-loaded).
  *   2. Decode through an Image element using URL.createObjectURL — universally
  *      compatible across Android browsers, no data-URL memory pressure.
  *   3. Validate decoded dimensions and downscale to MAX_SOURCE_DIM if needed,
@@ -28,13 +28,9 @@ export function isHeic(file: File): boolean {
 async function convertHeicIfNeeded(file: File): Promise<Blob> {
   if (!isHeic(file)) return file;
   try {
-    const { default: heic2any } = await import('heic2any');
-    const result = await heic2any({
-      blob: file,
-      toType: 'image/jpeg',
-      quality: 0.92,
-    });
-    return Array.isArray(result) ? result[0] : result;
+    // This build runs without eval, which the server's content security policy forbids
+    const { heicTo } = await import('heic-to/csp');
+    return await heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 });
   } catch (err) {
     console.error('[image-crop] HEIC conversion failed', err);
     throw new Error('Couldn’t convert this HEIC photo. Try a different image.');

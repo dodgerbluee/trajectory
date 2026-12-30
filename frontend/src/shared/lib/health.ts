@@ -195,6 +195,13 @@ export function formatAgeLong(dateOfBirth: string, on = todayKey()): string {
   return months < 24 ? plural(months, 'month') : `${Math.floor(months / 12)} years`;
 }
 
+/** 18 or older on the given day. */
+export function isAdult(dateOfBirth: string, on = todayKey()): boolean {
+  const birthday = parseDay(dateOfBirth);
+  birthday.setFullYear(birthday.getFullYear() + 18);
+  return toDayKey(birthday) <= on.split('T')[0];
+}
+
 // ---------------------------------------------------------------- Illness
 
 export const ILLNESS_LABELS: Record<IllnessType, string> = {
@@ -210,6 +217,13 @@ export const ILLNESS_LABELS: Record<IllnessType, string> = {
   hand_foot_mouth: 'Hand, foot and mouth',
   other: 'Other illness',
 };
+
+/** "101.2°F, cough" */
+export function illnessDetail(illness: Illness): string {
+  return [illness.temperature ? `${illness.temperature}°F` : '', illness.symptoms?.trim()]
+    .filter(Boolean)
+    .join(', ');
+}
 
 /** Lowercases the first letter unless the word is an acronym. */
 export function lowerFirst(text: string): string {

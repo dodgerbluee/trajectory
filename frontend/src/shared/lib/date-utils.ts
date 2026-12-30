@@ -1,16 +1,6 @@
-let appTimezone = 'UTC';
-
 export type DateFormat = 'MM/DD/YYYY' | 'DD/MM/YYYY' | 'YYYY-MM-DD';
 
 let currentDateFormat: DateFormat = 'MM/DD/YYYY';
-
-export function setAppTimezone(tz: string): void {
-  appTimezone = tz || 'UTC';
-}
-
-export function getAppTimezone(): string {
-  return appTimezone;
-}
 
 export function getDateFormat(): DateFormat {
   return currentDateFormat;
@@ -113,22 +103,6 @@ export function formatDateWithFormat(date: Date, format: DateFormat): string {
 }
 
 /**
- * Format date and time for display
- */
-export function formatDateTime(dateString: string): string {
-  const date = new Date(dateString);
-  return date.toLocaleString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: getAppTimezone(),
-  });
-}
-
-/**
  * True if dateString (YYYY-MM-DD) is after today (local date).
  */
 export function isFutureDate(dateString: string): boolean {
@@ -144,33 +118,15 @@ export function isFutureDate(dateString: string): boolean {
   return date.getTime() > today.getTime();
 }
 
-/**
- * True if visit's visit_date is in the future (appointment).
- */
-export function isFutureVisit(visit: { visit_date: string }): boolean {
-  return isFutureDate(visit.visit_date);
-}
-
-/**
- * Format date/time for display; never returns "Invalid Date".
- * Use for audit history and any external/API date values.
- */
-export function safeFormatDateTime(value: string | number | null | undefined): string {
-  if (value === null || value === undefined || value === '') {
-    return '—';
-  }
-  const date = new Date(value as string | number);
-  if (Number.isNaN(date.getTime())) {
-    return typeof value === 'string' ? value : String(value);
-  }
-  const formatted = date.toLocaleString('en-US', {
+/** "Nov 30, 2026, 9:30 AM" in the viewer's time zone, or the text as it came if it isn't a date. */
+export function formatDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-    hour12: true,
-    timeZone: getAppTimezone(),
   });
-  return formatted === 'Invalid Date' ? String(value) : formatted;
 }

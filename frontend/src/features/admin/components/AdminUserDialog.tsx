@@ -7,7 +7,7 @@ import LoadingSpinner from '@shared/components/LoadingSpinner';
 import PasswordField from '@shared/components/PasswordField';
 import SettingRow from '@shared/components/SettingRow';
 import type { Notify } from '@shared/hooks';
-import { adminUsersApi } from '@lib/api-client';
+import { adminUsersApi, errorMessage } from '@lib/api';
 import { formatDateTime } from '@lib/date-utils';
 import type { AdminUserDetail } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
@@ -18,9 +18,6 @@ interface AdminUserDialogProps {
   onChanged: () => void;
   onClose: () => void;
 }
-
-const messageOf = (err: unknown, fallback: string) =>
-  err instanceof Error && err.message ? err.message : fallback;
 
 function AdminUserDialog({ userId, notify, onChanged, onClose }: AdminUserDialogProps) {
   const [user, setUser] = useState<AdminUserDetail | null>(null);
@@ -53,7 +50,7 @@ function AdminUserDialog({ userId, notify, onChanged, onClose }: AdminUserDialog
       notify(data.is_instance_admin ? `${name} is now an administrator` : `${name} is no longer an administrator`);
       onChanged();
     } catch (err) {
-      notify(messageOf(err, 'Could not change it'), 'error');
+      notify(errorMessage(err, 'Could not change it'), 'error');
     } finally {
       setSaving(false);
     }
@@ -115,7 +112,7 @@ function PasswordForm({ onSave, onCancel }: { onSave: (password: string) => Prom
     try {
       await onSave(password);
     } catch (err) {
-      setError(messageOf(err, 'Could not set the password'));
+      setError(errorMessage(err, 'Could not set the password'));
       setSaving(false);
     }
   };

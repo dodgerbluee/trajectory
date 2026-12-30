@@ -1,15 +1,10 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  useCallback,
-  ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useNotify } from '@shared/hooks';
+import type { UserPreferences } from '@shared/types/api';
+import { parseAccent, type Accent } from '@lib/accents';
+import { accountApi } from '@lib/api';
+import { setDateFormat as formatDatesAs, type DateFormat } from '@lib/date-utils';
 import { useAuth } from './AuthContext';
-import { preferencesApi } from '../shared/lib/api-client';
-import { parseAccent, type Accent } from '../shared/lib/accents';
-import { setDateFormat as setDateFormatInUtils, type DateFormat } from '../shared/lib/date-utils';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -20,11 +15,7 @@ interface PreferencesContextType {
   setTheme: (theme: ThemePreference) => void;
   setAccent: (accent: Accent) => void;
   setDateFormat: (format: DateFormat) => void;
-  isLoading: boolean;
 }
-
-const DEFAULT_THEME: ThemePreference = 'system';
-const DEFAULT_DATE_FORMAT: DateFormat = 'MM/DD/YYYY';
 
 const STORAGE_THEME = 'theme';
 const STORAGE_ACCENT = 'accent';
@@ -32,112 +23,98 @@ const STORAGE_DATE_FORMAT = 'dateFormat';
 
 const PreferencesContext = createContext<PreferencesContextType | undefined>(undefined);
 
-function parseTheme(v: string): ThemePreference {
-  if (v === 'light' || v === 'dark' || v === 'system') return v;
-  return DEFAULT_THEME;
+function parseTheme(value: string | null): ThemePreference {
+  return value === 'light' || value === 'dark' ? value : 'system';
 }
 
-function parseDateFormat(v: string): DateFormat {
-  if (v === 'MM/DD/YYYY' || v === 'DD/MM/YYYY' || v === 'YYYY-MM-DD') return v;
-  return DEFAULT_DATE_FORMAT;
+function parseDateFormat(value: string | null): DateFormat {
+  return value === 'DD/MM/YYYY' || value === 'YYYY-MM-DD' ? value : 'MM/DD/YYYY';
 }
 
+/** Kept on the device so they apply before the server answers, and on the account for other devices. */
 export function PreferencesProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
-  const [theme, setThemeState] = useState<ThemePreference>(() =>
-    parseTheme(localStorage.getItem(STORAGE_THEME) ?? DEFAULT_THEME)
-  );
-  const [accent, setAccentState] = useState<Accent>(() =>
-    parseAccent(localStorage.getItem(STORAGE_ACCENT))
-  );
-  const [dateFormat, setDateFormatState] = useState<DateFormat>(() =>
-    parseDateFormat(localStorage.getItem(STORAGE_DATE_FORMAT) ?? DEFAULT_DATE_FORMAT)
-  );
-  const [isLoading, setIsLoading] = useState(!!user);
+  const userId = useAuth().user?.id;
+  const [notify, notice] = useNotify();
+  const [theme, setThemeState] = useState(() => parseTheme(localStorage.getItem(STORAGE_THEME)));
+  const [accent, setAccentState] = useState(() => parseAccent(localStorage.getItem(STORAGE_ACCENT)));
+  const [dateFormat, setDateFormatState] = useState(() => {
+    const format = parseDateFormat(localStorage.getItem(STORAGE_DATE_FORMAT));
+    formatDatesAs(format);
+    return format;
+  });
 
-  // When logged in, fetch preferences and sync to date-utils
+  const applyTheme = useCallback((value: ThemePreference) => {
+    localStorage.setItem(STORAGE_THEME, value);
+    setThemeState(value);
+  }, []);
+  const applyAccent = useCallback((value: Accent) => {
+    localStorage.setItem(STORAGE_ACCENT, value);
+    setAccentState(value);
+  }, []);
+  const applyDateFormat = useCallback((value: DateFormat) => {
+    localStorage.setItem(STORAGE_DATE_FORMAT, value);
+    // Before rendering again, because formatting functions read it from there
+    formatDatesAs(value);
+    setDateFormatState(value);
+  }, []);
+
   useEffect(() => {
-    if (!user) {
-      setIsLoading(false);
-      setDateFormatInUtils(dateFormat);
-      return;
-    }
-    let cancelled = false;
-    setIsLoading(true);
-    preferencesApi
-      .get()
-      .then((res) => {
-        if (cancelled) return;
-        const t = parseTheme(res.data.theme);
-        const df = parseDateFormat(res.data.date_format);
-        setThemeState(t);
-        setDateFormatState(df);
-        setDateFormatInUtils(df);
+    if (userId === undefined) return;
+    let current = true;
+    accountApi
+      .getPreferences()
+      .then(({ data }) => {
+        if (!current) return;
+        applyTheme(parseTheme(data.theme));
+        applyDateFormat(parseDateFormat(data.date_format));
         const picked = localStorage.getItem(STORAGE_ACCENT);
-        if (res.data.accent) {
-          const a = parseAccent(res.data.accent);
-          setAccentState(a);
-          localStorage.setItem(STORAGE_ACCENT, a);
-        } else if (picked) {
-          // Picked back when the color was only kept on the device.
-          preferencesApi.update({ accent: parseAccent(picked) }).catch(() => {});
-        }
+        if (data.accent) applyAccent(parseAccent(data.accent));
+        // Picked before the account could remember it
+        else if (picked) return accountApi.updatePreferences({ accent: parseAccent(picked) });
       })
       .catch(() => {
-        if (!cancelled) setDateFormatInUtils(dateFormat);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        // The ones on this device still apply
       });
     return () => {
-      cancelled = true;
+      current = false;
     };
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- only refetch when user identity changes
+  }, [userId, applyTheme, applyAccent, applyDateFormat]);
 
-  // Keep date-utils in sync whenever dateFormat changes (e.g. from Settings)
-  useEffect(() => {
-    setDateFormatInUtils(dateFormat);
-  }, [dateFormat]);
-
-  const setTheme = useCallback(
-    (newTheme: ThemePreference) => {
-      setThemeState(newTheme);
-      localStorage.setItem(STORAGE_THEME, newTheme);
-      if (user) {
-        preferencesApi.update({ theme: newTheme }).catch(() => {});
-      }
+  const save = useCallback(
+    (changes: Partial<UserPreferences>) => {
+      if (userId === undefined) return;
+      accountApi
+        .updatePreferences(changes)
+        .catch(() => notify('Could not save that to your account. It only changed on this device.', 'error'));
     },
-    [user]
+    [userId, notify]
   );
 
-  const setAccent = useCallback(
-    (newAccent: Accent) => {
-      setAccentState(newAccent);
-      localStorage.setItem(STORAGE_ACCENT, newAccent);
-      if (user) {
-        preferencesApi.update({ accent: newAccent }).catch(() => {});
-      }
-    },
-    [user]
-  );
-
-  const setDateFormat = useCallback(
-    (newFormat: DateFormat) => {
-      setDateFormatState(newFormat);
-      setDateFormatInUtils(newFormat);
-      localStorage.setItem(STORAGE_DATE_FORMAT, newFormat);
-      if (user) {
-        preferencesApi.update({ date_format: newFormat }).catch(() => {});
-      }
-    },
-    [user]
+  const value = useMemo<PreferencesContextType>(
+    () => ({
+      theme,
+      accent,
+      dateFormat,
+      setTheme: (next) => {
+        applyTheme(next);
+        save({ theme: next });
+      },
+      setAccent: (next) => {
+        applyAccent(next);
+        save({ accent: next });
+      },
+      setDateFormat: (next) => {
+        applyDateFormat(next);
+        save({ date_format: next });
+      },
+    }),
+    [theme, accent, dateFormat, applyTheme, applyAccent, applyDateFormat, save]
   );
 
   return (
-    <PreferencesContext.Provider
-      value={{ theme, accent, dateFormat, setTheme, setAccent, setDateFormat, isLoading }}
-    >
+    <PreferencesContext.Provider value={value}>
       {children}
+      {notice}
     </PreferencesContext.Provider>
   );
 }

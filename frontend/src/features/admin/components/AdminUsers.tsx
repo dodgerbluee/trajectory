@@ -4,7 +4,7 @@ import ErrorMessage from '@shared/components/ErrorMessage';
 import InitialAvatar from '@shared/components/InitialAvatar';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import { useNotify } from '@shared/hooks';
-import { adminUsersApi } from '@lib/api-client';
+import { adminUsersApi } from '@lib/api';
 import { formatDateTime } from '@lib/date-utils';
 import type { AdminUser } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';

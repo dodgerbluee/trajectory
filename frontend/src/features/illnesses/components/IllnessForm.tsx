@@ -35,7 +35,7 @@ interface IllnessFormProps {
 function IllnessForm({ personId, illness, saveLabel, saving, onSave, onCancel, intro }: IllnessFormProps) {
   const { visits } = useHealthData();
   const [problem, setProblem] = useState<string | null>(null);
-  const [value, setValue] = useState<IllnessPayload>(() => ({
+  const [initial] = useState<IllnessPayload>(() => ({
     illness_types: illness?.illness_types ?? [],
     start_date: illness?.start_date.split('T')[0] ?? todayKey(),
     end_date: illness?.end_date?.split('T')[0] ?? null,
@@ -45,6 +45,7 @@ function IllnessForm({ personId, illness, saveLabel, saving, onSave, onCancel, i
     visit_id: illness?.visit_id ?? null,
     notes: illness?.notes ?? null,
   }));
+  const [value, setValue] = useState(initial);
   const set = (patch: Partial<IllnessPayload>) => {
     setProblem(null);
     setValue((v) => ({ ...v, ...patch }));
@@ -126,7 +127,7 @@ function IllnessForm({ personId, illness, saveLabel, saving, onSave, onCancel, i
           />
         </section>
       </div>
-      <SavePanel label={saveLabel} saving={saving} onCancel={onCancel} problem={problem} />
+      <SavePanel label={saveLabel} changed={JSON.stringify(value) !== JSON.stringify(initial)} saving={saving} onCancel={onCancel} problem={problem} />
     </form>
   );
 }

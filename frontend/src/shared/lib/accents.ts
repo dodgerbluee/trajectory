@@ -12,7 +12,7 @@ export const ACCENTS = [
 
 export type Accent = (typeof ACCENTS)[number]['id'];
 
-export const DEFAULT_ACCENT: Accent = 'indigo';
+const DEFAULT_ACCENT: Accent = 'indigo';
 
 export function parseAccent(value: string | null): Accent {
   return ACCENTS.find((a) => a.id === value)?.id ?? DEFAULT_ACCENT;

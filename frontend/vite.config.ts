@@ -1,7 +1,8 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import { resolve } from 'path';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { API_CACHE, IMAGE_CACHE } from './src/shared/lib/cache-names';
 
 export default defineConfig({
   plugins: [
@@ -67,6 +68,8 @@ export default defineConfig({
       workbox: {
         // Precache the app shell (HTML, JS, CSS, fonts, icons).
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
+        // 3 MB that only someone picking a HEIC photo needs
+        globIgnores: ['**/heic-to-*.js'],
         // Allow precaching the lazy-loaded route chunks too.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // SPA navigation fallback so deep links work offline.
@@ -77,37 +80,36 @@ export default defineConfig({
         // registration, the new SW must wait for the user to confirm the
         // refresh so in-progress work is preserved.
         runtimeCaching: [
-          // Read-only API GETs for core entities — stale-while-revalidate
-          // gives instant offline reads while refreshing in the background.
+          // The network first, because the pages reload right after a save. The
+          // cache is for when there is no connection. Error answers pass through.
           {
             urlPattern: ({ url, request }) =>
               request.method === 'GET' &&
-              /^\/api\/(people|visits|illnesses|measurements|families)(\/|\?|$)/.test(
-                url.pathname,
-              ),
-            handler: 'StaleWhileRevalidate',
+              /^\/api\/(people|visits|illnesses|families)(\/|$)/.test(url.pathname),
+            handler: 'NetworkFirst',
             options: {
-              cacheName: 'api-core-entities',
+              cacheName: API_CACHE,
+              networkTimeoutSeconds: 10,
               expiration: {
                 maxEntries: 200,
                 maxAgeSeconds: 60 * 60 * 24 * 7, // 7 days
               },
-              cacheableResponse: { statuses: [0, 200] },
+              cacheableResponse: { statuses: [200] },
             },
           },
-          // Avatar/attachment images — cache-first, opaque-OK.
+          // Photos and attachments never change under the same address.
           {
             urlPattern: ({ url, request }) =>
               request.method === 'GET' &&
               /^\/api\/(avatars|attachments)\//.test(url.pathname),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'api-images',
+              cacheName: IMAGE_CACHE,
               expiration: {
                 maxEntries: 300,
                 maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
               },
-              cacheableResponse: { statuses: [0, 200] },
+              cacheableResponse: { statuses: [200] },
             },
           },
         ],

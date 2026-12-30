@@ -1,0 +1,51 @@
+import type { SsoProvider, User } from '../../types/api';
+import { getRefreshToken } from '../session';
+import { json, request, requestPublic } from './http';
+
+export interface Session {
+  user: User;
+  accessToken: string;
+  refreshToken: string;
+}
+
+export interface RegisterInput {
+  username: string;
+  email: string;
+  password: string;
+  /** For the first account on a new server. */
+  registrationCode?: string;
+  /** Lets someone in while registration is closed. */
+  inviteToken?: string;
+}
+
+/** Signing in and up, and the account's own username and password. */
+export const authApi = {
+  login: (username: string, password: string) =>
+    requestPublic<Session>('/api/auth/login', json('POST', { username, password })),
+  register: (input: RegisterInput) => requestPublic<Session & { family: { family_name: string } | null }>('/api/auth/register', json('POST', input)),
+  logout: (refreshToken: string) => requestPublic<void>('/api/auth/logout', json('POST', { refreshToken })),
+
+  getRegistrationStatus: () =>
+    requestPublic<{ requiresCode: boolean; registrationOpen: boolean }>(
+      '/api/auth/registration-code-required'
+    ),
+  /** Prints the setup code in the server log again. */
+  announceRegistrationCode: () =>
+    requestPublic<void>('/api/auth/generate-registration-code', { method: 'POST' }),
+  verifyRegistrationCode: (registrationCode: string) =>
+    requestPublic<void>('/api/auth/verify-registration-code', json('POST', { registrationCode })),
+
+  getSsoProviders: () =>
+    requestPublic<{ providers: SsoProvider[]; allowLocalLogin: boolean }>('/api/auth/oauth/providers'),
+  linkSsoAccount: (linkToken: string, password: string) =>
+    requestPublic<Session>('/api/auth/oauth/link', json('POST', { linkToken, password })),
+
+  getMe: () => request<User>('/api/auth/me'),
+  updateUsername: (newUsername: string, currentPassword: string) =>
+    request<void>('/api/auth/update-username', json('PUT', { newUsername, currentPassword })),
+  /** Signs out every other session. The refresh token says which one this is. */
+  updatePassword: (currentPassword: string, newPassword: string) =>
+    request<void>('/api/auth/update-password', () =>
+      json('PUT', { currentPassword, newPassword, refreshToken: getRefreshToken() })
+    ),
+};

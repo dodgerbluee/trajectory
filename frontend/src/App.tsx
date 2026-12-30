@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { Layout } from './app/components';
+import { useAuth } from './contexts/AuthContext';
 import ErrorBoundary from './shared/components/ErrorBoundary';
 import LoadingSpinner from './shared/components/LoadingSpinner';
 import AdminRoute from './features/auth/components/AdminRoute';
@@ -32,8 +33,9 @@ const AdminPage = lazy(() => import('./features/admin/pages/AdminPage'));
 const NotFoundPage = lazy(() => import('./app/errors/pages/NotFoundPage'));
 
 function LayoutRoute() {
+  // The key starts afresh when someone else signs in, so nothing loaded before is shown to them
   return (
-    <Layout>
+    <Layout key={useAuth().user?.id}>
       <Outlet />
     </Layout>
   );
@@ -49,7 +51,6 @@ function App() {
           <Route path="/register" element={<SignupPage />} />
           <Route path="/invite" element={<InvitePage />} />
           <Route path="/auth/oauth/complete" element={<OAuthCallbackPage />} />
-          <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
 
           {/* Protected routes */}
           <Route element={<ProtectedRoute />}>

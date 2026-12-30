@@ -1,22 +1,11 @@
 import { DropdownMenu } from '@radix-ui/themes';
 import { LuChevronDown, LuListFilter } from 'react-icons/lu';
 import Button from '@shared/components/Button';
-import { ILLNESS_LABELS, isSickNow } from '@lib/health';
+import { ILLNESS_LABELS } from '@lib/health';
 import type { Illness, IllnessType } from '@shared/types/api';
-
-export type IllnessStatus = 'now' | 'over';
-
-export interface IllnessFilterValue {
-  status: IllnessStatus | null;
-  type: IllnessType | null;
-}
+import { matchesFilter, type IllnessFilterValue, type IllnessStatus } from '../filter';
 
 const STATUS_LABELS: Record<IllnessStatus, string> = { now: 'Sick now', over: 'Over' };
-
-export function matchesFilter(illness: Illness, { status, type }: IllnessFilterValue): boolean {
-  if (status && (status === 'now') !== isSickNow(illness)) return false;
-  return !type || illness.illness_types.includes(type);
-}
 
 interface IllnessFilterProps {
   value: IllnessFilterValue;

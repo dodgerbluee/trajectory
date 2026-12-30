@@ -26,7 +26,7 @@
   justify-content: center;
   width: 20px;
   height: 20px;
-  border: 2px solid var(--color-border);
+  border: 2px solid var(--color-border-input);
   border-radius: var(--radius-sm);
   background: var(--color-background);
   transition: all var(--transition-base);

@@ -11,7 +11,7 @@ const OPTIONS = (Object.keys(ILLNESS_LABELS) as IllnessType[]).map((value) => ({
   label: value === 'other' ? 'Other' : ILLNESS_LABELS[value],
 }));
 
-export interface IllnessValues {
+interface IllnessValues {
   types: IllnessType[];
   start: string | null;
   end: string | null;

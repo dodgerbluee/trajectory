@@ -6,7 +6,7 @@ import FormField from '@shared/components/FormField';
 import PasswordField from '@shared/components/PasswordField';
 import SettingRow from '@shared/components/SettingRow';
 import { useNotify, type Notify } from '@shared/hooks';
-import { ApiClientError } from '@lib/api-client';
+import { ApiClientError, errorMessage, hasStatus } from '@lib/api';
 import { formatDate } from '@lib/date-utils';
 import ui from '@shared/styles/ui.module.css';
 
@@ -27,12 +27,12 @@ function AccountTab() {
           Change
         </Button>
       </SettingRow>
-      <SettingRow title="Password" detail="Changing it signs you out">
+      <SettingRow title="Password" detail="Changing it signs out your other devices">
         <Button variant="secondary" onClick={() => setEditing('password')}>
           Change
         </Button>
       </SettingRow>
-      <SettingRow title="Email" detail={user?.email} />
+      <SettingRow title="Email" detail={user?.email ?? 'None'} />
       {user?.createdAt && <SettingRow title="Member since" detail={formatDate(user.createdAt)} />}
       {user?.isInstanceAdmin && (
         <SettingRow title="Administrator" detail="Can manage users, sign-in and logs" />
@@ -43,6 +43,8 @@ function AccountTab() {
     </>
   );
 }
+
+const isWrongPassword = (err: unknown) => err instanceof ApiClientError && err.field === 'currentPassword';
 
 interface EditDialogProps {
   notify: Notify;
@@ -69,10 +71,9 @@ function UsernameDialog({ notify, onClose }: EditDialogProps) {
       onClose();
     } catch (err) {
       setSaving(false);
-      const status = err instanceof ApiClientError ? err.statusCode : 0;
-      if (status === 401) setErrors({ password: 'That password is not right' });
-      else if (status === 409) setErrors({ username: 'That username is taken' });
-      else notify(err instanceof ApiClientError ? err.message : 'Could not change it', 'error');
+      if (isWrongPassword(err)) setErrors({ password: 'That password is not right' });
+      else if (hasStatus(err, 409)) setErrors({ username: 'That username is taken' });
+      else notify(errorMessage(err, 'Could not change it'), 'error');
     }
   };
 
@@ -129,12 +130,13 @@ function PasswordDialog({ notify, onClose }: EditDialogProps) {
     setSaving(true);
     try {
       await updatePassword(current, next);
+      notify('Password changed. Other devices were signed out.');
+      onClose();
     } catch (err) {
       setSaving(false);
-      const status = err instanceof ApiClientError ? err.statusCode : 0;
-      const message = err instanceof ApiClientError ? err.message : 'Could not change it';
-      if (status === 401) setErrors({ current: 'That password is not right' });
-      else if (status === 400) setErrors({ next: message });
+      const message = errorMessage(err, 'Could not change it');
+      if (isWrongPassword(err)) setErrors({ current: 'That password is not right' });
+      else if (hasStatus(err, 400)) setErrors({ next: message });
       else notify(message, 'error');
     }
   };

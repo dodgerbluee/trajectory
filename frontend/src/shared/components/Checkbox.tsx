@@ -9,7 +9,7 @@ interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'typ
 
 function Checkbox({ label, checked, onChange, disabled, className = '', ...props }: CheckboxProps) {
   return (
-    <div className={[styles.wrapper, className].filter(Boolean).join(' ')} data-checkbox-wrapper>
+    <div className={[styles.wrapper, className].filter(Boolean).join(' ')}>
       <label className={styles.label}>
         <input
           type="checkbox"

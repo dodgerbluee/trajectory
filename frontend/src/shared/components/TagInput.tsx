@@ -1,19 +1,17 @@
-/**
- * Tag Input Component
- * Allows users to add and remove tags
- */
-
-import { useState, KeyboardEvent } from 'react';
+import { useId, useState, type KeyboardEvent } from 'react';
 import styles from './TagInput.module.css';
 
 interface TagInputProps {
+  /** For the text box, so a label can name it. */
+  id: string;
   tags: string[];
   onChange: (tags: string[]) => void;
   disabled?: boolean;
   placeholder?: string;
 }
 
-function TagInput({ tags, onChange, disabled = false, placeholder = 'Type and press Enter to add a tag' }: TagInputProps) {
+function TagInput({ id, tags, onChange, disabled = false, placeholder }: TagInputProps) {
+  const hintId = useId();
   const [inputValue, setInputValue] = useState('');
 
   const addTyped = () => {
@@ -38,7 +36,7 @@ function TagInput({ tags, onChange, disabled = false, placeholder = 'Type and pr
 
   return (
     <div className={styles.root}>
-      <div className={styles.tags} data-tag-input-tags>
+      <div className={styles.tags}>
         {tags.map((tag, index) => (
           <span key={index} className={styles.tagBadge}>
             {tag}
@@ -55,6 +53,8 @@ function TagInput({ tags, onChange, disabled = false, placeholder = 'Type and pr
           </span>
         ))}
         <input
+          id={id}
+          aria-describedby={hintId}
           type="text"
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
@@ -62,11 +62,11 @@ function TagInput({ tags, onChange, disabled = false, placeholder = 'Type and pr
           // So a tag typed just before Save isn't lost
           onBlur={addTyped}
           disabled={disabled}
-          placeholder={tags.length === 0 ? placeholder : ''}
+          placeholder={tags.length === 0 ? placeholder : undefined}
           className={styles.field}
         />
       </div>
-      <p className={styles.hint}>Press Enter to add a tag</p>
+      <p id={hintId} className={styles.hint}>Press Enter to add a tag</p>
     </div>
   );
 }

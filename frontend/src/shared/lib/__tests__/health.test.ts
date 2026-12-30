@@ -20,6 +20,7 @@ import {
   sickDays,
   visitExtras,
   visitTitle,
+  isAdult,
 } from '../health';
 
 const illness = (over: Partial<Illness>) =>
@@ -192,4 +193,11 @@ it('sums up a year of illness', () => {
   // One person sick at a time has no worst day for the family
   expect(illnessStats([list[0]], ...year, false).worstDay).toBeNull();
   expect(illnessStats([], ...year, true)).toMatchObject({ illnesses: 0, sickDays: 0, worstSeverity: null, worstDay: null });
+});
+
+describe('isAdult', () => {
+  it('starts on the 18th birthday', () => {
+    expect(isAdult('2008-06-15', '2026-06-14')).toBe(false);
+    expect(isAdult('2008-06-15', '2026-06-15')).toBe(true);
+  });
 });

@@ -28,7 +28,9 @@ function GrowthCard({ title, note, chart }: GrowthCardProps) {
           <IconButton
             variant="ghost"
             color="gray"
-            aria-label={`Bigger ${title.toLowerCase()} chart`}
+            // The chart does the same, and says what it shows
+            aria-hidden="true"
+            tabIndex={-1}
             onClick={() => setOpen(true)}
           >
             <LuMaximize2 aria-hidden="true" />

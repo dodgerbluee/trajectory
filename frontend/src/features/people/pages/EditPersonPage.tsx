@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import ErrorMessage from '@shared/components/ErrorMessage';
+import NotFoundMessage from '@shared/components/NotFoundMessage';
 import PageHeader from '@shared/components/PageHeader';
 import PageSkeleton from '@shared/components/PageSkeleton';
 import { useLeaveForm, useNotify } from '@shared/hooks';
-import { ApiClientError, peopleApi } from '@lib/api-client';
+import { errorMessage, peopleApi } from '@lib/api';
 import type { Person } from '@shared/types/api';
 import PersonForm from '../components/PersonForm';
-import { personFormDataFromPerson, usePersonFormState } from '../hooks/usePersonFormState';
+import { usePersonFormState } from '../hooks/usePersonFormState';
 import ui from '@shared/styles/ui.module.css';
 
 function EditPersonPage() {
@@ -16,9 +17,8 @@ function EditPersonPage() {
   const { people, loading, error, reload } = useHealthData();
   if (loading) return <PageSkeleton cards={2} />;
   const person = people.find((p) => p.id === id);
-  if (error || !person) {
-    return <ErrorMessage message={error ?? 'We couldn’t find this person'} onRetry={reload} />;
-  }
+  if (error) return <ErrorMessage message={error} onRetry={reload} />;
+  if (!person) return <NotFoundMessage>We couldn’t find this person.</NotFoundMessage>;
   return <EditPerson key={id} person={person} />;
 }
 
@@ -28,17 +28,17 @@ function EditPerson({ person }: { person: Person }) {
   const leave = useLeaveForm(`/people/${person.id}`);
   const [notify, notice] = useNotify();
   const [saving, setSaving] = useState(false);
-  const form = usePersonFormState({ initial: personFormDataFromPerson(person) });
+  const form = usePersonFormState(person);
 
   const save = async (photo: File | null) => {
     setSaving(true);
     try {
-      await peopleApi.update(person.id, form.toUpdatePayload());
+      await peopleApi.update(person.id, form.toPayload());
       if (photo) await peopleApi.uploadAvatar(person.id, photo);
       await reload();
       navigate(`/people/${person.id}`, { replace: true });
     } catch (err) {
-      notify(err instanceof ApiClientError ? err.message : 'Could not save the changes', 'error');
+      notify(errorMessage(err, 'Could not save the changes'), 'error');
       setSaving(false);
     }
   };

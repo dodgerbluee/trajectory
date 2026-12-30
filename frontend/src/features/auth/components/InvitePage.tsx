@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import Button, { LinkButton } from '@shared/components/Button';
 import FormField from '@shared/components/FormField';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
-import { ApiClientError, completeOnboarding, invitesApi } from '@lib/api-client';
+import { accountApi, errorMessage, familiesApi } from '@lib/api';
 import AuthLayout from './AuthLayout';
 import styles from './AuthLayout.module.css';
 
@@ -31,12 +31,12 @@ function InvitePage() {
     setBusy(true);
     setProblem(null);
     try {
-      const { data } = await invitesApi.accept(token);
+      const { data } = await familiesApi.acceptInvite(token);
       // They have a family now, so the tour that creates one would only confuse
-      await completeOnboarding().then(checkAuth).catch(() => undefined);
+      await accountApi.completeOnboarding().then(checkAuth).catch(() => undefined);
       navigate('/', { replace: true, state: { message: `You joined ${data.family_name ?? 'the family'}.` } });
     } catch (err) {
-      setProblem(err instanceof ApiClientError && err.message ? err.message : 'Could not join. Please try again.');
+      setProblem(errorMessage(err, 'Could not join. Please try again.'));
       setBusy(false);
     }
   };
