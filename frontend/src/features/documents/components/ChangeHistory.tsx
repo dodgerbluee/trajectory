@@ -20,7 +20,7 @@ function describe(event: AuditHistoryEvent, noun: string): string {
   const [name, { before, after }] = changes[0];
   const label = fieldLabel(name);
   if (changes.length > 1) return `${label} and ${plural(changes.length - 1, 'other thing')} changed`;
-  const [from, to] = [formatChangeValue(before), formatChangeValue(after)];
+  const [from, to] = [formatChangeValue(before, name), formatChangeValue(after, name)];
   if (from.length > SHORT || to.length > SHORT) return `${label} changed`;
   if (!from) return `${label} set to ${to}`;
   if (!to) return `${label} removed`;

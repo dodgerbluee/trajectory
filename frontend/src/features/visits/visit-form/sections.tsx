@@ -3,14 +3,19 @@ import Button from '@shared/components/Button';
 import Checkbox from '@shared/components/Checkbox';
 import ChipSelect from '@shared/components/ChipSelect';
 import FormField from '@shared/components/FormField';
+import MeasureField from '@shared/components/MeasureField';
 import UnitField from '@shared/components/UnitField';
 import IllnessFields from '@features/illnesses/components/IllnessFields';
-import type { EyeRefraction, Prescription } from '@shared/types/api';
+import { formatPercentile, growthAt, totalPounds } from '@lib/health';
+import { getUnits } from '@lib/units';
+import type { EyeRefraction, Person, Prescription } from '@shared/types/api';
 import type { VisitDraft } from './model';
 import form from '@shared/styles/form.module.css';
 import styles from './sections.module.css';
 
 export interface SectionProps {
+  /** Null until one is picked. */
+  person: Person | null;
   draft: VisitDraft;
   set: (patch: Partial<VisitDraft>) => void;
   disabled: boolean;
@@ -18,13 +23,31 @@ export interface SectionProps {
   adult: boolean;
 }
 
-export function MeasurementsSection({ draft, set, disabled, adult }: SectionProps) {
-  const percentile = (field: 'weight_percentile' | 'height_percentile' | 'bmi_percentile' | 'head_circumference_percentile', of: string) =>
+export function MeasurementsSection({ person, draft, set, disabled, adult }: SectionProps) {
+  const metric = getUnits() === 'metric';
+  // Left blank, these are worked out from the rest
+  const growth =
+    person && draft.visit_date
+      ? growthAt(person, draft.visit_date, {
+          ...draft,
+          bmi_value: draft.bmi_value ?? null,
+          height_percentile: null,
+          weight_percentile: null,
+          bmi_percentile: null,
+          head_circumference_percentile: null,
+        })
+      : null;
+  const percentile = (
+    field: 'weight_percentile' | 'height_percentile' | 'bmi_percentile' | 'head_circumference_percentile',
+    of: string,
+    value: number | null | undefined
+  ) =>
     !adult && (
       <UnitField
         label={`${of} percentile`}
         unit="%"
         max={100}
+        placeholder={value == null ? undefined : `${formatPercentile(value)} (auto)`}
         value={draft[field]}
         onChange={(v) => set({ [field]: v })}
         disabled={disabled}
@@ -32,35 +55,45 @@ export function MeasurementsSection({ draft, set, disabled, adult }: SectionProp
     );
   return (
     <div className={form.fields}>
-      <UnitField label="Height" unit="in" value={draft.height_value} onChange={(v) => set({ height_value: v })} disabled={disabled} />
-      {percentile('height_percentile', 'Height')}
-      <div className={adult ? undefined : styles.pair}>
-        <UnitField label="Weight" unit="lb" value={draft.weight_value} onChange={(v) => set({ weight_value: v })} disabled={disabled} />
-        {!adult && (
-          <UnitField
-            label="Ounces"
-            unit="oz"
-            step={1}
-            max={15}
-            value={draft.weight_ounces}
-            onChange={(v) => set({ weight_ounces: v })}
-            disabled={disabled}
-          />
-        )}
-      </div>
-      {percentile('weight_percentile', 'Weight')}
-      <UnitField label="BMI" value={draft.bmi_value} onChange={(v) => set({ bmi_value: v })} disabled={disabled} />
-      {percentile('bmi_percentile', 'BMI')}
+      <MeasureField label="Height" measure="length" value={draft.height_value} onChange={(v) => set({ height_value: v })} disabled={disabled} />
+      {percentile('height_percentile', 'Height', growth?.heightPercentile)}
+      {metric ? (
+        <MeasureField
+          label="Weight"
+          measure="weight"
+          value={totalPounds(draft.weight_value, draft.weight_ounces)}
+          onChange={(v) => set({ weight_value: v, weight_ounces: null })}
+          disabled={disabled}
+        />
+      ) : (
+        <div className={adult ? undefined : styles.pair}>
+          <UnitField label="Weight" unit="lb" value={draft.weight_value} onChange={(v) => set({ weight_value: v })} disabled={disabled} />
+          {!adult && (
+            <UnitField
+              label="Ounces"
+              unit="oz"
+              step={1}
+              max={15}
+              value={draft.weight_ounces}
+              onChange={(v) => set({ weight_ounces: v })}
+              disabled={disabled}
+            />
+          )}
+        </div>
+      )}
+      {percentile('weight_percentile', 'Weight', growth?.weightPercentile)}
+      <UnitField label="BMI" placeholder={growth?.bmi == null ? undefined : `${growth.bmi} (auto)`} value={draft.bmi_value} onChange={(v) => set({ bmi_value: v })} disabled={disabled} />
+      {percentile('bmi_percentile', 'BMI', growth?.bmiPercentile)}
       {!adult && (
-        <UnitField
+        <MeasureField
           label="Head size"
-          unit="in"
+          measure="length"
           value={draft.head_circumference_value}
           onChange={(v) => set({ head_circumference_value: v })}
           disabled={disabled}
         />
       )}
-      {percentile('head_circumference_percentile', 'Head size')}
+      {percentile('head_circumference_percentile', 'Head size', growth?.headPercentile)}
       <FormField
         label="Blood pressure"
         type="text"

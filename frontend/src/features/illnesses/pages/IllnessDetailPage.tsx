@@ -27,6 +27,7 @@ import {
   visitTitle,
 } from '@lib/health';
 import { severityLabel } from '../severity';
+import { formatTemperature } from '@lib/units';
 import ui from '@shared/styles/ui.module.css';
 import detail from '@shared/styles/detail.module.css';
 
@@ -132,7 +133,7 @@ function IllnessDetailPage() {
               {illness.temperature != null && (
                 <div>
                   <dt>Temperature</dt>
-                  <dd>{illness.temperature}°F</dd>
+                  <dd>{formatTemperature(illness.temperature)}</dd>
                 </div>
               )}
               {illness.severity != null && (

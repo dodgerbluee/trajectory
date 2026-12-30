@@ -22,6 +22,8 @@ import {
   visitTypeLabel,
 } from '@lib/health';
 import type { Illness, Person, Visit } from '@shared/types/api';
+import { gridSteps } from '@lib/units';
+import { HEIGHT_STEPS, heightTick } from '@features/medical/components/growth-metrics';
 import ui from '@shared/styles/ui.module.css';
 import styles from './PersonOverview.module.css';
 
@@ -159,9 +161,9 @@ function GrowthCard({
         <LineChart
           label={`Height for ${person.name}: ${heights.map((p) => `${formatHeight(p.height as number)} at ${formatAgeShort(p.age)}`).join(', ')}`}
           points={heights.map((p) => ({ x: p.age, y: p.height as number }))}
-          ySteps={[2, 6, 12, 24]}
+          ySteps={gridSteps('length', HEIGHT_STEPS)}
           xSteps={[0.25, 0.5, 1, 2, 3, 5, 10, 20]}
-          formatY={(y) => (y % 12 ? `${y}″` : `${y / 12} ft`)}
+          formatY={heightTick}
           formatX={(age) => (age === 0 ? 'Birth' : age < 1 ? `${Math.round(age * 12)} mo` : `${age} yr${age === 1 ? '' : 's'}`)}
           describe={(p, i) => `${formatHeight(p.y)}, ${formatDay(heights[i].date)}`}
           height={170}

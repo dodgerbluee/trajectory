@@ -6,6 +6,7 @@ import {
   formatAgeLong,
   formatDay,
   formatHeight,
+  formatPercentile,
   formatRelativeDay,
   formatWeight,
   growthPoints,
@@ -28,7 +29,7 @@ const illness = (over: Partial<Illness>) =>
 const visit = (over: Partial<Visit>) =>
   ({ id: 1, person_id: 1, visit_type: 'wellness', visit_date: '2026-06-01', ...over }) as Visit;
 const person = (over: Partial<Person>) =>
-  ({ id: 1, name: 'Ella', date_of_birth: '2017-02-02', ...over }) as Person;
+  ({ id: 1, name: 'Ella', gender: 'female', date_of_birth: '2017-02-02', ...over }) as Person;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -76,6 +77,21 @@ describe('measurements', () => {
       visit({ id: 4, person_id: 9, weight_value: 99 }),
     ]);
     expect(points.map((p) => p.weight)).toEqual([7.5, 50, 60.25]);
+  });
+
+  it('calculates BMI and percentiles, unless they were typed in', () => {
+    const child = person({ date_of_birth: '2020-06-15' });
+    const [point] = growthPoints(child, [
+      visit({ id: 3, visit_date: '2025-06-15', height_value: 42.5, weight_value: 39.7, weight_percentile: 12 }),
+    ]);
+    expect(point.bmi).toBe(15.5);
+    expect(point.heightPercentile).toBeCloseTo(52.4, 1);
+    expect(point.weightPercentile).toBe(12);
+    expect(point.headPercentile).toBeNull();
+  });
+
+  it('never rounds a percentile to 0th or 100th', () => {
+    expect([0.2, 50.4, 99.7].map(formatPercentile)).toEqual(['<1st', '50th', '>99th']);
   });
 });
 

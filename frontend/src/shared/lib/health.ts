@@ -2,6 +2,9 @@
 
 import type { Illness, IllnessType, Person, Visit, VisitType } from '@shared/types/api';
 import { formatTime, getDateFormat, isFutureDate } from './date-utils';
+import { growthPercentile } from './growth-percentiles';
+import type { GrowthMeasure } from './growth-tables';
+import { formatTemperature, getUnits, round, toCm, toKg, toShown } from './units';
 import { VISIT_TYPE_LABELS } from './visit-labels';
 import { visitHasOutcomeData, visitHasResults } from './visit-utils';
 
@@ -82,8 +85,16 @@ export function joinNames(names: string[]): string {
 
 // ---------------------------------------------------------------- Measurements
 
-/** Inches as 4′10″, to the nearest quarter inch. */
-export function formatHeight(inches: number): string {
+/** "62nd", without rounding anyone to 0th or 100th. */
+export function formatPercentile(percentile: number): string {
+  if (percentile < 1) return '<1st';
+  if (percentile > 99) return '>99th';
+  return ordinal(percentile);
+}
+
+/** Inches as 4′10″, to the nearest quarter inch, or as 147.3 cm. `digits` is for centimeters. */
+export function formatHeight(inches: number, digits = 1): string {
+  if (getUnits() === 'metric') return `${round(toShown('length', inches), digits)} cm`;
   const rounded = Math.round(inches * 4) / 4;
   const feet = Math.floor(rounded / 12);
   const rest = rounded - feet * 12;
@@ -93,8 +104,12 @@ export function formatHeight(inches: number): string {
   return feet > 0 ? `${feet}′${inchText}` : inchText;
 }
 
-/** Pounds, with ounces when they were recorded. */
+/** Pounds, with ounces when they were recorded, or kilograms, with more detail for babies. */
 export function formatWeight(pounds: number, ounces?: number | null): string {
+  if (getUnits() === 'metric') {
+    const kg = toShown('weight', pounds + (ounces ?? 0) / 16);
+    return `${kg < 10 ? kg : round(kg, 1)} kg`;
+  }
   const whole = ounces ? Math.floor(pounds) : Math.round(pounds * 10) / 10;
   return ounces ? `${whole} lb ${ounces} oz` : `${whole} lb`;
 }
@@ -118,6 +133,56 @@ function ageAt(dateOfBirth: string, date: string): number {
   return Math.max(0, daysBetween(dateOfBirth, date) / 365.25);
 }
 
+type Measured = Partial<
+  Pick<
+    Visit,
+    | 'height_value'
+    | 'weight_value'
+    | 'weight_ounces'
+    | 'bmi_value'
+    | 'head_circumference_value'
+    | 'height_percentile'
+    | 'weight_percentile'
+    | 'bmi_percentile'
+    | 'head_circumference_percentile'
+  >
+>;
+
+const DAYS_PER_MONTH = 30.4375;
+/** BMI isn't used for babies and toddlers. */
+const BMI_FROM_AGE = 2;
+
+/** Pounds and ounces as one number. Null when neither was recorded. */
+export function totalPounds(pounds: number | null | undefined, ounces: number | null | undefined): number | null {
+  return pounds == null && ounces == null ? null : (pounds ?? 0) + (ounces ?? 0) / 16;
+}
+
+/** What was measured on one day. BMI and percentiles are calculated unless someone typed them in. */
+export function growthAt(person: Person, date: string, m: Measured, visitId: number | null = null): GrowthPoint {
+  const age = ageAt(person.date_of_birth, date);
+  const months = Math.max(0, daysBetween(person.date_of_birth, date)) / DAYS_PER_MONTH;
+  const percentile = (measure: GrowthMeasure, value: number | null) =>
+    value === null ? null : growthPercentile(measure, person.gender, months, value);
+
+  const height = m.height_value ?? null;
+  const weight = totalPounds(m.weight_value, m.weight_ounces);
+  const head = m.head_circumference_value ?? null;
+  const bmi = m.bmi_value ?? (height && weight && age >= BMI_FROM_AGE ? toKg(weight) / (toCm(height) / 100) ** 2 : null);
+  return {
+    visitId,
+    date: date.split('T')[0],
+    age,
+    height,
+    weight,
+    bmi: bmi === null ? null : round(bmi, 1),
+    head,
+    heightPercentile: m.height_percentile ?? percentile('height', height && toCm(height)),
+    weightPercentile: m.weight_percentile ?? percentile('weight', weight && toKg(weight)),
+    bmiPercentile: m.bmi_percentile ?? percentile('bmi', bmi),
+    headPercentile: m.head_circumference_percentile ?? percentile('head', head && toCm(head)),
+  };
+}
+
 /** Everything measured for a person, oldest first, starting with birth when it was recorded. */
 export function growthPoints(person: Person, visits: Visit[]): GrowthPoint[] {
   const points = visits
@@ -129,43 +194,16 @@ export function growthPoints(person: Person, visits: Visit[]): GrowthPoint[] {
           v.bmi_value != null ||
           v.head_circumference_value != null)
     )
-    .map((v) => ({
-      visitId: v.id,
-      date: v.visit_date.split('T')[0],
-      age: ageAt(person.date_of_birth, v.visit_date),
-      height: v.height_value,
-      weight: v.weight_value == null ? null : v.weight_value + (v.weight_ounces ?? 0) / 16,
-      bmi: v.bmi_value,
-      head: v.head_circumference_value,
-      heightPercentile: v.height_percentile,
-      weightPercentile: v.weight_percentile,
-      bmiPercentile: v.bmi_percentile,
-      headPercentile: v.head_circumference_percentile,
-    }))
+    .map((v) => growthAt(person, v.visit_date, v, v.id))
     .sort((a, b) => a.date.localeCompare(b.date));
 
-  const birthWeight =
-    person.birth_weight || person.birth_weight_ounces
-      ? Number(person.birth_weight ?? 0) + Number(person.birth_weight_ounces ?? 0) / 16
-      : null;
-  const birthHeight = person.birth_height ? Number(person.birth_height) : null;
-  if (birthWeight == null && birthHeight == null) return points;
-  return [
-    {
-      visitId: null,
-      date: person.date_of_birth.split('T')[0],
-      age: 0,
-      height: birthHeight,
-      weight: birthWeight,
-      bmi: null,
-      head: null,
-      heightPercentile: null,
-      weightPercentile: null,
-      bmiPercentile: null,
-      headPercentile: null,
-    },
-    ...points,
-  ];
+  if (!person.birth_weight && !person.birth_weight_ounces && !person.birth_height) return points;
+  const birth = growthAt(person, person.date_of_birth, {
+    height_value: person.birth_height ? Number(person.birth_height) : null,
+    weight_value: person.birth_weight ? Number(person.birth_weight) : null,
+    weight_ounces: person.birth_weight_ounces ? Number(person.birth_weight_ounces) : null,
+  });
+  return [birth, ...points];
 }
 
 export type GrowthMetric = Exclude<keyof GrowthPoint, 'visitId' | 'date' | 'age'>;
@@ -220,7 +258,7 @@ export const ILLNESS_LABELS: Record<IllnessType, string> = {
 
 /** "101.2°F, cough" */
 export function illnessDetail(illness: Illness): string {
-  return [illness.temperature ? `${illness.temperature}°F` : '', illness.symptoms?.trim()]
+  return [illness.temperature ? formatTemperature(illness.temperature) : '', illness.symptoms?.trim()]
     .filter(Boolean)
     .join(', ');
 }
@@ -374,7 +412,7 @@ export function visitTitle(visit: Visit): string {
 /** The one thing worth seeing in a list: time if it's coming up, otherwise the result. */
 export function visitFact(visit: Visit): string {
   if (isUpcoming(visit)) return visit.visit_time ? formatTime(visit.visit_time) : '';
-  if (visit.temperature) return `${visit.temperature}°F`;
+  if (visit.temperature) return formatTemperature(visit.temperature);
   const size = [
     visit.height_value ? formatHeight(visit.height_value) : '',
     visit.weight_value ? formatWeight(visit.weight_value, visit.weight_ounces) : '',

@@ -72,6 +72,8 @@ export interface UserPreferences {
   date_format: string;
   /** null until the person picks one. */
   accent: string | null;
+  /** null until the person picks. */
+  units: string | null;
 }
 
 export interface SsoProvider {
