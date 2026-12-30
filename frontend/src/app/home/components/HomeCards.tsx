@@ -27,6 +27,7 @@ import {
   visitTitle,
   visitTypeLabel,
 } from '@lib/health';
+import { formatTemperature } from '@lib/units';
 import type { Illness, Person, Visit } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 import styles from './HomeCards.module.css';
@@ -70,7 +71,7 @@ export function SickNowCard({ people, illnesses }: { people: Person[]; illnesses
                   {person?.name}, {lowerFirst(illnessTitle(i.illness_types))}
                 </span>
                 <span className={ui.rowSub}>
-                  {[i.temperature && `${i.temperature}°F`, i.symptoms?.trim()].filter(Boolean).join(', ')}
+                  {[i.temperature && formatTemperature(i.temperature), i.symptoms?.trim()].filter(Boolean).join(', ')}
                 </span>
               </span>
               <span className={ui.rowEnd}>Day {illnessDays(i)}</span>
@@ -254,7 +255,7 @@ export function FamilyCard({
                   </Link>
                 </td>
                 <td>{formatAgeLong(person.date_of_birth)}</td>
-                <td>{height ? formatHeight(height) : <Missing />}</td>
+                <td>{height ? formatHeight(height, 0) : <Missing />}</td>
                 <td>{weight ? formatWeight(weight) : <Missing />}</td>
                 <td>{checkup ? formatDay(checkup.visit_date) : <Missing text="None yet" />}</td>
                 <td>

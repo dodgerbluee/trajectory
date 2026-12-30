@@ -37,6 +37,7 @@ import {
 import type { Illness, Person, Visit, VisitType } from '@shared/types/api';
 import PersonAvatar from '../components/PersonAvatar';
 import PersonOverview from '../components/PersonOverview';
+import { formatShortLength, formatTemperature } from '@lib/units';
 import ui from '@shared/styles/ui.module.css';
 import styles from './PersonDetailPage.module.css';
 
@@ -46,7 +47,7 @@ function birthLine(person: Person, visits: Visit[]): string {
     person.birth_weight || person.birth_weight_ounces
       ? formatWeight(Number(person.birth_weight ?? 0), Number(person.birth_weight_ounces ?? 0))
       : '',
-    person.birth_height ? `${Number(person.birth_height)}″` : '',
+    person.birth_height ? formatShortLength(Number(person.birth_height)) : '',
   ].filter(Boolean);
   const born = `Born ${formatDay(person.date_of_birth)}${size.length ? ` at ${size.join(', ')}` : ''}.`;
   const due = person.due_date ? ` Due ${formatDay(person.due_date)}.` : '';
@@ -161,7 +162,7 @@ function PersonDetailPage() {
           sick && (
             <span className={`${ui.badge} ${ui.badgeSick}`}>
               Day {illnessDays(sick)} of {lowerFirst(illnessTitle(sick.illness_types))}
-              {sick.temperature ? `, ${sick.temperature}°F` : ''}
+              {sick.temperature ? `, ${formatTemperature(sick.temperature)}` : ''}
             </span>
           )
         }

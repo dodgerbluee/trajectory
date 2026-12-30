@@ -152,7 +152,7 @@ function VisitForm({
             return (
               <section key={id} className={`${styles.section} ${styles.divided}`}>
                 <h2>{SECTION_LABELS[id]}</h2>
-                <Section draft={draft} set={set} disabled={saving} adult={adult} />
+                <Section person={person} draft={draft} set={set} disabled={saving} adult={adult} />
                 {id === 'illness' && illnessExtra}
               </section>
             );

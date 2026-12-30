@@ -1,4 +1,4 @@
-import { ordinal } from '@lib/health';
+import { formatPercentile } from '@lib/health';
 import styles from './charts.module.css';
 
 interface PercentileBarProps {
@@ -18,7 +18,7 @@ function PercentileBar({ label, value, percentile }: PercentileBarProps) {
           <div className={styles.track} aria-hidden="true">
             <span style={{ left: `${Math.min(98, Math.max(2, percentile))}%` }} />
           </div>
-          <div className={styles.percentileLabel}>{ordinal(percentile)} percentile</div>
+          <div className={styles.percentileLabel}>{formatPercentile(percentile)} percentile</div>
         </>
       )}
     </div>

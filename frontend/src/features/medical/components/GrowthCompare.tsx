@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Card from '@shared/components/Card';
 import CompareChart from '@shared/components/charts/CompareChart';
-import { formatAgeShort, formatHeight, formatWeight, latest, ordinal } from '@lib/health';
+import { formatAgeShort, formatHeight, formatWeight, latest, formatPercentile } from '@lib/health';
 import type { GrowthMetric } from '@lib/health';
 import type { ComparedPerson } from './growth-compare';
 import GrowthCard from './GrowthCard';
-import { GROWTH_PANELS, growthScale } from './growth-metrics';
+import { GROWTH_PANELS, gridUnit, growthScale } from './growth-metrics';
 import ui from '@shared/styles/ui.module.css';
 import styles from './GrowthPanels.module.css';
 
@@ -44,6 +44,7 @@ function GrowthCompare({ people }: { people: ComparedPerson[] }) {
           <GrowthCard
             key={panel.metric}
             title={panel.title}
+            note={gridUnit(panel)}
             chart={(size) => (
               <CompareChart
                 {...size}
@@ -90,11 +91,11 @@ function GrowthCompare({ people }: { people: ComparedPerson[] }) {
                     {formatAgeShort(entry.points[entry.points.length - 1].age)}
                   </td>
                   <td className={`${ui.number} ${ui.strong}`}>{newest(entry, 'height', formatHeight)}</td>
-                  <td className={`${ui.number} ${ui.muted}`}>{newest(entry, 'heightPercentile', ordinal)}</td>
+                  <td className={`${ui.number} ${ui.muted}`}>{newest(entry, 'heightPercentile', formatPercentile)}</td>
                   <td className={`${ui.number} ${ui.strong}`}>
                     {newest(entry, 'weight', (v) => formatWeight(v))}
                   </td>
-                  <td className={`${ui.number} ${ui.muted}`}>{newest(entry, 'weightPercentile', ordinal)}</td>
+                  <td className={`${ui.number} ${ui.muted}`}>{newest(entry, 'weightPercentile', formatPercentile)}</td>
                 </tr>
               ))}
             </tbody>

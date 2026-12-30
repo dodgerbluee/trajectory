@@ -14,11 +14,11 @@ function AuditDiffView({ changes }: { changes: FieldChanges }) {
           <dt>{fieldLabel(name)}</dt>
           <dd>
             <span className={ui.srOnly}>Before: </span>
-            <span className={styles.before}>{formatChangeValue(before) || 'Empty'}</span>
+            <span className={styles.before}>{formatChangeValue(before, name) || 'Empty'}</span>
           </dd>
           <dd>
             <span className={ui.srOnly}>After: </span>
-            {formatChangeValue(after) || 'Empty'}
+            {formatChangeValue(after, name) || 'Empty'}
           </dd>
         </div>
       ))}

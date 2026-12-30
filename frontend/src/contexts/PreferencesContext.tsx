@@ -4,6 +4,7 @@ import type { UserPreferences } from '@shared/types/api';
 import { parseAccent, type Accent } from '@lib/accents';
 import { accountApi } from '@lib/api';
 import { setDateFormat as formatDatesAs, type DateFormat } from '@lib/date-utils';
+import { regionalUnits, setUnits as measureIn, type Units } from '@lib/units';
 import { useAuth } from './AuthContext';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
@@ -12,14 +13,17 @@ interface PreferencesContextType {
   theme: ThemePreference;
   accent: Accent;
   dateFormat: DateFormat;
+  units: Units;
   setTheme: (theme: ThemePreference) => void;
   setAccent: (accent: Accent) => void;
   setDateFormat: (format: DateFormat) => void;
+  setUnits: (units: Units) => void;
 }
 
 const STORAGE_THEME = 'theme';
 const STORAGE_ACCENT = 'accent';
 const STORAGE_DATE_FORMAT = 'dateFormat';
+const STORAGE_UNITS = 'units';
 
 const PreferencesContext = createContext<PreferencesContextType | undefined>(undefined);
 
@@ -29,6 +33,10 @@ function parseTheme(value: string | null): ThemePreference {
 
 function parseDateFormat(value: string | null): DateFormat {
   return value === 'DD/MM/YYYY' || value === 'YYYY-MM-DD' ? value : 'MM/DD/YYYY';
+}
+
+function parseUnits(value: string | null): Units {
+  return value === 'us' || value === 'metric' ? value : regionalUnits();
 }
 
 /** Kept on the device so they apply before the server answers, and on the account for other devices. */
@@ -41,6 +49,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     const format = parseDateFormat(localStorage.getItem(STORAGE_DATE_FORMAT));
     formatDatesAs(format);
     return format;
+  });
+
+  const [units, setUnitsState] = useState(() => {
+    const stored = parseUnits(localStorage.getItem(STORAGE_UNITS));
+    measureIn(stored);
+    return stored;
   });
 
   const applyTheme = useCallback((value: ThemePreference) => {
@@ -58,6 +72,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setDateFormatState(value);
   }, []);
 
+  const applyUnits = useCallback((value: Units) => {
+    localStorage.setItem(STORAGE_UNITS, value);
+    measureIn(value);
+    setUnitsState(value);
+  }, []);
+
   useEffect(() => {
     if (userId === undefined) return;
     let current = true;
@@ -67,6 +87,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         if (!current) return;
         applyTheme(parseTheme(data.theme));
         applyDateFormat(parseDateFormat(data.date_format));
+        applyUnits(parseUnits(data.units));
         const picked = localStorage.getItem(STORAGE_ACCENT);
         if (data.accent) applyAccent(parseAccent(data.accent));
         // Picked before the account could remember it
@@ -78,7 +99,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     return () => {
       current = false;
     };
-  }, [userId, applyTheme, applyAccent, applyDateFormat]);
+  }, [userId, applyTheme, applyAccent, applyDateFormat, applyUnits]);
 
   const save = useCallback(
     (changes: Partial<UserPreferences>) => {
@@ -95,6 +116,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       theme,
       accent,
       dateFormat,
+      units,
       setTheme: (next) => {
         applyTheme(next);
         save({ theme: next });
@@ -107,8 +129,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         applyDateFormat(next);
         save({ date_format: next });
       },
+      setUnits: (next) => {
+        applyUnits(next);
+        save({ units: next });
+      },
     }),
-    [theme, accent, dateFormat, applyTheme, applyAccent, applyDateFormat, save]
+    [theme, accent, dateFormat, units, applyTheme, applyAccent, applyDateFormat, applyUnits, save]
   );
 
   return (

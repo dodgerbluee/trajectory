@@ -8,7 +8,7 @@ import {
   formatWeight,
   growthPoints,
   latest,
-  ordinal,
+  formatPercentile,
 } from '@lib/health';
 import type { Person, Visit } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
@@ -97,11 +97,11 @@ function GrowthPanels({ person, visits, siblings = [] }: GrowthPanelsProps) {
                   <td className={ui.muted}>{formatDay(p.date)}</td>
                   <td className={`${ui.number} ${ui.strong}`}>{p.height != null ? formatHeight(p.height) : ''}</td>
                   <td className={`${ui.number} ${ui.muted}`}>
-                    {p.heightPercentile != null ? ordinal(p.heightPercentile) : ''}
+                    {p.heightPercentile != null ? formatPercentile(p.heightPercentile) : ''}
                   </td>
                   <td className={`${ui.number} ${ui.strong}`}>{p.weight != null ? formatWeight(p.weight) : ''}</td>
                   <td className={`${ui.number} ${ui.muted}`}>
-                    {p.weightPercentile != null ? ordinal(p.weightPercentile) : ''}
+                    {p.weightPercentile != null ? formatPercentile(p.weightPercentile) : ''}
                   </td>
                 </tr>
               ))}
