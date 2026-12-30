@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import FormField from '@shared/components/FormField';
 import SavePanel from '@shared/components/SavePanel';
+import MeasureField from '@shared/components/MeasureField';
 import UnitField from '@shared/components/UnitField';
-import { todayKey } from '@lib/health';
+import { todayKey, totalPounds } from '@lib/health';
+import { getUnits } from '@lib/units';
 import type { usePersonFormState } from '../hooks/usePersonFormState';
 import PersonFields from './PersonFields';
 import styles from '@shared/styles/form.module.css';
@@ -40,26 +42,40 @@ function PersonForm({ form, avatar, saveLabel, saving, onSave, onCancel }: Perso
         <section className={`${styles.section} ${styles.divided}`}>
           <h2>At birth</h2>
           <div className={styles.fields}>
-            <UnitField
-              label="Weight"
-              unit="lb"
-              step={1}
-              value={toNumber(formData.birth_weight)}
-              onChange={(v) => updateField('birth_weight', toText(v))}
-              disabled={saving}
-            />
-            <UnitField
-              label="Ounces"
-              unit="oz"
-              step={1}
-              max={15}
-              value={toNumber(formData.birth_weight_ounces)}
-              onChange={(v) => updateField('birth_weight_ounces', toText(v))}
-              disabled={saving}
-            />
-            <UnitField
+            {getUnits() === 'metric' ? (
+              <MeasureField
+                label="Weight"
+                measure="weight"
+                value={totalPounds(toNumber(formData.birth_weight), toNumber(formData.birth_weight_ounces))}
+                onChange={(v) => {
+                  updateField('birth_weight', toText(v));
+                  updateField('birth_weight_ounces', '');
+                }}
+                disabled={saving}
+              />
+            ) : (
+              <>
+                <UnitField
+                  label="Weight"
+                  unit="lb"
+                  value={toNumber(formData.birth_weight)}
+                  onChange={(v) => updateField('birth_weight', toText(v))}
+                  disabled={saving}
+                />
+                <UnitField
+                  label="Ounces"
+                  unit="oz"
+                  step={1}
+                  max={15}
+                  value={toNumber(formData.birth_weight_ounces)}
+                  onChange={(v) => updateField('birth_weight_ounces', toText(v))}
+                  disabled={saving}
+                />
+              </>
+            )}
+            <MeasureField
               label="Length"
-              unit="in"
+              measure="length"
               value={toNumber(formData.birth_height)}
               onChange={(v) => updateField('birth_height', toText(v))}
               disabled={saving}

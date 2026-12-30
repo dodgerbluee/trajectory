@@ -24,6 +24,7 @@ import { formatTime } from '@lib/date-utils';
 import {
   formatDay,
   formatHeight,
+  growthAt,
   formatPower,
   formatWeight,
   illnessDays,
@@ -35,7 +36,8 @@ import {
   visitTitle,
   visitTypeLabel,
 } from '@lib/health';
-import type { EyeRefraction, Visit } from '@shared/types/api';
+import { formatShortLength, formatTemperature } from '@lib/units';
+import type { EyeRefraction, Person, Visit } from '@shared/types/api';
 import { useVisitDetail } from '../hooks/useVisitDetail';
 import ui from '@shared/styles/ui.module.css';
 import detail from '@shared/styles/detail.module.css';
@@ -178,7 +180,7 @@ function VisitDetailPage() {
                     {visit.temperature != null && (
                       <div>
                         <dt>Temperature</dt>
-                        <dd>{visit.temperature}°F</dd>
+                        <dd>{formatTemperature(visit.temperature)}</dd>
                       </div>
                     )}
                     {illness && isSickNow(illness) && (
@@ -217,7 +219,7 @@ function VisitDetailPage() {
                 </DetailSection>
               )}
 
-              <Measurements visit={visit} />
+              <Measurements visit={visit} person={person} />
               <Vision visit={visit} />
 
               {visit.visit_type === 'dental' && (
@@ -342,27 +344,28 @@ function capitalize(text: string | null): string | null {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function Measurements({ visit }: { visit: Visit }) {
+function Measurements({ visit, person }: { visit: Visit; person: Person }) {
+  const growth = growthAt(person, visit.visit_date, visit);
   const measured = [
     visit.height_value != null && {
       label: 'Height',
       value: formatHeight(visit.height_value),
-      percentile: visit.height_percentile,
+      percentile: growth.heightPercentile,
     },
     visit.weight_value != null && {
       label: 'Weight',
       value: formatWeight(visit.weight_value, visit.weight_ounces),
-      percentile: visit.weight_percentile,
+      percentile: growth.weightPercentile,
     },
-    visit.bmi_value != null && {
+    growth.bmi != null && {
       label: 'BMI',
-      value: String(visit.bmi_value),
-      percentile: visit.bmi_percentile,
+      value: String(growth.bmi),
+      percentile: growth.bmiPercentile,
     },
     visit.head_circumference_value != null && {
       label: 'Head size',
-      value: `${visit.head_circumference_value}″`,
-      percentile: visit.head_circumference_percentile,
+      value: formatShortLength(visit.head_circumference_value),
+      percentile: growth.headPercentile,
     },
     visit.blood_pressure && { label: 'Blood pressure', value: visit.blood_pressure, percentile: null },
     visit.heart_rate != null && {

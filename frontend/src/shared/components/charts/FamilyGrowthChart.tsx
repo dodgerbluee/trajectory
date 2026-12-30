@@ -3,6 +3,7 @@ import PersonAvatar from '@features/people/components/PersonAvatar';
 import { useElementWidth } from '@shared/hooks';
 import { formatHeight, parseDay } from '@lib/health';
 import type { GrowthPoint } from '@lib/health';
+import { gridSteps, getUnits, round, toShown } from '@lib/units';
 import type { Person } from '@shared/types/api';
 import { linePath, niceTicks } from './scale';
 import styles from './charts.module.css';
@@ -23,6 +24,10 @@ const FOOT = 12;
 const LABEL_GAP = 21;
 /** Room for "5 ft" before the lines start. */
 const LEFT = 30;
+
+function tickLabel(inches: number): string {
+  return getUnits() === 'metric' ? `${round(toShown('length', inches), 0)}` : `${inches / FOOT} ft`;
+}
 
 /** Everyone's height over the years, each line ending at its person. */
 function FamilyGrowthChart({ lines, height = 184, showNames = true }: FamilyGrowthChartProps) {
@@ -46,7 +51,7 @@ function FamilyGrowthChart({ lines, height = 184, showNames = true }: FamilyGrow
     Math.min(...all.map((p) => p.y)),
     Math.max(...all.map((p) => p.y)),
     4,
-    [FOOT, 2 * FOOT]
+    getUnits() === 'metric' ? gridSteps('length')?.filter((step) => step > 7) : [FOOT, 2 * FOOT]
   );
   const [yLow, yHigh] = [yTicks[0], yTicks[yTicks.length - 1]];
   const plotWidth = Math.max(60, width - right);
@@ -106,7 +111,7 @@ function FamilyGrowthChart({ lines, height = 184, showNames = true }: FamilyGrow
         ))}
         {yTicks.map((t) => (
           <text key={t} x={0} y={Y(t) - 5} className={styles.tick}>
-            {t > yLow ? `${t / FOOT} ft` : ''}
+            {t > yLow ? tickLabel(t) : ''}
           </text>
         ))}
       </svg>
@@ -124,7 +129,7 @@ function FamilyGrowthChart({ lines, height = 184, showNames = true }: FamilyGrow
             className={styles.endAvatar}
           />
           <span className={showNames ? styles.endText : styles.hidden}>
-            <b>{l.person.name}</b> {formatHeight(l.last.y)}
+            <b>{l.person.name}</b> {formatHeight(l.last.y, 0)}
           </span>
         </Link>
       ))}

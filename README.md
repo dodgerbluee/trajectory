@@ -8,6 +8,8 @@ Trajectory keeps your family's medical records on your own server. You log docto
 
 - Wellness, sick, injury, vision and dental visits, each with its own fields, plus notes, tags, prescriptions, vaccines and attachments
 - Growth charts for height, weight, BMI and head size, with siblings compared at the same age
+- Percentiles calculated from the WHO and CDC growth charts
+- US or metric units, picked by each person
 - Illness history with severity, and a calendar of sick days for each year
 - Vaccines given, with dates, and scans of vaccine records
 - Upcoming appointments, which you can add to your calendar as an `.ics` file
@@ -53,8 +55,7 @@ Next, read about [HTTPS](https://dodgerbluee.github.io/trajectory-docs/reverse-p
 
 ## Limitations
 
-- US units only: pounds, inches and °F.
-- You type in percentiles from the doctor's printout. Trajectory doesn't calculate them.
+- Percentiles don't adjust for premature birth. You can type in the doctor's number instead.
 - No reminders, no vaccine schedule, and no email of any kind. An administrator resets forgotten passwords.
 - Data isn't encrypted at rest. Use an encrypted disk if you need that.
 - No import, and no connection to hospital systems.
