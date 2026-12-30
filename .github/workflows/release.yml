@@ -13,8 +13,12 @@ permissions:
   packages: write
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   release:
     name: Semantic Release
+    needs: checks
     runs-on: ubuntu-latest
     outputs:
       new_release_version: ${{ steps.version.outputs.version }}
@@ -47,7 +51,7 @@ jobs:
           git fetch --tags
           TAG=$(git tag --points-at HEAD --list 'v[0-9]*' --sort=-v:refname | head -n 1)
           if [ -n "$TAG" ]; then
-            echo "version=${TAG#v}" >> $GITHUB_OUTPUT
+            echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
             echo "Releasing ${TAG}"
           else
             echo "No release for this commit"
@@ -72,8 +76,11 @@ jobs:
       - name: Set version
         id: version
         run: |
-          echo "version=${{ needs.release.outputs.new_release_version }}" >> $GITHUB_OUTPUT
+          echo "version=${{ needs.release.outputs.new_release_version }}" >> "$GITHUB_OUTPUT"
           echo "Version: ${{ needs.release.outputs.new_release_version }}"
+
+      - name: Set up QEMU for the arm64 image
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -103,13 +110,11 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
-            VITE_API_URL=
-            VITE_BASE_PATH=
             VITE_APP_VERSION=${{ steps.version.outputs.version }}

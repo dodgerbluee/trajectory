@@ -1,23 +1,19 @@
 {
   "name": "trajectory",
   "version": "0.2.0",
-  "description": "Self-hosted growth and medical history tracking application",
+  "description": "Self-hosted health records for families",
   "private": true,
   "scripts": {
     "install:all": "npm install && npm install --prefix backend && npm install --prefix frontend",
     "dev:backend": "npm run dev --prefix backend",
     "dev:frontend": "npm run dev --prefix frontend",
-    "dev": "npm run dev:backend & npm run dev:frontend",
-    "build:backend": "npm run build --prefix backend",
-    "build:frontend": "npm run build --prefix frontend",
-    "build": "npm run build:backend && npm run build:frontend",
-    "lint:backend": "npm run lint --prefix backend",
-    "lint:frontend": "npm run lint --prefix frontend",
-    "lint": "npm run lint:backend && npm run lint:frontend",
+    "dev": "concurrently -k -n api,web 'npm:dev:backend' 'npm:dev:frontend'",
+    "build": "npm run build --prefix backend && npm run build --prefix frontend",
+    "lint": "npm run lint --prefix backend && npm run lint --prefix frontend",
     "clean": "rimraf node_modules backend/node_modules frontend/node_modules backend/dist frontend/dist",
-    "docker:seed": "docker compose exec app node dist/scripts/seed-mock-data.js",
-    "docker:seed:clear": "docker compose exec app node dist/scripts/seed-mock-data.js --clear",
-    "semantic-release": "semantic-release"
+    "docker:seed": "docker compose exec app node dist/scripts/seed-demo.js",
+    "semantic-release": "semantic-release",
+    "test": "npm test --prefix backend && npm run test:run --prefix frontend"
   },
   "keywords": [
     "growth-tracking",
@@ -34,6 +30,7 @@
     "@semantic-release/git": "^12.0.0",
     "@semantic-release/github": "^13.0.2",
     "@semantic-release/release-notes-generator": "^15.0.1",
+    "concurrently": "^10.1.0",
     "conventional-changelog-conventionalcommits": "^10.4.3",
     "rimraf": "^6.1.6",
     "semantic-release": "^26.0.3"
