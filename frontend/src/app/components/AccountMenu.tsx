@@ -59,12 +59,12 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content side={compact ? 'bottom' : 'top'} align={compact ? 'end' : 'start'} variant="soft" color="gray" className={styles.accountMenu}>
-        <DropdownMenu.Label className={styles.accountEmail}>{user.email}</DropdownMenu.Label>
+        <DropdownMenu.Label className={styles.accountEmail}>{user.email ?? user.username}</DropdownMenu.Label>
         <DropdownMenu.Item onSelect={toggleTheme}>
           {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
           {isDark ? 'Light mode' : 'Dark mode'}
         </DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => navigate('/settings/appearance')} data-onboarding="settings-menu-item">
+        <DropdownMenu.Item onSelect={() => navigate('/settings/appearance')}>
           <LuSettings aria-hidden="true" />
           Settings
         </DropdownMenu.Item>

@@ -1,11 +1,4 @@
-export {
-  useMediaQuery,
-  useIsMobile,
-  useIsTabletUp,
-  useIsTablet,
-  useIsDesktop,
-  usePrefersReducedMotion,
-} from './useMediaQuery';
+export { useIsMobile } from './useMediaQuery';
 export { useOnlineStatus } from './useOnlineStatus';
 export { useScrollRestoration } from './useScrollRestoration';
 export { useElementWidth } from './useElementWidth';

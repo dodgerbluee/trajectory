@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import Button from '@shared/components/Button';
 import FormField from '@shared/components/FormField';
 import PasswordField from '@shared/components/PasswordField';
-import { ApiClientError } from '@lib/api-client';
-import { API_BASE_URL } from '@lib/env.js';
+import { ApiClientError, authApi } from '@lib/api';
+import { API_BASE_URL } from '@lib/env';
 import { useSSOProviders } from '../hooks/useSSOProviders';
 import AuthLayout from './AuthLayout';
 import styles from './AuthLayout.module.css';
@@ -24,8 +24,20 @@ function LoginPage() {
   const from = (useLocation().state as { from?: string } | null)?.from ?? '/';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [canRegister, setCanRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    authApi.getRegistrationStatus().then(
+      ({ data }) => active && setCanRegister(data.registrationOpen),
+      () => undefined
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   if (isAuthenticated) return <Navigate to={from} replace />;
 
@@ -96,9 +108,11 @@ function LoginPage() {
           Continue with {p.displayName}
         </Button>
       ))}
-      <p className={styles.foot}>
-        New here? <Link to="/register">Create an account</Link>
-      </p>
+      {canRegister && (
+        <p className={styles.foot}>
+          New here? <Link to="/register">Create an account</Link>
+        </p>
+      )}
     </AuthLayout>
   );
 }

@@ -8,7 +8,3 @@ export const VISIT_TYPE_LABELS: Record<VisitType, string> = {
   vision: 'Vision',
   dental: 'Dental',
 };
-
-export function getVisitTypeLabel(visitType: VisitType): string {
-  return VISIT_TYPE_LABELS[visitType] || 'Visit';
-}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { SegmentedControl } from '@radix-ui/themes';
 import { LuPencil, LuPlus } from 'react-icons/lu';
 import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
@@ -16,13 +16,14 @@ import AvatarPicker from '@shared/components/AvatarPicker';
 import { LinkButton } from '@shared/components/Button';
 import Card from '@shared/components/Card';
 import ErrorMessage from '@shared/components/ErrorMessage';
+import NotFoundMessage from '@shared/components/NotFoundMessage';
 import PageHeader from '@shared/components/PageHeader';
 import PageSkeleton from '@shared/components/PageSkeleton';
 import Tabs from '@shared/components/Tabs';
 import VisitTypeFilter from '@shared/components/VisitTypeFilter';
 import YearPicker from '@shared/components/YearPicker';
 import { useArrivalProblem, useNotify } from '@shared/hooks';
-import { peopleApi } from '@lib/api-client';
+import { peopleApi } from '@lib/api';
 import { calculateAge, formatAge } from '@lib/date-utils';
 import {
   formatDay,
@@ -56,7 +57,6 @@ function birthLine(person: Person, visits: Visit[]): string {
 function PersonDetailPage() {
   const id = Number(useParams().id);
   const [params, setParams] = useSearchParams();
-  const location = useLocation();
   const { people, visits: allVisits, illnesses: allIllnesses, loading, error, reload } = useHealthData();
   const { canEdit } = useFamilyPermissions();
   const onboarding = useOnboarding();
@@ -67,16 +67,10 @@ function PersonDetailPage() {
   const visits = useMemo(() => allVisits.filter((v) => v.person_id === id), [allVisits, id]);
   const illnesses = useMemo(() => allIllnesses.filter((i) => i.person_id === id), [allIllnesses, id]);
 
-  // Pages that come back here still say which tab in the navigation state
-  const stateTab = (location.state as { tab?: string } | null)?.tab;
-  const tab = params.get('tab') ?? stateTab ?? 'overview';
+  const tab = params.get('tab') ?? 'overview';
 
   const step = onboarding?.isActive ? onboarding.step : null;
   const advance = onboarding?.advance;
-  useEffect(() => {
-    if (step === 'return_home_click_child') advance?.();
-  }, [step, advance]);
-
   useEffect(() => {
     let active = true;
     peopleApi
@@ -91,7 +85,7 @@ function PersonDetailPage() {
   if (loading) return <PageSkeleton cards={4} />;
   if (error) return <ErrorMessage message={error} onRetry={reload} />;
   const person = people.find((p) => p.id === id);
-  if (!person) return <ErrorMessage message="We couldn’t find this person" onRetry={reload} />;
+  if (!person) return <NotFoundMessage>We couldn’t find this person.</NotFoundMessage>;
 
   const openTab = (next: string) => {
     if (step === 'feature_visits' && next === 'illnesses') advance?.();
@@ -270,7 +264,7 @@ function IllnessTab({ person, illnesses }: { person: Person; illnesses: Illness[
           canEdit && (
             <LinkButton
               to="/illnesses/new"
-              state={{ personId: person.id, fromChild: true, fromTab: 'illnesses' }}
+              state={{ personId: person.id }}
               variant="secondary"
             >
               <LuPlus aria-hidden="true" />

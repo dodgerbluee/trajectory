@@ -4,8 +4,8 @@ import Button from '@shared/components/Button';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import PasswordField from '@shared/components/PasswordField';
 import { useAuth } from '../../../contexts/AuthContext';
-import { ApiClientError } from '@lib/api-client';
-import { API_BASE_URL } from '@lib/env.js';
+import { authApi, errorMessage } from '@lib/api';
+import type { User } from '@shared/types/api';
 import AuthLayout from './AuthLayout';
 import styles from './AuthLayout.module.css';
 
@@ -22,14 +22,6 @@ function readCookie(name: string): string | null {
 
 function clearCookie(name: string): void {
   document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax`;
-}
-
-interface SessionUser {
-  id: number;
-  email: string;
-  username: string;
-  isInstanceAdmin?: boolean;
-  onboardingCompleted?: boolean;
 }
 
 function OAuthCallbackPage() {
@@ -78,24 +70,15 @@ function OAuthCallbackPage() {
       return;
     }
 
+    let user: User;
     try {
-      const user = JSON.parse(userJson) as SessionUser;
-      setSession(
-        {
-          id: user.id,
-          email: user.email,
-          username: user.username,
-          isInstanceAdmin: user.isInstanceAdmin,
-          onboardingCompleted: user.onboardingCompleted,
-        },
-        accessToken,
-        refreshTokenValue
-      );
-      navigate('/', { replace: true });
+      user = JSON.parse(userJson);
     } catch {
       setErrorMsg('Failed to parse sign-in response. Please try again.');
       setStatus('error');
+      return;
     }
+    void setSession(user, accessToken, refreshTokenValue).then(() => navigate('/', { replace: true }));
   }, [errorParam, linkRequired, navigate, setSession]);
 
   const handleLinkSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -107,42 +90,11 @@ function OAuthCallbackPage() {
     setLinkSubmitting(true);
     setLinkError(null);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/auth/oauth/link`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ linkToken, password: linkPassword }),
-      });
-      const body = await response.json();
-      if (!response.ok) {
-        throw new ApiClientError(
-          body?.error?.message ?? 'Linking failed',
-          response.status,
-          body?.error?.type ?? 'Error'
-        );
-      }
-      const data = body.data as {
-        user: SessionUser;
-        accessToken: string;
-        refreshToken: string;
-      };
-      setSession(
-        {
-          id: data.user.id,
-          email: data.user.email,
-          username: data.user.username,
-          isInstanceAdmin: data.user.isInstanceAdmin,
-          onboardingCompleted: data.user.onboardingCompleted,
-        },
-        data.accessToken,
-        data.refreshToken
-      );
+      const { data } = await authApi.linkSsoAccount(linkToken, linkPassword);
+      await setSession(data.user, data.accessToken, data.refreshToken);
       navigate('/', { replace: true });
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setLinkError(err.message);
-      } else {
-        setLinkError('Linking failed. Please try again.');
-      }
+      setLinkError(errorMessage(err, 'Linking failed. Please try again.'));
     } finally {
       setLinkSubmitting(false);
     }

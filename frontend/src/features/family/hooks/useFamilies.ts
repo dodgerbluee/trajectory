@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { familiesApi } from '@lib/api-client';
+import { familiesApi } from '@lib/api';
 import type { Family, FamilyInvite, FamilyMember } from '@shared/types/api';
 
 export interface FamilyDetails extends Family {

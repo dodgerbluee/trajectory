@@ -1,8 +1,4 @@
-/* ============================================================================
-   Global styles – foundation only (reset, tokens, base)
-   ============================================================================
-   Component and page styles live in CSS Modules. See REFACTOR_STYLING_ACTION_PLAN.md.
-   ============================================================================ */
+/* Only what every page shares. Components keep their styles in CSS modules. */
 
 @import '@fontsource-variable/figtree';
 @import '@radix-ui/themes/tokens/base.css';

@@ -1,35 +1,37 @@
-import { useMemo } from 'react';
-import { peopleApi } from '@lib/api-client';
+import { useEffect, useState } from 'react';
+import { loadAvatar, loadedAvatar } from '@lib/avatars';
+import { API_BASE_URL } from '@lib/env';
+import type { Gender } from '@shared/types/api';
+
+/** Keeps the space while a photo loads. */
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 interface PersonAvatarProps {
+  /** Null for the drawn one. */
   avatar: string | null | undefined;
-  gender: string;
+  gender: Gender;
   alt?: string;
   className?: string;
-  style?: React.CSSProperties;
 }
 
-/**
- * Renders a person avatar. Uses direct image URLs only (no blob fetch, no revoke).
- * Default = public URL; custom = URL with token in query. Stays correct when navigating.
- */
-function PersonAvatar({ avatar, gender, alt = 'Avatar', className, style }: PersonAvatarProps) {
-  const src = useMemo(() => {
-    if (avatar) {
-      return peopleApi.getAvatarUrl(avatar);
-    }
-    return peopleApi.getDefaultAvatarUrl(gender);
-  }, [avatar, gender]);
+function PersonAvatar({ avatar, gender, alt = 'Avatar', className }: PersonAvatarProps) {
+  const [loaded, setLoaded] = useState<{ avatar: string; url: string | null }>();
 
-  return (
-    <img
-      src={src}
-      alt={alt}
-      className={className}
-      style={style}
-      key={avatar || `default-${gender}`}
-    />
-  );
+  useEffect(() => {
+    if (!avatar) return;
+    let current = true;
+    loadAvatar(avatar)
+      .catch(() => null)
+      .then((url) => current && setLoaded({ avatar, url }));
+    return () => {
+      current = false;
+    };
+  }, [avatar]);
+
+  const drawn = `${API_BASE_URL}/api/avatars/default-${gender === 'male' ? 'boy' : 'girl'}.svg`;
+  const photo = avatar && (loaded?.avatar === avatar ? loaded.url : (loadedAvatar(avatar) ?? BLANK));
+
+  return <img src={photo || drawn} alt={alt} className={className} />;
 }
 
 export default PersonAvatar;

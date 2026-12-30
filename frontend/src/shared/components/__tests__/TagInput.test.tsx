@@ -6,7 +6,7 @@ import TagInput from '../TagInput';
 describe('TagInput', () => {
   it('renders tags and input', () => {
     render(
-      <TagInput tags={['react', 'typescript']} onChange={() => undefined} />
+      <TagInput id="tags" tags={['react', 'typescript']} onChange={() => undefined} />
     );
 
     expect(screen.getByText('react')).toBeInTheDocument();
@@ -18,7 +18,7 @@ describe('TagInput', () => {
     const user = userEvent.setup();
     const handleChange = vi.fn();
 
-    render(<TagInput tags={['react']} onChange={handleChange} />);
+    render(<TagInput id="tags" tags={['react']} onChange={handleChange} />);
 
     await user.type(screen.getByRole('textbox'), 'vite{Enter}');
     expect(handleChange).toHaveBeenCalledWith(['react', 'vite']);
@@ -28,7 +28,7 @@ describe('TagInput', () => {
     const user = userEvent.setup();
     const handleChange = vi.fn();
 
-    render(<TagInput tags={['react']} onChange={handleChange} />);
+    render(<TagInput id="tags" tags={['react']} onChange={handleChange} />);
 
     await user.type(screen.getByRole('textbox'), 'react{Enter}');
     expect(handleChange).not.toHaveBeenCalled();
@@ -38,7 +38,7 @@ describe('TagInput', () => {
     const user = userEvent.setup();
     const handleChange = vi.fn();
 
-    render(<TagInput tags={['react', 'vue']} onChange={handleChange} />);
+    render(<TagInput id="tags" tags={['react', 'vue']} onChange={handleChange} />);
 
     await user.click(screen.getByLabelText('Remove react'));
     expect(handleChange).toHaveBeenCalledWith(['vue']);
@@ -48,7 +48,7 @@ describe('TagInput', () => {
     const user = userEvent.setup();
     const handleChange = vi.fn();
 
-    render(<TagInput tags={['react', 'vue']} onChange={handleChange} />);
+    render(<TagInput id="tags" tags={['react', 'vue']} onChange={handleChange} />);
 
     const input = screen.getByRole('textbox');
     await user.click(input);
@@ -58,7 +58,7 @@ describe('TagInput', () => {
 
   it('keeps a tag that was typed but not entered', async () => {
     const onChange = vi.fn();
-    render(<TagInput tags={['a']} onChange={onChange} />);
+    render(<TagInput id="tags" tags={['a']} onChange={onChange} />);
     const user = userEvent.setup();
     await user.type(screen.getByRole('textbox'), 'follow-up');
     await user.tab();

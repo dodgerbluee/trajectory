@@ -11,11 +11,11 @@ interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
 
 function Card({ children, title, icon, action, className = '', ...rest }: CardProps) {
   return (
-    <div {...rest} className={[styles.root, className].filter(Boolean).join(' ')} data-card-root>
+    <div {...rest} className={[styles.root, className].filter(Boolean).join(' ')}>
       {(title || action) && (
         <div className={styles.header}>
           {title && (
-            <h2 className={styles.title} data-card-title>
+            <h2 className={styles.title}>
               {icon && <span className={styles.titleIcon}>{icon}</span>}
               <span>{title}</span>
             </h2>
@@ -23,7 +23,7 @@ function Card({ children, title, icon, action, className = '', ...rest }: CardPr
           {action && <div className={styles.action}>{action}</div>}
         </div>
       )}
-      <div className={styles.content} data-card-content>
+      <div className={styles.content}>
         {children}
       </div>
     </div>

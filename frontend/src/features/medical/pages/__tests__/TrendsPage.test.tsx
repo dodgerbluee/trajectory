@@ -38,7 +38,7 @@ describe('TrendsPage', () => {
     open();
     expect(screen.getByRole('button', { name: 'Everyone' })).toHaveAttribute('aria-pressed', 'true');
     for (const name of [/^Height by age/, /^Height percentile by age/]) {
-      const chart = screen.getByRole('img', { name });
+      const chart = screen.getByRole('button', { name });
       expect(chart).toHaveAccessibleName(expect.stringMatching(/Ada .*Ben /));
       expect(chart).not.toHaveAccessibleName(expect.stringContaining('Cy'));
     }
@@ -49,30 +49,30 @@ describe('TrendsPage', () => {
     const legend = () => screen.getAllByRole('button', { name: 'Ben', pressed: undefined }).filter((b) => b.closest('[aria-label="People on the charts"]'));
     fireEvent.click(legend()[0]);
     expect(legend().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
-    expect(screen.getByRole('img', { name: /^Height percentile by age/ })).not.toHaveAccessibleName(
+    expect(screen.getByRole('button', { name: /^Height percentile by age/ })).not.toHaveAccessibleName(
       expect.stringContaining('Ben')
     );
     fireEvent.click(legend()[1]);
-    expect(screen.getByRole('img', { name: /^Height by age/ })).toHaveAccessibleName(
+    expect(screen.getByRole('button', { name: /^Height by age/ })).toHaveAccessibleName(
       expect.stringContaining('Ben')
     );
   });
 
   it('still shows one person on their own', () => {
     open('/trends?person=2');
-    expect(screen.getByRole('img', { name: /^Height for Ben/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Height for Ben/ })).toBeInTheDocument();
   });
 
   it('skips the overlay when only one person has measurements', () => {
     data.visits = data.visits.slice(0, 2);
     open();
     expect(screen.queryByRole('button', { name: 'Everyone' })).toBeNull();
-    expect(screen.getByRole('img', { name: /^Height for Ada/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Height for Ada/ })).toBeInTheDocument();
   });
 
   it('lists everyone’s closest reading to the age under the pointer', () => {
     open();
-    const chart = screen.getByRole('img', { name: /^Height by age/ });
+    const chart = screen.getByRole('button', { name: /^Height by age/ });
     fireEvent.pointerMove(chart, { clientX: 40 });
     expect(within(chart).getByText(/^Around/)).toBeInTheDocument();
     expect(within(chart).getByText('Ada')).toBeInTheDocument();
@@ -83,10 +83,19 @@ describe('TrendsPage', () => {
 
   it('opens a bigger chart when one is pressed', () => {
     open();
-    fireEvent.click(screen.getByRole('img', { name: /^Height by age/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Height by age/ }));
     const dialog = screen.getByRole('dialog', { name: 'Height' });
     expect(within(dialog).getByRole('img', { name: /^Height by age/ })).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens the bigger chart from the keyboard', () => {
+    open();
+    const chart = screen.getByRole('button', { name: /^Height by age/ });
+    chart.focus();
+    expect(chart).toHaveFocus();
+    fireEvent.keyDown(chart, { key: 'Enter' });
+    expect(screen.getByRole('dialog', { name: 'Height' })).toBeInTheDocument();
   });
 });

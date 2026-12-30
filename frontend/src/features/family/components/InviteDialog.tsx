@@ -4,7 +4,7 @@ import { LuCopy } from 'react-icons/lu';
 import Button from '@shared/components/Button';
 import Dialog from '@shared/components/Dialog';
 import type { Notify } from '@shared/hooks';
-import { ApiClientError, familiesApi } from '@lib/api-client';
+import { errorMessage, familiesApi } from '@lib/api';
 import type { Family } from '@shared/types/api';
 import { ROLES } from '../roles';
 import { copyInviteLink, inviteLink, rememberInviteToken } from '../inviteLinks';
@@ -31,7 +31,7 @@ function InviteDialog({ family, notify, onCreated, onClose }: InviteDialogProps)
       setToken(data.token);
       onCreated();
     } catch (err) {
-      notify(err instanceof ApiClientError ? err.message : 'Could not create the invite', 'error');
+      notify(errorMessage(err, 'Could not create the invite'), 'error');
     } finally {
       setCreating(false);
     }

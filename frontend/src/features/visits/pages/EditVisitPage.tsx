@@ -3,13 +3,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { PersonAvatar } from '@features/people/components';
 import ErrorMessage from '@shared/components/ErrorMessage';
+import NotFoundMessage from '@shared/components/NotFoundMessage';
 import PageHeader from '@shared/components/PageHeader';
 import PageSkeleton from '@shared/components/PageSkeleton';
 import { useLeaveForm, useNotify } from '@shared/hooks';
-import { ApiClientError, visitsApi } from '@lib/api-client';
+import { errorMessage, visitsApi } from '@lib/api';
 import { lowerFirst, visitTitle } from '@lib/health';
 import type { Person, Visit } from '@shared/types/api';
-import { useVisitDetail } from '../hooks';
+import { useVisitDetail } from '../hooks/useVisitDetail';
 import { draftFromVisit, type toPayload } from '../visit-form/model';
 import VisitForm from '../visit-form/VisitForm';
 import ui from '@shared/styles/ui.module.css';
@@ -20,9 +21,8 @@ function EditVisitPage() {
   const { loading: loadingAll } = useHealthData();
 
   if (loading || loadingAll) return <PageSkeleton cards={2} />;
-  if (error || !visit || !person) {
-    return <ErrorMessage message={error ?? 'We couldn’t find this visit'} onRetry={reload} />;
-  }
+  if (error) return <ErrorMessage message={error} onRetry={reload} />;
+  if (!visit || !person) return <NotFoundMessage>We couldn’t find this visit.</NotFoundMessage>;
   return <EditVisit key={visit.id} visit={visit} person={person} />;
 }
 
@@ -44,7 +44,7 @@ function EditVisit({ visit, person }: { visit: Visit; person: Person }) {
       });
       navigate(`/visits/${visit.id}`, { replace: true });
     } catch (err) {
-      notify(err instanceof ApiClientError ? err.message : 'Could not save the visit', 'error');
+      notify(errorMessage(err, 'Could not save the visit'), 'error');
       setSaving(false);
     }
   };

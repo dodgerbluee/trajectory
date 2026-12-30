@@ -8,7 +8,7 @@ import ErrorMessage from '@shared/components/ErrorMessage';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import SettingRow from '@shared/components/SettingRow';
 import { useNotify } from '@shared/hooks';
-import { adminApi } from '@lib/api-client';
+import { adminApi } from '@lib/api';
 import { formatDay, plural, toDayKey, todayKey } from '@lib/health';
 import type { AdminLogEntry, AdminLogLevel, AdminLogsResponse } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
@@ -54,9 +54,8 @@ function AdminLogs() {
   const load = useCallback(async () => {
     try {
       const { data } = await adminApi.getLogs({
-        level: filter.length ? filter : undefined,
+        level: filter,
         limit: LIMIT,
-        offset: 0,
       });
       setLogs(data);
       setFailed(false);

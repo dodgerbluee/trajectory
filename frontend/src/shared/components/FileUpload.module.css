@@ -7,7 +7,7 @@
   width: 100%;
   min-height: 64px;
   padding: var(--spacing-sm);
-  border: 1px dashed var(--color-border-strong);
+  border: 1px dashed var(--color-border-input);
   border-radius: var(--radius-lg);
   background: none;
   font: inherit;
