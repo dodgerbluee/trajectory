@@ -15,6 +15,7 @@ const DEFAULT_EXCLUDE_KEYS = new Set(['id', 'created_at', 'updated_at']);
 
 /** ISO date-only regex (YYYY-MM-DD) */
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_TIMESTAMP_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 /**
  * Check if a value is "effectively empty" - recursively checks objects/arrays
@@ -79,8 +80,8 @@ export function normalizeForCompare(value: unknown): unknown {
     // Try to parse as number before treating as date (so "100" and "24.5" become numbers, not year 100)
     const n = parseFloat(normalized);
     if (!Number.isNaN(n) && /^-?\d+(\.\d+)?$/.test(normalized)) return n;
-    const asDate = new Date(normalized);
-    if (!Number.isNaN(asDate.getTime())) return asDate.toISOString().split('T')[0];
+    // Only full timestamps: JavaScript also reads text such as "Room 1" as a date.
+    if (ISO_TIMESTAMP_REGEX.test(normalized)) return normalized.slice(0, 10);
 
     return normalized;
   }

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiClientError, peopleApi, visitsApi } from '@lib/api-client';
+import { errorMessage, hasStatus, peopleApi, visitsApi } from '@lib/api';
 import type { AuditHistoryEvent, Person, Visit, VisitAttachment } from '@shared/types/api';
 
-/** One visit with its person, files and change history. */
+/** One visit with its person, files and change history. No visit and no error means it doesn't exist. */
 export function useVisitDetail(visitId: number) {
   const [visit, setVisit] = useState<Visit | null>(null);
   const [person, setPerson] = useState<Person | null>(null);
@@ -31,7 +31,8 @@ export function useVisitDetail(visitId: number) {
       setPerson(owner.data);
       await reloadFiles();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Could not load this visit');
+      setVisit(null);
+      if (!hasStatus(err, 404)) setError(errorMessage(err, 'Could not load this visit'));
     } finally {
       setLoading(false);
     }

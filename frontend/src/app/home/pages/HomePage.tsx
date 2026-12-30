@@ -1,19 +1,18 @@
-import { useMemo, useState } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { LuPlus } from 'react-icons/lu';
+import { useAuth } from '@/contexts/AuthContext';
 import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { useOnboarding } from '@/contexts/OnboardingContext';
 import { SelfRecordPromptModal } from '@features/people/components';
-import { useSelfRecordPrompt } from '@features/people/hooks';
 import { LinkButton } from '@shared/components/Button';
 import Card from '@shared/components/Card';
 import ErrorMessage from '@shared/components/ErrorMessage';
-import Notification from '@shared/components/Notification';
 import PageHeader from '@shared/components/PageHeader';
 import PageSkeleton from '@shared/components/PageSkeleton';
 import FamilyGrowthChart from '@shared/components/charts/FamilyGrowthChart';
-import { useIsMobile } from '@shared/hooks';
+import { useIsMobile, useNotify } from '@shared/hooks';
 import { calculateAge } from '@lib/date-utils';
 import { familyHeadline, growthPoints, isSickNow, isUpcoming, needsResults } from '@lib/health';
 import {
@@ -28,26 +27,19 @@ import Shortcuts from '../components/Shortcuts';
 import ui from '@shared/styles/ui.module.css';
 import styles from './HomePage.module.css';
 
-/** Where links that used to open a tab on this page go now. */
-const MOVED_TABS: Record<string, string> = {
-  visits: '/visits',
-  illnesses: '/illnesses',
-  trends: '/trends',
-};
-
-interface HomeState {
-  tab?: string;
-  message?: string;
-}
-
 function HomePage() {
-  const state = useLocation().state as HomeState | null;
   const isMobile = useIsMobile();
   const { canEdit } = useFamilyPermissions();
   const { people, visits, illnesses, sickIds, loading, error, reload } = useHealthData();
   const onboarding = useOnboarding();
-  const selfRecordPrompt = useSelfRecordPrompt({ onChildrenInvalidated: reload });
-  const [message, setMessage] = useState(state?.message ?? null);
+  const { user, checkAuth } = useAuth();
+  const [answered, setAnswered] = useState(false);
+  const [notify, notice] = useNotify();
+
+  const message = (useLocation().state as { message?: string } | null)?.message;
+  useEffect(() => {
+    if (message) notify(message);
+  }, [message, notify]);
 
   const growthLines = useMemo(
     () =>
@@ -58,8 +50,12 @@ function HomePage() {
     [people, visits]
   );
 
-  const moved = state?.tab ? MOVED_TABS[state.tab] : undefined;
-  if (moved) return <Navigate to={moved} replace />;
+  const askToAddSelf =
+    user?.hasSelfRecord === false &&
+    user.selfRecordPromptDismissed === false &&
+    !answered &&
+    !onboarding?.isActive;
+
   if (loading) return <PageSkeleton cards={5} />;
   if (error) return <ErrorMessage message={error} onRetry={reload} />;
 
@@ -74,10 +70,6 @@ function HomePage() {
 
   return (
     <div className={ui.page}>
-      {message && (
-        <Notification message={message} type="success" onClose={() => setMessage(null)} />
-      )}
-
       <PageHeader
         title={familyHeadline(people, illnesses)}
         subtitle={`${today}.${temperature}`}
@@ -149,16 +141,17 @@ function HomePage() {
         </>
       )}
 
-      {selfRecordPrompt.shouldShow && !onboarding?.isActive && (
-        <SelfRecordPromptModal onResolved={selfRecordPrompt.onResolved} />
-      )}
-      {selfRecordPrompt.notification && (
-        <Notification
-          message={selfRecordPrompt.notification.message}
-          type={selfRecordPrompt.notification.type}
-          onClose={selfRecordPrompt.clearNotification}
+      {askToAddSelf && (
+        <SelfRecordPromptModal
+          onResolved={({ added, photoProblem }) => {
+            setAnswered(true);
+            if (photoProblem) notify(`You were added, but the photo failed: ${photoProblem}`, 'error');
+            void checkAuth();
+            if (added) void reload();
+          }}
         />
       )}
+      {notice}
     </div>
   );
 }

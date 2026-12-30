@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DropdownMenu, IconButton } from '@radix-ui/themes';
 import { LuEllipsis, LuFileText } from 'react-icons/lu';
 import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
@@ -7,7 +7,8 @@ import ConfirmDialog from './ConfirmDialog';
 import Dialog from './Dialog';
 import FormField from './FormField';
 import { useNotify } from '../hooks/useNotify';
-import { ApiClientError, visitsApi } from '@lib/api-client';
+import { attachmentsApi, errorMessage } from '@lib/api';
+import { downloadAttachment, openAttachment } from '@lib/attachments';
 import { formatDay, toDayKey } from '@lib/health';
 import ui from '../styles/ui.module.css';
 import styles from './FileList.module.css';
@@ -32,9 +33,6 @@ function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-const messageOf = (err: unknown, fallback: string) =>
-  err instanceof ApiClientError && err.message ? err.message : fallback;
-
 /** Saved files: press one to open it; the menu downloads, renames and deletes. */
 function FileList({ files, onChanged }: FileListProps) {
   const { canEdit } = useFamilyPermissions();
@@ -44,7 +42,6 @@ function FileList({ files, onChanged }: FileListProps) {
   const [busy, setBusy] = useState(false);
   const close = () => setOpen(null);
 
-  // Visit and person files share one attachments endpoint
   const run = async (action: () => Promise<unknown>, done: string, failed: string) => {
     setBusy(true);
     try {
@@ -53,72 +50,75 @@ function FileList({ files, onChanged }: FileListProps) {
       close();
       onChanged();
     } catch (err) {
-      notify(messageOf(err, failed), 'error');
+      notify(errorMessage(err, failed), 'error');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const show = async (open: typeof openAttachment, file: StoredFile) => {
+    try {
+      await open(file);
+    } catch (err) {
+      notify(errorMessage(err, 'Could not open the file'), 'error');
     }
   };
 
   return (
     <>
       <ul className={styles.list}>
-        {files.map((file) => {
-          const url = visitsApi.getAttachmentDownloadUrl(file.id);
-          return (
-            <li key={file.id} className={styles.file}>
-              <a href={url} target="_blank" rel="noopener noreferrer" className={styles.open}>
-                <Preview url={url} isImage={file.file_type.startsWith('image/')} />
-                <span className={ui.rowText}>
-                  <span className={ui.rowTitle}>{file.original_filename}</span>
-                  <span className={ui.rowSub}>
-                    {[
-                      `${file.file_type === 'application/pdf' ? 'PDF' : 'Image'}, ${formatSize(file.file_size)}`,
-                      file.detail,
-                      file.created_at && `Added ${formatDay(toDayKey(new Date(file.created_at)))}`,
-                    ]
-                      .filter(Boolean)
-                      .join('. ')}
-                  </span>
+        {files.map((file) => (
+          <li key={file.id} className={styles.file}>
+            <button type="button" className={styles.open} onClick={() => void show(openAttachment, file)}>
+              <Preview file={file} />
+              <span className={ui.rowText}>
+                <span className={ui.rowTitle}>{file.original_filename}</span>
+                <span className={ui.rowSub}>
+                  {[
+                    `${file.file_type === 'application/pdf' ? 'PDF' : 'Image'}, ${formatSize(file.file_size)}`,
+                    file.detail,
+                    file.created_at && `Added ${formatDay(toDayKey(new Date(file.created_at)))}`,
+                  ]
+                    .filter(Boolean)
+                    .join('. ')}
                 </span>
-              </a>
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger>
-                  <IconButton
-                    variant="ghost"
-                    color="gray"
-                    highContrast
-                    size="3"
-                    aria-label={`More for ${file.original_filename}`}
-                  >
-                    <LuEllipsis aria-hidden="true" />
-                  </IconButton>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content variant="soft" align="end">
-                  <DropdownMenu.Item asChild>
-                    <a href={url} download={file.original_filename}>
-                      Download
-                    </a>
-                  </DropdownMenu.Item>
-                  {canEdit && (
-                    <>
-                      <DropdownMenu.Item
-                        onSelect={() => {
-                          setName(file.original_filename);
-                          setOpen({ kind: 'rename', file });
-                        }}
-                      >
-                        Rename
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item color="red" onSelect={() => setOpen({ kind: 'delete', file })}>
-                        Delete
-                      </DropdownMenu.Item>
-                    </>
-                  )}
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
-            </li>
-          );
-        })}
+              </span>
+            </button>
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  highContrast
+                  size="3"
+                  aria-label={`More for ${file.original_filename}`}
+                >
+                  <LuEllipsis aria-hidden="true" />
+                </IconButton>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content variant="soft" align="end">
+                <DropdownMenu.Item onSelect={() => void show(downloadAttachment, file)}>
+                  Download
+                </DropdownMenu.Item>
+                {canEdit && (
+                  <>
+                    <DropdownMenu.Item
+                      onSelect={() => {
+                        setName(file.original_filename);
+                        setOpen({ kind: 'rename', file });
+                      }}
+                    >
+                      Rename
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item color="red" onSelect={() => setOpen({ kind: 'delete', file })}>
+                      Delete
+                    </DropdownMenu.Item>
+                  </>
+                )}
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          </li>
+        ))}
       </ul>
       {open?.kind === 'rename' && (
         <Dialog
@@ -144,7 +144,7 @@ function FileList({ files, onChanged }: FileListProps) {
               e.stopPropagation();
               if (!name.trim()) return;
               void run(
-                () => visitsApi.updateAttachment(open.file.id, name.trim()),
+                () => attachmentsApi.rename(open.file.id, name.trim()),
                 'File renamed',
                 'Could not rename it'
               );
@@ -163,7 +163,7 @@ function FileList({ files, onChanged }: FileListProps) {
           busy={busy}
           onCancel={close}
           onConfirm={() =>
-            void run(() => visitsApi.deleteAttachment(open.file.id), 'File deleted', 'Could not delete it')
+            void run(() => attachmentsApi.delete(open.file.id), 'File deleted', 'Could not delete it')
           }
         >
           This can’t be undone.
@@ -174,11 +174,39 @@ function FileList({ files, onChanged }: FileListProps) {
   );
 }
 
-function Preview({ url, isImage }: { url: string; isImage: boolean }) {
-  const [broken, setBroken] = useState(false);
+/** A small picture for images, loaded once scrolled into view. An icon for the rest. */
+function Preview({ file }: { file: StoredFile }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [url, setUrl] = useState<string>();
+  const isImage = file.file_type.startsWith('image/');
+
+  useEffect(() => {
+    if (!isImage || !ref.current) return;
+    let created: string | undefined;
+    let gone = false;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      attachmentsApi.download(file.id).then(
+        (blob) => {
+          if (gone) return;
+          created = URL.createObjectURL(blob);
+          setUrl(created);
+        },
+        () => undefined // The icon stays
+      );
+    });
+    observer.observe(ref.current);
+    return () => {
+      gone = true;
+      observer.disconnect();
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [file.id, isImage]);
+
   return (
-    <span className={styles.preview} aria-hidden="true">
-      {isImage && !broken ? <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} /> : <LuFileText />}
+    <span ref={ref} className={styles.preview} aria-hidden="true">
+      {url ? <img src={url} alt="" /> : <LuFileText />}
     </span>
   );
 }

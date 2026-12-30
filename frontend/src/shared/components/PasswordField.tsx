@@ -1,5 +1,6 @@
-import { useId, useState, type InputHTMLAttributes } from 'react';
+import { useState, type InputHTMLAttributes } from 'react';
 import { LuEye, LuEyeOff } from 'react-icons/lu';
+import { useFieldIds } from '../hooks/useFieldIds';
 import { FormFieldGroup } from './FormField';
 import styles from './PasswordField.module.css';
 
@@ -11,19 +12,17 @@ interface PasswordFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
 
 /** A password input with a button to show what was typed. */
 function PasswordField({ label, error, hint, required, id, ...props }: PasswordFieldProps) {
-  const generatedId = useId();
-  const inputId = id ?? generatedId;
+  const ids = useFieldIds(id, { error, hint });
   const [shown, setShown] = useState(false);
 
   return (
-    <FormFieldGroup label={label} labelFor={inputId} error={error} hint={hint} required={required}>
+    <FormFieldGroup label={label} error={error} hint={hint} required={required} {...ids.group}>
       <div className={styles.wrap}>
         <input
           {...props}
-          id={inputId}
+          {...ids.input}
           type={shown ? 'text' : 'password'}
           required={required}
-          aria-invalid={error ? true : undefined}
           className={['form-input', styles.input, error && 'error'].filter(Boolean).join(' ')}
         />
         <button

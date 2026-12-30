@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
-import { illnessDetail } from '@features/illnesses/components/IllnessList';
 import Card from '@shared/components/Card';
 import LineChart from '@shared/components/charts/LineChart';
 import PercentileBar from '@shared/components/charts/PercentileBar';
@@ -14,6 +13,7 @@ import {
   formatHeight,
   formatWeight,
   growthPoints,
+  illnessDetail,
   illnessTitle,
   isUpcoming,
   latest,

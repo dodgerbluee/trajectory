@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { formatDay, joinNames, parseDay, toDayKey, todayKey } from '@lib/health';
 import type { Person } from '@shared/types/api';
 import styles from './charts.module.css';
@@ -39,8 +39,16 @@ function DayHeatmap({ from, to, days, people, levels, onSelectDay, selectedDay, 
   const today = todayKey();
   const names = new Map(people.map((p) => [p.id, p.name]));
 
+  // On a narrow screen, start at the latest weeks, not in January.
+  const scroller = useRef<HTMLDivElement>(null);
+  const latest = cells.findLast((c) => c.key <= today)?.column ?? weeks;
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = (latest / weeks) * el.scrollWidth - el.clientWidth;
+  }, [latest, weeks]);
+
   return (
-    <div className={`${styles.heatScroll} ${className}`}>
+    <div ref={scroller} className={`${styles.heatScroll} ${className}`}>
       <div className={styles.heat} style={{ '--weeks': weeks } as React.CSSProperties}>
         {months
           .filter((m) => m.column <= weeks - 1)

@@ -1,7 +1,3 @@
-/**
- * Modern Tabs Component
- */
-
 import { ReactNode } from 'react';
 import styles from './Tabs.module.css';
 

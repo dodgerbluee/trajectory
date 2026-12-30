@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildIcs } from '../calendar-export';
+import { buildIcs, getGoogleCalendarAddEventUrl } from '../calendar-export';
 
 describe('buildIcs', () => {
   it('writes timed and all-day events with special characters escaped', () => {
@@ -14,7 +14,21 @@ describe('buildIcs', () => {
     expect(ics).toContain('DTEND:20261231T103000');
     expect(ics).toContain('DTSTART;VALUE=DATE:20261231');
     expect(ics).toContain('DTEND;VALUE=DATE:20270101');
-    expect(ics).toContain('DTEND:20261231T235900');
+    expect(ics).toContain('DTEND:20270101T001500');
     expect(ics.filter((l) => l === 'BEGIN:VEVENT')).toHaveLength(3);
+  });
+});
+
+describe('getGoogleCalendarAddEventUrl', () => {
+  const dates = (event: { date: string; time?: string }) =>
+    new URL(getGoogleCalendarAddEventUrl({ title: 'Checkup', ...event })).searchParams.get('dates');
+
+  it('ends an hour later, on the next day when that is past midnight', () => {
+    expect(dates({ date: '2026-03-01', time: '09:30' })).toBe('20260301T093000/20260301T103000');
+    expect(dates({ date: '2026-12-31', time: '23:15:00' })).toBe('20261231T231500/20270101T001500');
+  });
+
+  it('lasts all day without a time', () => {
+    expect(dates({ date: '2026-02-28' })).toBe('20260228/20260301');
   });
 });

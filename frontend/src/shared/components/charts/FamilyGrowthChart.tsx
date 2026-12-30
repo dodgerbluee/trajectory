@@ -7,7 +7,7 @@ import type { Person } from '@shared/types/api';
 import { linePath, niceTicks } from './scale';
 import styles from './charts.module.css';
 
-export interface GrowthLine {
+interface GrowthLine {
   person: Person;
   points: GrowthPoint[];
 }

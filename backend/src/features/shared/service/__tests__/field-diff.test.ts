@@ -2,7 +2,7 @@
  * Unit tests for field-level diff logic
  */
 
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect } from 'vitest';
 import { buildFieldDiff, normalizeForCompare, auditChangesSummary } from '../field-diff.js';
 import type { AuditChanges } from '../field-diff.js';
 

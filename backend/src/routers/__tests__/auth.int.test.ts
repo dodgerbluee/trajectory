@@ -1,0 +1,207 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import request from 'supertest';
+import { createApp } from '../../app.js';
+import { pool } from '../../db/connection.js';
+import { announceSetupCode, clearSetupCode, setRegistrationOpen } from '../../features/auth/service/registration.js';
+import { as, createFamily, createUser, PASSWORD } from '../../test/helpers.js';
+
+// Each test gets a fresh app, and with it fresh rate limits.
+let api: ReturnType<typeof request>;
+beforeEach(async () => {
+  api = request(createApp());
+  await pool.query('TRUNCATE users, families, instance_settings RESTART IDENTITY CASCADE');
+  clearSetupCode();
+});
+
+function readSetupCode(): string {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  announceSetupCode();
+  const code = /[A-Z0-9]{4}(-[A-Z0-9]{4}){2}/.exec(String(log.mock.calls[0][0]))![0];
+  log.mockRestore();
+  return code;
+}
+
+const signup = (extra: object = {}) =>
+  api.post('/api/auth/register').send({ username: 'greta', password: PASSWORD, ...extra });
+const login = (username: string, password = PASSWORD) => api.post('/api/auth/login').send({ username, password });
+
+describe('the first account', () => {
+  it('needs the code from the server log, and becomes the admin', async () => {
+    const registrationCode = readSetupCode();
+    await signup().expect(401);
+    await signup({ registrationCode: 'AAAA-AAAA-AAAA' }).expect(401);
+    const res = await signup({ registrationCode: registrationCode.toLowerCase() }).expect(201);
+    expect(res.body.data.user.isInstanceAdmin).toBe(true);
+    await api.get('/api/auth/me').set('Authorization', `Bearer ${res.body.data.accessToken}`).expect(200);
+  });
+
+  it('never sends the code to the browser, and asking again does not change it', async () => {
+    const code = readSetupCode();
+    const res = await api.post('/api/auth/generate-registration-code').expect(200);
+    expect(JSON.stringify(res.body)).not.toContain(code);
+    expect(readSetupCode()).toBe(code);
+  });
+
+  it('can only be created once when two people race for it', async () => {
+    const registrationCode = readSetupCode();
+    const results = await Promise.all([
+      signup({ registrationCode, username: 'one' }),
+      signup({ registrationCode, username: 'two' }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 403]);
+  });
+});
+
+describe('later accounts', () => {
+  it('are refused while registration is closed, which is the default', async () => {
+    await createUser();
+    await signup().expect(403);
+    const res = await api.get('/api/auth/registration-code-required').expect(200);
+    expect(res.body.data).toEqual({ requiresCode: false, registrationOpen: false });
+  });
+
+  it('are allowed once an admin opens registration', async () => {
+    const admin = await createUser({ admin: true });
+    await admin.put('/api/admin/config', { registration_open: true }).expect(200);
+    const res = await signup().expect(201);
+    expect(res.body.data.user.isInstanceAdmin).toBe(false);
+  });
+
+  it('are allowed with an invite, which then works once', async () => {
+    const owner = await createUser();
+    const familyId = await createFamily([[owner, 'owner']]);
+    const invite = await owner.post(`/api/families/${familyId}/invites`, { role: 'read_only' }).expect(201);
+    const { token } = invite.body.data;
+
+    const joined = await signup({ inviteToken: token }).expect(201);
+    expect(joined.body.data.family).toMatchObject({ family_id: familyId, role: 'read_only' });
+    const guest = as(joined.body.data.user.id, 'greta');
+    expect((await guest.get('/api/families')).body.data).toMatchObject([{ id: familyId, role: 'read_only' }]);
+
+    await signup({ inviteToken: token, username: 'late' }).expect(403);
+    await (await createUser()).post('/api/invites/accept', { token }).expect(400);
+  });
+
+  it('let only one person use an invite when two try at once', async () => {
+    const [owner, a, b] = [await createUser(), await createUser(), await createUser()];
+    const familyId = await createFamily([[owner, 'owner']]);
+    const { token } = (await owner.post(`/api/families/${familyId}/invites`, { role: 'parent' })).body.data;
+    const results = await Promise.all([a, b].map((user) => user.post('/api/invites/accept', { token })));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+  });
+
+  it('give one account per invite when several sign up at once', async () => {
+    const owner = await createUser();
+    const familyId = await createFamily([[owner, 'owner']]);
+    const { token } = (await owner.post(`/api/families/${familyId}/invites`, { role: 'parent' })).body.data;
+    const results = await Promise.all(['ann', 'bob', 'cat'].map((username) => signup({ inviteToken: token, username })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 403, 403]);
+    expect((await pool.query("SELECT 1 FROM users WHERE username IN ('ann', 'bob', 'cat')")).rows).toHaveLength(1);
+  });
+
+  it('cannot reuse a name in a different case', async () => {
+    await createUser();
+    await setRegistrationOpen(true);
+    const { rows } = await pool.query('SELECT username FROM users');
+    await signup({ username: rows[0].username.toUpperCase() }).expect(409);
+  });
+});
+
+describe('signing in', () => {
+  it('gives the same answer for a wrong password, an unknown user and an SSO-only user', async () => {
+    const user = await createUser();
+    await pool.query("INSERT INTO users (username) VALUES ('sso-only')");
+    const answers = [await login(user.username, 'nope'), await login('nobody'), await login('sso-only')];
+    for (const res of answers) {
+      expect(res.status).toBe(401);
+      expect(res.body.error.message).toBe('Invalid username or password');
+    }
+  });
+
+  it('limits guesses per account without blocking others at the same address', async () => {
+    const [target, other] = [await createUser(), await createUser()];
+    for (let i = 0; i < 5; i++) await login(target.username, 'nope').expect(401);
+    const blocked = await login(target.username).expect(429);
+    expect(blocked.body.error.message).toMatch(/Too many attempts/);
+    await login(other.username).expect(200);
+  });
+
+  it('counts every spelling of the address as the same one', async () => {
+    const { username } = await createUser();
+    const paths = ['login', 'LOGIN', 'login/', 'Login', 'loGin/'];
+    const guess = (path: string) => api.post(`/api/auth/${path}`).send({ username, password: 'nope' });
+    for (const path of paths) await guess(path).expect(401);
+    for (const path of paths) await guess(path).expect(429);
+  });
+
+  it('locks the account after ten failures, and starts counting again after the lock', async () => {
+    const user = await createUser();
+    await pool.query('UPDATE users SET failed_login_attempts = 9 WHERE id = $1', [user.id]);
+    await login(user.username, 'nope').expect(401);
+    await login(user.username).expect(401);
+
+    await pool.query("UPDATE users SET locked_until = NOW() - INTERVAL '1 minute' WHERE id = $1", [user.id]);
+    await login(user.username, 'nope').expect(401);
+    await login(user.username).expect(200);
+  });
+});
+
+describe('sessions', () => {
+  const refresh = (refreshToken: string) => api.post('/api/auth/refresh').send({ refreshToken });
+
+  it('swap each refresh token once', async () => {
+    const first = (await login((await createUser()).username)).body.data.refreshToken;
+    const second = (await refresh(first).expect(200)).body.data.refreshToken;
+    expect(second).not.toBe(first);
+    await refresh(first).expect(401);
+    await refresh(second).expect(200);
+  });
+
+  it('end at logout', async () => {
+    const { refreshToken } = (await login((await createUser()).username)).body.data;
+    await api.post('/api/auth/logout').send({ refreshToken }).expect(204);
+    await refresh(refreshToken).expect(401);
+  });
+
+  it('end elsewhere, but not here, when the password changes', async () => {
+    const user = await createUser();
+    const here = (await login(user.username)).body.data.refreshToken;
+    const elsewhere = (await login(user.username)).body.data.refreshToken;
+    const change = { newPassword: 'Another-horse-2', refreshToken: here };
+    const wrong = await user.put('/api/auth/update-password', { ...change, currentPassword: 'nope' }).expect(400);
+    expect(wrong.body.error.field).toBe('currentPassword');
+    await user.put('/api/auth/update-password', { ...change, currentPassword: PASSWORD }).expect(200);
+    await refresh(elsewhere).expect(401);
+    await refresh(here).expect(200);
+  });
+
+  it('all end when an admin sets a new password', async () => {
+    const [admin, user] = [await createUser({ admin: true }), await createUser()];
+    const { refreshToken } = (await login(user.username)).body.data;
+    await admin.post(`/api/users/${user.id}/change-password`, { newPassword: 'Another-horse-2' }).expect(200);
+    await refresh(refreshToken).expect(401);
+    await login(user.username, 'Another-horse-2').expect(200);
+  });
+});
+
+describe('instance admins', () => {
+  it('cannot remove the last one', async () => {
+    const [admin, user] = [await createUser({ admin: true }), await createUser()];
+    await admin.put(`/api/users/${admin.id}/instance-admin`, { is_instance_admin: false }).expect(400);
+    await admin.put(`/api/users/${user.id}/instance-admin`, { is_instance_admin: false }).expect(200);
+    await admin.put(`/api/users/${user.id}/instance-admin`, { is_instance_admin: true }).expect(200);
+    await admin.put(`/api/users/${admin.id}/instance-admin`, { is_instance_admin: false }).expect(200);
+  });
+});
+
+describe('preferences', () => {
+  it('are saved, and refuse unknown values', async () => {
+    const user = await createUser();
+    const before = await user.get('/api/users/me/preferences').expect(200);
+    expect(before.body.data.accent).toBeNull();
+    await user.patch('/api/users/me/preferences', { accent: 'neon' }).expect(400);
+    await user.patch('/api/users/me/preferences', { accent: 'jade', theme: 'dark' }).expect(200);
+    const after = await user.get('/api/users/me/preferences').expect(200);
+    expect(after.body.data).toMatchObject({ accent: 'jade', theme: 'dark' });
+  });
+});

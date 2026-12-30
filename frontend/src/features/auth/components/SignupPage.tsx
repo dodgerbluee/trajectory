@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LuCheck, LuCircle } from 'react-icons/lu';
 import { useAuth } from '@/contexts/AuthContext';
-import Button from '@shared/components/Button';
+import Button, { LinkButton } from '@shared/components/Button';
 import FormField from '@shared/components/FormField';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import PasswordField from '@shared/components/PasswordField';
-import { ApiClientError, authApi, completeOnboarding, invitesApi } from '@lib/api-client';
+import { authApi, errorMessage, hasStatus } from '@lib/api';
 import AuthLayout from './AuthLayout';
 import styles from './AuthLayout.module.css';
 
@@ -18,16 +18,13 @@ const PASSWORD_RULES: [string, (p: string) => boolean][] = [
   ['A symbol', (p) => /[^a-zA-Z0-9]/.test(p)],
 ];
 
-const messageOf = (err: unknown, fallback: string) =>
-  err instanceof ApiClientError && err.message ? err.message : fallback;
-
 /**
  * Creates an account. The very first one on a new server needs a code from the
  * server's logs. With `?invite=` the new account joins that family.
  */
 function SignupPage() {
   const { isAuthenticated } = useAuth();
-  const [step, setStep] = useState<'checking' | 'code' | 'form'>('checking');
+  const [step, setStep] = useState<'checking' | 'code' | 'form' | 'closed'>('checking');
   const [code, setCode] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [codeProblem, setCodeProblem] = useState<string | null>(null);
@@ -37,17 +34,17 @@ function SignupPage() {
     let active = true;
     const check = async () => {
       try {
-        const { data } = await authApi.getRegistrationCodeRequired();
+        const { data } = await authApi.getRegistrationStatus();
         if (!active) return;
-        if (!data.requiresCode) return setStep('form');
+        if (!data.requiresCode) return setStep(data.registrationOpen || invite ? 'form' : 'closed');
         setStep('code');
         try {
-          await authApi.generateRegistrationCode();
+          await authApi.announceRegistrationCode();
         } catch (err) {
-          if (active) setCodeProblem(messageOf(err, 'The server could not make a code. Check its logs.'));
+          if (active) setCodeProblem(errorMessage(err, 'The server could not make a code. Check its logs.'));
         }
       } catch {
-        // Can't tell. The server still refuses if a code was needed.
+        // Can't tell. The server still refuses if it is closed or a code was needed.
         if (active) setStep('form');
       }
     };
@@ -55,7 +52,7 @@ function SignupPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [invite]);
 
   // While creating, the form decides where to go once the account exists
   if (isAuthenticated && !creating) {
@@ -81,13 +78,26 @@ function SignupPage() {
       </AuthLayout>
     );
   }
+  if (step === 'closed') {
+    return (
+      <AuthLayout
+        title="Ask for an invite"
+        subtitle="New accounts are closed on this server. Someone in the family can send you an invite link from Settings, under Family."
+      >
+        <LinkButton to="/invite" size="lg" fullWidth>
+          I have an invite link
+        </LinkButton>
+        {signIn}
+      </AuthLayout>
+    );
+  }
   if (step === 'code') {
     return (
       <AuthLayout
         title="Set up Trajectory"
         subtitle={
           <>
-            This is the first account, so it needs the code from the server’s logs. With Docker, run{' '}
+            This is the first account, so it needs the code from the server’s log. With Docker, run{' '}
             <code>docker compose logs</code> and look for XXXX-XXXX-XXXX.
           </>
         }
@@ -135,7 +145,7 @@ function CodeForm({
       await authApi.verifyRegistrationCode(code);
       onVerified(code);
     } catch (err) {
-      setProblem(messageOf(err, 'That code didn’t work.'));
+      setProblem(errorMessage(err, 'That code didn’t work.'));
       setBusy(false);
     }
   };
@@ -175,7 +185,7 @@ interface AccountFormProps {
 }
 
 function AccountForm({ code, invite, creating, setCreating }: AccountFormProps) {
-  const { register, checkAuth } = useAuth();
+  const { register } = useAuth();
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -184,7 +194,7 @@ function AccountForm({ code, invite, creating, setCreating }: AccountFormProps) 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
 
-  const validate = useCallback(() => {
+  const validate = () => {
     const found: Record<string, string> = {};
     if (username.trim().length < 2) found.username = 'Use at least 2 characters.';
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -194,37 +204,37 @@ function AccountForm({ code, invite, creating, setCreating }: AccountFormProps) 
     else if (password !== again) found.again = 'The passwords don’t match.';
     setErrors(found);
     return Object.keys(found).length === 0;
-  }, [username, email, password, again]);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setProblem(null);
     if (!validate()) return;
     setCreating(true);
+    let joined: string | null;
     try {
-      await register(email.trim(), password, username.trim(), code);
+      joined = await register({
+        username: username.trim(),
+        email: email.trim(),
+        password,
+        registrationCode: code,
+        inviteToken: invite ?? undefined,
+      });
     } catch (err) {
       setProblem(
-        err instanceof ApiClientError && err.statusCode === 409
+        hasStatus(err, 409)
           ? 'Someone already uses that username or email.'
-          : messageOf(err, 'Could not create the account. Please try again.')
+          : errorMessage(err, 'Could not create the account. Please try again.')
       );
       setCreating(false);
       return;
     }
-    if (invite) {
-      try {
-        const { data } = await invitesApi.accept(invite);
-        // They have a family now, so the tour that creates one would only confuse
-        await completeOnboarding().then(checkAuth).catch(() => undefined);
-        navigate('/', { replace: true, state: { message: `You joined ${data.family_name ?? 'the family'}.` } });
-      } catch {
-        // The account exists now, so the invite page can explain and retry
-        navigate(`/invite?token=${encodeURIComponent(invite)}`, { replace: true });
-      }
+    if (invite && !joined) {
+      // The account exists now, so the invite page can explain what is wrong with the link
+      navigate(`/invite?token=${encodeURIComponent(invite)}`, { replace: true });
       return;
     }
-    navigate('/', { replace: true });
+    navigate('/', { replace: true, state: joined ? { message: `You joined ${joined}.` } : undefined });
   };
 
   return (

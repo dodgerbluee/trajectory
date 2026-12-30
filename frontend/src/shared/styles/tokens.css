@@ -1,10 +1,5 @@
-/* ============================================================================
-   Design Tokens – colors, spacing, typography, radius, elevation, transitions
-   ============================================================================
-   Convention: All migrated CSS must use var(--token-name). No hardcoded colors,
-   spacing, font-size, or border-radius outside this file. If a value appears
-   more than once, add a token here.
-   ============================================================================ */
+/* Colors, spacing, type, corners and layers. Other stylesheets take them from
+   here instead of repeating a value. */
 
 /* Radix Themes also defines --color-background, --color-surface and
    --default-font-family on every .radix-themes element, so ours are set there
@@ -20,78 +15,43 @@
   --color-text-three: #33363a;
   --color-border-strong: #cdcdca;
   --color-surface-elevated: #ffffff;
-  --color-surface-subtle: #fafaf9;
   --color-surface-hover: #ebebe9;
   --color-link: color-mix(in srgb, var(--accent-11) 84%, black);
   /* Charts: one accent hue, light to dark */
   --chart-line: var(--color-link);
-  --chart-bar: var(--accent-8);
+  --chart-bar: var(--accent-11);
   --chart-band: #eeeeec;
-  --chart-muted: #c4c4c0;
+  --chart-muted: #858581;
   /* One per person when several share a chart */
   --series-1: #257de0;
-  --series-2: #f47230;
-  --series-3: #00b894;
-  --series-4: #f2a600;
-  --series-5: #ee7fac;
+  --series-2: #df5a12;
+  --series-3: #009476;
+  --series-4: #b27900;
+  --series-5: #dd5790;
   --series-6: #008a17;
   --series-7: #6a4ce2;
-  --series-8: #ec4647;
+  --series-8: #dc3c3d;
   --heat-0: #ececea;
   --heat-1: var(--accent-6);
   --heat-2: var(--accent-8);
   --heat-3: var(--accent-11);
-  /* Colors – Primary */
+  /* The accent the user picked */
   --color-primary: var(--accent-9);
-  --color-primary-hover: var(--accent-10);
   --color-primary-light: var(--accent-3);
-  --color-primary-50: var(--accent-2);
-  --color-primary-100: var(--accent-3);
-  --color-primary-400: var(--accent-8);
-  --color-primary-500: var(--accent-9);
-  --color-primary-600: var(--accent-9);
-  --color-primary-700: var(--accent-10);
-  --color-primary-900: var(--accent-12);
-  --color-accent-muted: var(--accent-a7);
-  --color-accent-muted-fill: var(--accent-a3);
 
-  /* Accent for visit pills (navy) */
-  --color-visit-accent: var(--accent-9);
-  --color-visit-accent-2: var(--accent-10);
-
-  /* Secondary */
-  --color-secondary: #64748b;
-  --color-secondary-hover: #475569;
-
-  /* Semantic */
-  --color-success: #10b981;
-  --color-success-light: #d1fae5;
-  --color-warning: #f59e0b;
-  --color-warning-light: #fef3c7;
+  /* What happened, and kinds of visit */
+  --color-success: #0b7a4b;
+  --color-warning-bg: #fef3c7;
+  --color-warning-text: #78350f;
+  --color-warning-border: #fcd34d;
   --color-vision: #6240b5;
   --color-vision-light: #ece8fa;
   --color-dental: #0b6478;
   --color-dental-light: #dff0f5;
   --color-injury: #8f4a05;
   --color-injury-light: #fbecd8;
-  --color-info: #06b6d4;
-  --color-info-light: #cffafe;
-  --color-danger: #ef4444;
-  --color-danger-hover: #dc2626;
+  --color-danger: #c62828;
   --color-danger-light: #fee2e2;
-  --color-error: var(--color-danger);
-
-  /* Neutral grays */
-  --color-gray-50: #f9fafb;
-  --color-gray-100: #f3f4f6;
-  --color-gray-200: #e5e7eb;
-  --color-gray-300: #d1d5db;
-  --color-gray-400: #9ca3af;
-  --color-gray-500: #6b7280;
-  --color-gray-600: #4b5563;
-  --color-gray-700: #374151;
-  --color-gray-800: #1f2937;
-  --color-gray-900: #111827;
 
   /* Background (light) */
   --color-background: #ffffff;
@@ -99,6 +59,8 @@
   --entry-background-color: #ffffff;
   --color-surface: #f0f0ee;
   --color-border: #e5e5e3;
+  /* Around inputs and other things to press: 3:1 against every background */
+  --color-border-input: #858581;
 
   /* Text (light) */
   --color-text-primary: #1a1c1f;
@@ -115,10 +77,6 @@
   --font-size-xl: 1.25rem;
   --font-size-2xl: 1.5rem;
   --font-size-icon-lg: 1.5rem;
-  --font-size-title-lg: 1.75rem;
-  --font-size-step: 1.35rem;
-  --font-size-3xl: 1.875rem;
-  --font-size-4xl: 2.25rem;
   --font-size-touch: 0.95rem;
   --font-size-lead: 1.1rem;
 
@@ -129,10 +87,8 @@
 
   --line-height-tight: 1.25;
   --line-height-normal: 1.5;
-  --line-height-relaxed: 1.75;
 
   /* Spacing */
-  --spacing-2: 2px;
   --spacing-xs: 0.25rem;
   --spacing-sm: 0.5rem;
   --spacing-sm-plus: 0.75rem;
@@ -142,32 +98,13 @@
   --spacing-lg: 1.5rem;
   --spacing-xl: 2rem;
   --spacing-2xl: 3rem;
-  --spacing-xxl: 3rem;
 
-  /* Measurements UI only – component-specific; prefer --spacing-* elsewhere */
-  --m-space-1: 8px;
-  --m-space-2: 12px;
-  --m-space-3: 16px;
-
-  /* Focus ring (a11y) */
+  /* Focus ring */
   --color-focus-ring: var(--color-primary);
 
-  /* Sizes (avatars, inputs, icons) */
-  --size-avatar-compact: 5rem;
-  --size-avatar-overview: 7.5rem;
-  --size-tag-input-min: 7.5rem;
+  /* Sizes */
   --size-touch-min: 2.75rem;
-  --size-icon-box: 2.5rem;
-  --size-icon-sm: 1.75rem;
   --size-dot: 0.5rem;
-  --size-logo: 4.5rem;
-  --size-logo-header: 1.875rem;
-  --size-textarea-min: 3.75rem;
-  --size-grid-min: 6.25rem;
-  --border-width-thick: 2px;
-
-  /* Overlay on primary (e.g. tag-remove hover) */
-  --color-overlay-on-primary: rgba(255, 255, 255, 0.2);
 
   /* Border radius */
   --radius-sm: 0.25rem;
@@ -177,31 +114,16 @@
   --radius-xl: 1rem;
   --radius-pill: 9999px;
 
-  /* Elevation */
-  --elevation-0: none;
-  --elevation-1: none;
-  --elevation-2: none;
-  --elevation-3: none;
-  --elevation-4: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-  --elevation-5: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-
-  --shadow-sm: var(--elevation-1);
-  --shadow-md: var(--elevation-3);
-  --shadow-lg: var(--elevation-4);
+  /* Under things that float over the page */
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
 
   /* Transitions */
-  --transition-fast: 150ms ease-in-out;
   --transition-base: 200ms ease-in-out;
   --transition-slow: 300ms ease-in-out;
 
   /* Z-index */
-  --z-base: 0;
-  --z-dropdown: 1000;
   --z-sticky: 1020;
-  --z-fixed: 1030;
-  --z-modal-backdrop: 1040;
-  --z-modal: 1050;
-  --z-popover: 1060;
+  --z-bottom-nav: 1035;
   --z-tooltip: 1070;
 
   /* Font family */
@@ -210,38 +132,12 @@
   --cursor-button: pointer;
   --cursor-menu-item: pointer;
 
-  /* Icon stroke (visit-type icons) */
-  --icon-stroke-default: 1px;
-  --icon-stroke-modal: 1.25px;
-  --icon-stroke-sick: 1px;
-
-  /* Breakpoints – mobile-first. Use in JS via getComputedStyle or in @media
-     queries (CSS spec doesn't allow var() inside media queries directly; the
-     numeric values below are the source of truth — keep media queries in
-     sync). */
-  --bp-xs: 375px;
-  --bp-sm: 480px;
-  --bp-md: 640px;
-  --bp-lg: 768px;
-  --bp-xl: 1024px;
-  --bp-2xl: 1200px;
-  --bp-3xl: 1600px;
-
-  /* Safe-area insets (notch / home indicator). Defaults to 0 when not on a
-     device with insets. Pages should use these for fixed top/bottom UI. */
+  /* Room for the notch and home indicator, for anything fixed at the top or bottom */
   --safe-top: env(safe-area-inset-top, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
 
   /* Mobile shell heights */
   --bottom-tab-height: 56px;
-  --mobile-header-height: 70px;
-
-  /* Z-index additions for mobile shell */
-  --z-bottom-nav: 1035;
-  --z-sheet-backdrop: 1045;
-  --z-sheet: 1055;
 }
 
 /* Dark theme overrides */
@@ -258,8 +154,9 @@
   --color-sick-light: #3d2421;
   --color-sick: #f0a093;
   --color-surface-hover: #25282d;
+  --chart-bar: var(--accent-9);
   --chart-band: #212429;
-  --chart-muted: #4b5057;
+  --chart-muted: #747982;
   --series-1: #338ced;
   --series-2: #e76624;
   --series-3: #00a888;
@@ -275,9 +172,9 @@
   --color-background-card: #1a1c1f;
   --entry-background-color: #121315;
   --color-surface: #212429;
-  --color-surface-subtle: #17191b;
   --color-surface-elevated: #25282d;
   --color-border: #282b2f;
+  --color-border-input: #747982;
   --color-border-strong: #43474d;
 
   --color-text-primary: #f0f0ee;
@@ -285,43 +182,16 @@
   --color-text-three: #d6d7d8;
 
   --color-primary: var(--accent-9);
-  --color-primary-hover: var(--accent-10);
   --color-primary-light: var(--accent-3);
-  --color-accent-muted: var(--accent-a7);
-  --color-accent-muted-fill: var(--accent-a3);
-  --color-accent-glow: var(--accent-a5);
 
   --color-success: #10b981;
-  --color-success-light: rgba(16, 185, 129, 0.15);
-  --color-warning: #f59e0b;
-  --color-warning-light: rgba(245, 158, 11, 0.15);
-  --color-info: #06b6d4;
-  --color-info-light: rgba(6, 182, 212, 0.15);
-  --color-danger: #ef4444;
-  --color-danger-hover: #dc2626;
+  --color-warning-bg: #3a2c12;
+  --color-warning-text: #fcd34d;
+  --color-warning-border: #6b4e16;
+  --color-danger: #f87171;
   --color-danger-light: rgba(239, 68, 68, 0.15);
-  --color-danger-muted: #fca5a5;
-  --color-warning-muted: #fbbf24;
-  --color-success-muted: #34d399;
-  --color-audit-danger-bg: rgba(239, 68, 68, 0.2);
-  --color-audit-warning-bg: rgba(245, 158, 11, 0.2);
-  --color-audit-success-bg: rgba(16, 185, 129, 0.2);
 
-  /* Log levels */
-  --color-log-info: #22c55e;
-  --color-log-warn: #eab308;
-  --color-log-debug: #f97316;
-  --color-log-warn-dark: #b45309;
-
-  --elevation-1: none;
-  --elevation-2: none;
-  --elevation-3: none;
-  --elevation-4: 0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 10px 10px -5px rgba(0, 0, 0, 0.4);
-  --elevation-5: 0 25px 50px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.05);
-
-  --shadow-sm: var(--elevation-1);
-  --shadow-md: var(--elevation-3);
-  --shadow-lg: var(--elevation-4);
+  --shadow-lg: 0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 10px 10px -5px rgba(0, 0, 0, 0.4);
 
   --color-focus-ring: var(--color-primary);
 }

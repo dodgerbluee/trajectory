@@ -9,11 +9,12 @@ import Button, { LinkButton } from '@shared/components/Button';
 import ConfirmDialog from '@shared/components/ConfirmDialog';
 import { DetailSection, Facts } from '@shared/components/DetailSection';
 import ErrorMessage from '@shared/components/ErrorMessage';
+import NotFoundMessage from '@shared/components/NotFoundMessage';
 import PageHeader from '@shared/components/PageHeader';
 import PageSkeleton from '@shared/components/PageSkeleton';
 import VisitTypeChip from '@shared/components/VisitTypeChip';
 import { useNotify } from '@shared/hooks';
-import { ApiClientError, illnessesApi } from '@lib/api-client';
+import { errorMessage, illnessesApi } from '@lib/api';
 import {
   formatDay,
   illnessDays,
@@ -29,9 +30,6 @@ import { severityLabel } from '../severity';
 import ui from '@shared/styles/ui.module.css';
 import detail from '@shared/styles/detail.module.css';
 
-const messageOf = (err: unknown, fallback: string) =>
-  err instanceof ApiClientError && err.message ? err.message : fallback;
-
 function IllnessDetailPage() {
   const id = Number(useParams().id);
   const navigate = useNavigate();
@@ -44,9 +42,8 @@ function IllnessDetailPage() {
   if (loading) return <PageSkeleton cards={2} />;
   const illness = illnesses.find((i) => i.id === id);
   const person = people.find((p) => p.id === illness?.person_id);
-  if (error || !illness || !person) {
-    return <ErrorMessage message={error ?? 'We couldn’t find this illness'} onRetry={reload} />;
-  }
+  if (error) return <ErrorMessage message={error} onRetry={reload} />;
+  if (!illness || !person) return <NotFoundMessage>We couldn’t find this illness.</NotFoundMessage>;
 
   const title = illnessTitle(illness.illness_types);
   const now = isSickNow(illness);
@@ -59,7 +56,7 @@ function IllnessDetailPage() {
       await reload();
       notify(`${person.name} is better`);
     } catch (err) {
-      notify(messageOf(err, 'Could not save it'), 'error');
+      notify(errorMessage(err, 'Could not save it'), 'error');
     } finally {
       setBusy(false);
     }
@@ -71,7 +68,7 @@ function IllnessDetailPage() {
       await illnessesApi.delete(illness.id);
       navigate(`/people/${person.id}?tab=illnesses`, { replace: true });
     } catch (err) {
-      notify(messageOf(err, 'Could not delete the illness'), 'error');
+      notify(errorMessage(err, 'Could not delete the illness'), 'error');
       setBusy(false);
       setDeleting(false);
     }

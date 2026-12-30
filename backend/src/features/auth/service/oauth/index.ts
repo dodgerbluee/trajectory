@@ -167,6 +167,7 @@ export async function reloadOAuthProviders(): Promise<void> {
   await initializeOAuthProviders();
 }
 
+/** Password sign-in can only be turned off while there is an SSO provider to sign in with. */
 export function isLocalLoginAllowed(): boolean {
-  return parseBool(process.env.OAUTH_ALLOW_LOCAL_LOGIN, true);
+  return providers.size === 0 || parseBool(process.env.OAUTH_ALLOW_LOCAL_LOGIN, true);
 }

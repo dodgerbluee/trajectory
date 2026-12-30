@@ -1,681 +1,316 @@
 /**
- * Authentication routes
- * Handles user registration, login, token refresh, logout, and password reset
+ * Accounts and sessions: register, log in, refresh, log out, and change your own
+ * username or password.
  */
 
 import express from 'express';
-import type { Request, Response, NextFunction } from 'express';
+import type { Request, Response } from 'express';
 import { query, transaction } from '../db/connection.js';
 import {
   hashPassword,
   verifyPassword,
-  generateAccessToken,
-  generateRefreshToken,
   verifyToken,
-  generateResetToken,
-  hashToken,
   validatePasswordStrength,
   validateEmail,
 } from '../features/auth/service/auth.js';
 import {
-  ValidationError,
+  announceSetupCode,
+  clearSetupCode,
+  hasAnyUsers,
+  isRegistrationOpen,
+  isSetupCode,
+  isUsableInvite,
+  lockFirstUser,
+} from '../features/auth/service/registration.js';
+import { acceptsPassword } from '../features/auth/service/account-lock.js';
+import { joinWithInvite } from '../features/families/service/membership.js';
+import { createSession, endSession, endUserSessions, rotateSession } from '../features/auth/service/sessions.js';
+import { isLocalLoginAllowed } from '../features/auth/service/oauth/index.js';
+import {
+  asyncHandler,
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
   NotFoundError,
   UnauthorizedError,
-  ConflictError,
-  BadRequestError,
+  ValidationError,
 } from '../middleware/error-handler.js';
 import { validateRequired, validateOptionalString } from '../middleware/validation.js';
+import { createAuthLimiters } from '../middleware/rate-limit.js';
+import { authenticate, type AuthRequest } from '../middleware/auth.js';
 import { createResponse } from '../types/api.js';
-import { asyncHandler } from '../middleware/error-handler.js';
-import { loginRateLimiter, passwordResetRateLimiter } from '../middleware/rate-limit.js';
-import { authenticate, AuthRequest } from '../middleware/auth.js';
-import {
-  initializeRegistrationCode,
-  validateRegistrationCode,
-  clearRegistrationCode,
-  isRegistrationCodeActive,
-} from '../features/auth/service/registration-code.js';
 
-export const authRouter = express.Router();
-
-/** True if at least one user exists (first-user flow = no users). */
-async function hasAnyUsers(): Promise<boolean> {
-  const result = await query<{ count: string }>('SELECT COUNT(*)::text as count FROM users');
-  const count = parseInt(result.rows[0]?.count ?? '0', 10);
-  return count > 0;
-}
+const BAD_LOGIN = 'Invalid username or password';
 
 interface UserRow {
   id: number;
-  email: string;
-  password_hash: string;
+  email: string | null;
   username: string;
+  password_hash: string | null;
   email_verified: boolean;
+  is_instance_admin: boolean;
+  onboarding_completed: boolean;
+  self_record_prompt_dismissed: boolean;
+  has_self_record: boolean;
   created_at: Date;
-  updated_at: Date;
   last_login_at: Date | null;
-  failed_login_attempts: number;
-  locked_until: Date | null;
 }
 
-/**
- * GET /api/auth/registration-code-required
- * No auth. Returns whether a registration code is required (no users) and if a code is active.
- */
-authRouter.get(
-  '/registration-code-required',
-  asyncHandler(async (_req: Request, res: Response) => {
-    const hasUsers = await hasAnyUsers();
-    const requiresCode = !hasUsers;
-    const codeActive = isRegistrationCodeActive();
-    console.log('[DEBUG] registration-code-required check - hasUsers:', hasUsers, 'codeActive:', codeActive);
-    res.json(createResponse({ success: true, requiresCode, codeActive }));
-  })
-);
+const USER_COLUMNS = `
+  u.id, u.email, u.username, u.password_hash, u.email_verified, u.is_instance_admin,
+  u.onboarding_completed, u.self_record_prompt_dismissed, u.created_at, u.last_login_at,
+  EXISTS (SELECT 1 FROM people p WHERE p.user_id = u.id) AS has_self_record`;
 
-/**
- * POST /api/auth/generate-registration-code
- * No auth. Generates a code and logs it to server; only when no users exist.
- * Generates a FRESH code each time, invalidating any previous code.
- */
-authRouter.post(
-  '/generate-registration-code',
-  asyncHandler(async (_req: Request, res: Response) => {
-    console.log('[DEBUG] generate-registration-code endpoint called');
-    if (await hasAnyUsers()) {
-      console.log('[DEBUG] Users already exist, rejecting code generation');
-      throw new BadRequestError('Registration code can only be generated when no users exist.');
-    }
-    console.log('[DEBUG] No users exist, clearing old code and generating new one');
-    clearRegistrationCode(); // Clear any previous code first
-    const code = initializeRegistrationCode();
-    console.log('[DEBUG] Code generated:', code);
-    res.json(createResponse({ 
-      message: 'Registration code generated and logged to container logs.',
-      code // Return it in the response too for testing/debugging
-    }));
-  })
-);
+function formatUser(user: UserRow) {
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    emailVerified: user.email_verified,
+    isInstanceAdmin: user.is_instance_admin,
+    onboardingCompleted: user.onboarding_completed,
+    selfRecordPromptDismissed: user.self_record_prompt_dismissed,
+    hasSelfRecord: user.has_self_record,
+    createdAt: user.created_at.toISOString(),
+    lastLoginAt: user.last_login_at?.toISOString() ?? null,
+  };
+}
 
-/**
- * POST /api/auth/verify-registration-code
- * No auth. Verifies the code so UI can advance to user form.
- */
-authRouter.post(
-  '/verify-registration-code',
-  asyncHandler(async (req: Request, res: Response) => {
-    const { registrationCode } = req.body;
-    const code = typeof registrationCode === 'string' ? registrationCode.replace(/-/g, '') : '';
-    if (!code) {
-      throw new BadRequestError('Registration code is required.');
-    }
-    if (!isRegistrationCodeActive()) {
-      throw new BadRequestError('Registration code has not been generated. Please click Create User first.');
-    }
-    if (!validateRegistrationCode(registrationCode as string)) {
-      throw new UnauthorizedError('Invalid registration code. Please check the server logs.');
-    }
-    res.json(createResponse({ success: true }));
-  })
-);
+async function getUser(id: number): Promise<UserRow> {
+  const result = await query<UserRow>(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = $1`, [id]);
+  if (result.rows.length === 0) throw new NotFoundError('User');
+  return result.rows[0];
+}
 
-/**
- * POST /api/auth/register
- * Register a new user. When no users exist (first-user setup), requires a valid registration code.
- */
-authRouter.post(
-  '/register',
-  asyncHandler(async (req: Request, res: Response, _next: NextFunction) => {
-    const { email, password, username, registrationCode } = req.body;
+function registrationClosed(): ForbiddenError {
+  return new ForbiddenError('Registration is closed. Ask a family member for an invite link.');
+}
 
-    // Validate input
-    const emailValue = validateOptionalString(email);
-    const passwordValue = validateRequired(password, 'password');
-    const usernameValue = validateRequired(username, 'username');
+function requireStrongPassword(password: string, field: string): void {
+  const { valid, errors } = validatePasswordStrength(password);
+  if (!valid) throw new ValidationError(errors.join(', '), field);
+}
 
-    const isFirstUser = !(await hasAnyUsers());
-    if (isFirstUser) {
-      const code = typeof registrationCode === 'string' ? registrationCode.replace(/-/g, '').trim() : '';
-      if (!code) {
-        throw new BadRequestError('Registration code is required to create the first user.');
+export function createAuthRouter(): express.Router {
+  const router = express.Router();
+  const limitAttempts = createAuthLimiters();
+
+  /** GET /api/auth/registration-code-required: what the sign-in and sign-up pages should offer. */
+  router.get(
+    '/registration-code-required',
+    asyncHandler(async (_req: Request, res: Response) => {
+      const requiresCode = !(await hasAnyUsers());
+      const registrationOpen = requiresCode || (isLocalLoginAllowed() && (await isRegistrationOpen()));
+      res.json(createResponse({ requiresCode, registrationOpen }));
+    })
+  );
+
+  /** POST /api/auth/generate-registration-code: print the setup code in the server log again. */
+  router.post(
+    '/generate-registration-code',
+    limitAttempts,
+    asyncHandler(async (_req: Request, res: Response) => {
+      if (await hasAnyUsers()) {
+        throw new BadRequestError('This server is already set up.');
       }
-      if (!isRegistrationCodeActive()) {
-        throw new BadRequestError('Registration code has not been generated. Please generate one first.');
+      announceSetupCode();
+      res.json(createResponse({ message: 'The setup code is in the server log.' }));
+    })
+  );
+
+  /** POST /api/auth/verify-registration-code: lets the sign-up page check the code before asking for more. */
+  router.post(
+    '/verify-registration-code',
+    limitAttempts,
+    asyncHandler(async (req: Request, res: Response) => {
+      if (!isSetupCode(req.body.registrationCode)) {
+        throw new UnauthorizedError('That code is not right. Copy it from the server log.');
       }
-      if (!validateRegistrationCode(registrationCode as string)) {
-        throw new UnauthorizedError('Invalid registration code.');
+      res.json(createResponse({ success: true }));
+    })
+  );
+
+  /**
+   * POST /api/auth/register
+   * Body: username, password, email?, and `registrationCode` (first account) or `inviteToken`,
+   * which also adds them to the family. `family` in the answer is null without a usable invite.
+   */
+  router.post(
+    '/register',
+    limitAttempts,
+    asyncHandler(async (req: Request, res: Response) => {
+      const username = validateRequired(req.body.username, 'username');
+      const password = validateRequired(req.body.password, 'password');
+      const email = validateOptionalString(req.body.email)?.toLowerCase() ?? null;
+      if (email && !validateEmail(email)) throw new ValidationError('Invalid email format', 'email');
+      requireStrongPassword(password, 'password');
+
+      const inviteToken = validateOptionalString(req.body.inviteToken);
+      const localLogin = isLocalLoginAllowed();
+      const open = localLogin && (await isRegistrationOpen());
+      if (localLogin && !open && (await hasAnyUsers()) && !(await isUsableInvite(inviteToken))) throw registrationClosed();
+      const passwordHash = await hashPassword(password);
+
+      const { userId, family } = await transaction(async (db) => {
+        await lockFirstUser(db);
+        const isFirstUser = !(await hasAnyUsers(db));
+        if (isFirstUser && !isSetupCode(req.body.registrationCode)) {
+          throw new UnauthorizedError('The first account needs the setup code from the server log.');
+        }
+        if (!isFirstUser && !localLogin) throw registrationClosed();
+
+        const taken = await db.query<{ username: string }>(
+          'SELECT username FROM users WHERE LOWER(username) = LOWER($1) OR email = $2',
+          [username, email]
+        );
+        if (taken.rows.length > 0) {
+          const sameName = taken.rows.some((row) => row.username.toLowerCase() === username.toLowerCase());
+          throw new ConflictError(sameName ? 'Username is already taken' : 'User with this email already exists');
+        }
+
+        const created = await db.query<{ id: number }>(
+          `INSERT INTO users (email, password_hash, username, is_instance_admin)
+           VALUES ($1, $2, $3, $4) RETURNING id`,
+          [email, passwordHash, username, isFirstUser]
+        );
+        const userId = created.rows[0].id;
+        const family = inviteToken ? await joinWithInvite(db, userId, inviteToken) : null;
+        // Someone else used the invite in the meantime, so take the new account back.
+        if (!isFirstUser && !open && !family) throw registrationClosed();
+        return { userId, family };
+      });
+      clearSetupCode();
+
+      const user = await getUser(userId);
+      const tokens = await createSession(user, req);
+      res.status(201).json(createResponse({ user: formatUser(user), family, ...tokens }));
+    })
+  );
+
+  /**
+   * POST /api/auth/login
+   * Every failure gives the same answer, so it does not reveal which usernames exist.
+   */
+  router.post(
+    '/login',
+    limitAttempts,
+    asyncHandler(async (req: Request, res: Response) => {
+      if (!isLocalLoginAllowed()) {
+        throw new ForbiddenError('Password sign-in is turned off. Use single sign-on.');
       }
-    }
+      const username = validateRequired(req.body.username, 'username').toLowerCase();
+      const password = validateRequired(req.body.password, 'password');
 
-    // Validate email format
-    if (emailValue && !validateEmail(emailValue)) {
-      throw new ValidationError('Invalid email format', 'email');
-    }
-
-    // Validate password strength
-    const passwordValidation = validatePasswordStrength(passwordValue);
-    if (!passwordValidation.valid) {
-      throw new ValidationError(passwordValidation.errors.join(', '), 'password');
-    }
-
-    if (emailValue) {
-      const existingEmail = await query<UserRow>(
-        'SELECT id FROM users WHERE email = $1',
-        [emailValue.toLowerCase()]
+      const result = await query<UserRow>(
+        `SELECT ${USER_COLUMNS} FROM users u WHERE LOWER(u.username) = $1`,
+        [username]
       );
-      if (existingEmail.rows.length > 0) {
-        throw new ConflictError('User with this email already exists');
-      }
-    }
+      const user = result.rows[0];
+      const accepted = await acceptsPassword(user, password);
 
-    const existingUsername = await query<UserRow>(
-      'SELECT id FROM users WHERE LOWER(username) = LOWER($1)',
-      [usernameValue.trim()]
-    );
-    if (existingUsername.rows.length > 0) {
-      throw new ConflictError('Username is already taken');
-    }
-
-    // Hash password
-    const passwordHash = await hashPassword(passwordValue);
-
-    // Create user (first user gets is_instance_admin = true)
-    const result = await query<UserRow & { onboarding_completed: boolean }>(
-      `INSERT INTO users (email, password_hash, username, is_instance_admin)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, email, username, created_at, onboarding_completed`,
-      [emailValue ? emailValue.toLowerCase() : null, passwordHash, usernameValue.trim(), isFirstUser]
-    );
-
-    const user = result.rows[0];
-
-    if (isFirstUser) {
-      clearRegistrationCode();
-    }
-
-    // Generate tokens
-    const accessToken = generateAccessToken(user.id, user.email || '');
-    const refreshToken = generateRefreshToken(user.id, user.email || '');
-
-    // Store refresh token in database
-    const tokenHash = hashToken(refreshToken);
-    await query(
-      `INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent, ip_address)
-       VALUES ($1, $2, NOW() + INTERVAL '7 days', $3, $4)`,
-      [user.id, tokenHash, req.get('user-agent') || null, req.ip]
-    );
-
-    const userRow = user as UserRow & { is_instance_admin?: boolean; onboarding_completed?: boolean };
-    res.status(201).json(
-      createResponse({
-        user: {
-          id: userRow.id,
-          email: userRow.email,
-          username: userRow.username,
-          onboardingCompleted: userRow.onboarding_completed ?? false,
-          isInstanceAdmin: isFirstUser,
-          selfRecordPromptDismissed: false,
-          hasSelfRecord: false,
-        },
-        accessToken,
-        refreshToken,
-      })
-    );
-  })
-);
-
-/**
- * POST /api/auth/login
- * Login by username and password. Case-insensitive username.
- * Generic error "Invalid username or password" to avoid user enumeration.
- */
-authRouter.post(
-  '/login',
-  loginRateLimiter,
-  asyncHandler(async (req: Request, res: Response, _next: NextFunction) => {
-    const { username, password } = req.body;
-
-    const usernameValue = validateRequired(username, 'username');
-    const passwordValue = validateRequired(password, 'password');
-    const usernameLower = usernameValue.trim().toLowerCase();
-
-    const userResult = await query<UserRow>(
-      'SELECT * FROM users WHERE LOWER(username) = $1',
-      [usernameLower]
-    );
-
-    if (userResult.rows.length === 0) {
-      await query(
-        'INSERT INTO login_attempts (email, ip_address, success) VALUES ($1, $2, $3)',
-        [usernameLower, req.ip, false]
-      );
-      throw new UnauthorizedError('Invalid username or password');
-    }
-
-    const user = userResult.rows[0];
-
-    if (user.locked_until && new Date(user.locked_until) > new Date()) {
-      throw new UnauthorizedError('Account is temporarily locked. Please try again later.');
-    }
-
-    const passwordValid = await verifyPassword(passwordValue, user.password_hash);
-
-    if (!passwordValid) {
-      const newFailedAttempts = user.failed_login_attempts + 1;
-      const lockUntil = newFailedAttempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null;
-
-      await query(
-        `UPDATE users 
-         SET failed_login_attempts = $1, locked_until = $2
-         WHERE id = $3`,
-        [newFailedAttempts, lockUntil, user.id]
-      );
-
-      await query(
-        'INSERT INTO login_attempts (email, ip_address, success) VALUES ($1, $2, $3)',
-        [usernameLower, req.ip, false]
-      );
-
-      throw new UnauthorizedError('Invalid username or password');
-    }
-
-    await query(
-      `UPDATE users 
-       SET failed_login_attempts = 0, locked_until = NULL, last_login_at = NOW()
-       WHERE id = $1`,
-      [user.id]
-    );
-
-    await query(
-      'INSERT INTO login_attempts (email, ip_address, success) VALUES ($1, $2, $3)',
-      [usernameLower, req.ip, true]
-    );
-
-    // Generate tokens
-    const accessToken = generateAccessToken(user.id, user.email || '');
-    const refreshToken = generateRefreshToken(user.id, user.email || '');
-
-    // Store refresh token in database
-    const tokenHash = hashToken(refreshToken);
-    await query(
-      `INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent, ip_address)
-       VALUES ($1, $2, NOW() + INTERVAL '7 days', $3, $4)`,
-      [user.id, tokenHash, req.get('user-agent') || null, req.ip]
-    );
-
-    const userRow = user as UserRow & {
-      is_instance_admin?: boolean;
-      onboarding_completed?: boolean;
-      self_record_prompt_dismissed?: boolean;
-    };
-
-    const hasSelfRecordResult = await query<{ exists: boolean }>(
-      'SELECT EXISTS (SELECT 1 FROM people WHERE user_id = $1) AS exists',
-      [user.id]
-    );
-    const hasSelfRecord = hasSelfRecordResult.rows[0]?.exists ?? false;
-
-    res.json(
-      createResponse({
-        user: {
-          id: user.id,
-          email: user.email,
-          username: user.username,
-          onboardingCompleted: userRow.onboarding_completed ?? false,
-          isInstanceAdmin: userRow.is_instance_admin ?? false,
-          selfRecordPromptDismissed: userRow.self_record_prompt_dismissed ?? false,
-          hasSelfRecord,
-          createdAt: user.created_at.toISOString(),
-        },
-        accessToken,
-        refreshToken,
-      })
-    );
-  })
-);
-
-/**
- * POST /api/auth/refresh
- * Refresh access token using refresh token
- */
-authRouter.post(
-  '/refresh',
-  asyncHandler(async (req: Request, res: Response, _next: NextFunction) => {
-    const { refreshToken } = req.body;
-
-    if (!refreshToken) {
-      throw new ValidationError('Refresh token is required', 'refreshToken');
-    }
-
-    // Verify refresh token
-    let decoded;
-    try {
-      decoded = verifyToken(refreshToken, true);
-    } catch {
-      throw new UnauthorizedError('Invalid or expired refresh token');
-    }
-
-    // Check if token exists in database
-    const tokenHash = hashToken(refreshToken);
-    const sessionResult = await query(
-      `SELECT * FROM user_sessions 
-       WHERE token_hash = $1 AND expires_at > NOW()`,
-      [tokenHash]
-    );
-
-    if (sessionResult.rows.length === 0) {
-      throw new UnauthorizedError('Invalid or expired refresh token');
-    }
-
-    // Get user
-    const userResult = await query<UserRow>(
-      'SELECT id, email, username FROM users WHERE id = $1',
-      [decoded.userId]
-    );
-
-    if (userResult.rows.length === 0) {
-      throw new NotFoundError('User');
-    }
-
-    const user = userResult.rows[0];
-
-    // Generate new tokens
-    const newAccessToken = generateAccessToken(user.id, user.email || '');
-    const newRefreshToken = generateRefreshToken(user.id, user.email || '');
-
-    // Update session with new refresh token
-    const newTokenHash = hashToken(newRefreshToken);
-    await query(
-      `UPDATE user_sessions 
-       SET token_hash = $1, expires_at = NOW() + INTERVAL '7 days', last_used_at = NOW()
-       WHERE token_hash = $2`,
-      [newTokenHash, tokenHash]
-    );
-
-    res.json(
-      createResponse({
-        accessToken: newAccessToken,
-        refreshToken: newRefreshToken,
-      })
-    );
-  })
-);
-
-/**
- * POST /api/auth/logout
- * Logout user and invalidate refresh token
- */
-authRouter.post(
-  '/logout',
-  asyncHandler(async (req: Request, res: Response, _next: NextFunction) => {
-    const { refreshToken } = req.body;
-
-    if (refreshToken) {
-      const tokenHash = hashToken(refreshToken);
-      await query('DELETE FROM user_sessions WHERE token_hash = $1', [tokenHash]);
-    }
-
-    res.status(204).send();
-  })
-);
-
-/**
- * GET /api/auth/me
- * Get current user information
- */
-authRouter.get(
-  '/me',
-  authenticate,
-  asyncHandler(async (req: AuthRequest, res: Response, _next: NextFunction) => {
-    const userResult = await query<
-      UserRow & {
-        is_instance_admin: boolean;
-        onboarding_completed: boolean;
-        self_record_prompt_dismissed: boolean;
-        has_self_record: boolean;
-      }
-    >(
-      `SELECT u.id, u.email, u.username, u.email_verified, u.created_at, u.last_login_at,
-              u.is_instance_admin, u.onboarding_completed, u.self_record_prompt_dismissed,
-              EXISTS (SELECT 1 FROM people c WHERE c.user_id = u.id) AS has_self_record
-         FROM users u
-        WHERE u.id = $1`,
-      [req.userId]
-    );
-
-    if (userResult.rows.length === 0) {
-      throw new NotFoundError('User');
-    }
-
-    const user = userResult.rows[0];
-
-    res.json(
-      createResponse({
-        id: user.id,
-        email: user.email,
-        username: user.username,
-        emailVerified: user.email_verified,
-        createdAt: user.created_at.toISOString(),
-        lastLoginAt: user.last_login_at?.toISOString() || null,
-        isInstanceAdmin: user.is_instance_admin,
-        onboardingCompleted: user.onboarding_completed ?? false,
-        selfRecordPromptDismissed: user.self_record_prompt_dismissed ?? false,
-        hasSelfRecord: user.has_self_record ?? false,
-      })
-    );
-  })
-);
-
-/**
- * POST /api/auth/forgot-password
- * Request password reset
- */
-authRouter.post(
-  '/forgot-password',
-  passwordResetRateLimiter,
-  asyncHandler(async (req: Request, res: Response, _next: NextFunction) => {
-    const { email } = req.body;
-
-    const emailValue = validateRequired(email, 'email');
-
-    if (!validateEmail(emailValue)) {
-      throw new ValidationError('Invalid email format', 'email');
-    }
-
-    // Find user
-    const userResult = await query<UserRow>(
-      'SELECT id FROM users WHERE email = $1',
-      [emailValue.toLowerCase()]
-    );
-
-    // Don't reveal if user exists (security best practice)
-    if (userResult.rows.length === 0) {
-      res.json(createResponse({ message: 'If the email exists, a password reset link has been sent' }));
-      return;
-    }
-
-    const user = userResult.rows[0];
-
-    // Generate reset token
-    const resetToken = generateResetToken();
-    const tokenHash = hashToken(resetToken);
-    const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
-
-    // Store reset token
-    await query(
-      `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
-       VALUES ($1, $2, $3)`,
-      [user.id, tokenHash, expiresAt]
-    );
-
-    // In production, send email with reset token
-    // For now, we'll just return success (in production, don't return the token)
-    // TODO: Send email with reset link containing the token
-
-    res.json(createResponse({ message: 'If the email exists, a password reset link has been sent' }));
-  })
-);
-
-/**
- * POST /api/auth/reset-password
- * Reset password using reset token
- */
-authRouter.post(
-  '/reset-password',
-  asyncHandler(async (req: Request, res: Response, _next: NextFunction) => {
-    const { token, password } = req.body;
-
-    const tokenValue = validateRequired(token, 'token');
-    const passwordValue = validateRequired(password, 'password');
-
-    // Validate password strength
-    const passwordValidation = validatePasswordStrength(passwordValue);
-    if (!passwordValidation.valid) {
-      throw new ValidationError(passwordValidation.errors.join(', '), 'password');
-    }
-
-    // Find reset token
-    const tokenHash = hashToken(tokenValue);
-    const tokenResult = await query(
-      `SELECT prt.*, u.id as user_id
-       FROM password_reset_tokens prt
-       JOIN users u ON prt.user_id = u.id
-       WHERE prt.token_hash = $1 AND prt.expires_at > NOW() AND prt.used = FALSE`,
-      [tokenHash]
-    );
-
-    if (tokenResult.rows.length === 0) {
-      throw new BadRequestError('Invalid or expired reset token');
-    }
-
-    const resetToken = tokenResult.rows[0];
-
-    // Hash new password
-    const passwordHash = await hashPassword(passwordValue);
-
-    // Update password and mark token as used
-    await transaction(async (client) => {
-      await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [
-        passwordHash,
-        resetToken.user_id,
+      await query('INSERT INTO login_attempts (email, ip_address, success) VALUES ($1, $2, $3)', [
+        username.slice(0, 255),
+        req.ip,
+        accepted,
       ]);
-      await client.query('UPDATE password_reset_tokens SET used = TRUE WHERE id = $1', [
-        resetToken.id,
-      ]);
-      // Invalidate all sessions for security
-      await client.query('DELETE FROM user_sessions WHERE user_id = $1', [resetToken.user_id]);
-    });
+      if (!accepted) throw new UnauthorizedError(BAD_LOGIN);
 
-    res.json(createResponse({ message: 'Password reset successfully' }));
-  })
-);
+      await query(
+        `UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login_at = NOW() WHERE id = $1`,
+        [user.id]
+      );
+      const tokens = await createSession(user, req);
+      res.json(createResponse({ user: formatUser(user), ...tokens }));
+    })
+  );
 
-/**
- * PUT /api/auth/update-username
- * Update user's username
- */
-authRouter.put(
-  '/update-username',
-  authenticate,
-  asyncHandler(async (req: AuthRequest, res: Response, _next: NextFunction) => {
-    const { newUsername, currentPassword } = req.body;
+  /** POST /api/auth/refresh: swap a refresh token for a new pair. Each one works once. */
+  router.post(
+    '/refresh',
+    asyncHandler(async (req: Request, res: Response) => {
+      const refreshToken = validateRequired(req.body.refreshToken, 'refreshToken');
+      try {
+        verifyToken(refreshToken, true);
+      } catch {
+        throw new UnauthorizedError('Invalid or expired refresh token');
+      }
+      const tokens = await rotateSession(refreshToken);
+      if (!tokens) throw new UnauthorizedError('Invalid or expired refresh token');
+      res.json(createResponse(tokens));
+    })
+  );
 
-    const newUsernameValue = validateRequired(newUsername, 'newUsername');
-    const currentPasswordValue = validateRequired(currentPassword, 'currentPassword');
+  /** POST /api/auth/logout */
+  router.post(
+    '/logout',
+    asyncHandler(async (req: Request, res: Response) => {
+      if (typeof req.body.refreshToken === 'string') await endSession(req.body.refreshToken);
+      res.status(204).send();
+    })
+  );
 
-    // Validate username length
-    if (newUsernameValue.trim().length < 2) {
-      throw new ValidationError('Username must be at least 2 characters', 'newUsername');
-    }
+  /** GET /api/auth/me */
+  router.get(
+    '/me',
+    authenticate,
+    asyncHandler(async (req: AuthRequest, res: Response) => {
+      res.json(createResponse(formatUser(await getUser(req.userId!))));
+    })
+  );
 
-    // Get current user
-    const userResult = await query<UserRow>(
-      'SELECT * FROM users WHERE id = $1',
-      [req.userId]
-    );
+  /** PUT /api/auth/update-username */
+  router.put(
+    '/update-username',
+    authenticate,
+    limitAttempts,
+    asyncHandler(async (req: AuthRequest, res: Response) => {
+      const newUsername = validateRequired(req.body.newUsername, 'newUsername');
+      if (newUsername.length < 2) {
+        throw new ValidationError('Username must be at least 2 characters', 'newUsername');
+      }
+      await requireCurrentPassword(req);
 
-    if (userResult.rows.length === 0) {
-      throw new NotFoundError('User');
-    }
-
-    const user = userResult.rows[0];
-
-    // Verify current password
-    const passwordValid = await verifyPassword(currentPasswordValue, user.password_hash);
-    if (!passwordValid) {
-      throw new UnauthorizedError('Current password is incorrect');
-    }
-
-    // Check if username is already taken (case-insensitive)
-    const existingUser = await query<UserRow>(
-      'SELECT id FROM users WHERE LOWER(username) = LOWER($1) AND id != $2',
-      [newUsernameValue.trim(), req.userId]
-    );
-
-    if (existingUser.rows.length > 0) {
-      throw new ConflictError('Username is already taken');
-    }
-
-    // Update username
-    await query(
-      'UPDATE users SET username = $1 WHERE id = $2',
-      [newUsernameValue.trim(), req.userId]
-    );
-
-    res.json(createResponse({ message: 'Username updated successfully' }));
-  })
-);
-
-/**
- * PUT /api/auth/update-password
- * Update user's password
- */
-authRouter.put(
-  '/update-password',
-  authenticate,
-  asyncHandler(async (req: AuthRequest, res: Response, _next: NextFunction) => {
-    const { currentPassword, newPassword } = req.body;
-
-    const currentPasswordValue = validateRequired(currentPassword, 'currentPassword');
-    const newPasswordValue = validateRequired(newPassword, 'newPassword');
-
-    // Validate password strength
-    const passwordValidation = validatePasswordStrength(newPasswordValue);
-    if (!passwordValidation.valid) {
-      throw new ValidationError(passwordValidation.errors.join(', '), 'newPassword');
-    }
-
-    // Get current user
-    const userResult = await query<UserRow>(
-      'SELECT * FROM users WHERE id = $1',
-      [req.userId]
-    );
-
-    if (userResult.rows.length === 0) {
-      throw new NotFoundError('User');
-    }
-
-    const user = userResult.rows[0];
-
-    // Verify current password
-    const passwordValid = await verifyPassword(currentPasswordValue, user.password_hash);
-    if (!passwordValid) {
-      throw new UnauthorizedError('Current password is incorrect');
-    }
-
-    // Hash new password
-    const passwordHash = await hashPassword(newPasswordValue);
-
-    // Update password and invalidate all sessions
-    await transaction(async (client) => {
-      await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [
-        passwordHash,
+      const taken = await query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1) AND id <> $2', [
+        newUsername,
         req.userId,
       ]);
-      // Invalidate all sessions for security
-      await client.query('DELETE FROM user_sessions WHERE user_id = $1', [req.userId]);
-    });
+      if (taken.rows.length > 0) throw new ConflictError('Username is already taken');
 
-    res.json(createResponse({ message: 'Password updated successfully' }));
-  })
-);
+      await query('UPDATE users SET username = $1 WHERE id = $2', [newUsername, req.userId]);
+      res.json(createResponse({ message: 'Username updated successfully' }));
+    })
+  );
+
+  /**
+   * PUT /api/auth/update-password
+   * Ends the user's other sessions. Send `refreshToken` to keep this one.
+   */
+  router.put(
+    '/update-password',
+    authenticate,
+    limitAttempts,
+    asyncHandler(async (req: AuthRequest, res: Response) => {
+      const newPassword = validateRequired(req.body.newPassword, 'newPassword');
+      requireStrongPassword(newPassword, 'newPassword');
+      await requireCurrentPassword(req);
+
+      const passwordHash = await hashPassword(newPassword);
+      const keep = typeof req.body.refreshToken === 'string' ? req.body.refreshToken : undefined;
+      await transaction(async (db) => {
+        await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, req.userId]);
+        await endUserSessions(db, req.userId!, keep);
+      });
+      res.json(createResponse({ message: 'Password updated successfully' }));
+    })
+  );
+
+  return router;
+}
+
+async function requireCurrentPassword(req: AuthRequest): Promise<void> {
+  const currentPassword = validateRequired(req.body.currentPassword, 'currentPassword');
+  const user = await getUser(req.userId!);
+  if (!(await verifyPassword(currentPassword, user.password_hash))) {
+    throw new ValidationError('Current password is incorrect', 'currentPassword');
+  }
+}

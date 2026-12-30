@@ -1,0 +1,14 @@
+# Only what the image is built from: see the COPY lines in Dockerfile.
+*
+!backend
+!frontend
+!docker-entrypoint.sh
+**/node_modules
+**/dist
+**/coverage
+**/.env*
+**/*.md
+**/__tests__
+**/*.test.ts
+**/*.test.tsx
+**/.DS_Store

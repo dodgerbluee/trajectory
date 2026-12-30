@@ -1,19 +1,19 @@
 .banner {
   position: sticky;
   top: 0;
-  z-index: var(--z-sticky, 100);
+  z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--spacing-sm);
   width: 100%;
   padding: var(--spacing-xs) var(--spacing-md);
-  background-color: var(--color-warning-bg, #fef3c7);
-  color: var(--color-warning-text, #78350f);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
   font-size: var(--font-size-sm);
   font-weight: 500;
   text-align: center;
-  border-bottom: 1px solid var(--color-warning-border, #fcd34d);
+  border-bottom: 1px solid var(--color-warning-border);
   /* Respect iOS notch when the banner sits above other sticky UI. */
   padding-top: max(var(--spacing-xs), env(safe-area-inset-top));
 }
@@ -23,7 +23,7 @@
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background-color: var(--color-warning-text, #78350f);
+  background-color: var(--color-warning-text);
   flex-shrink: 0;
 }
 

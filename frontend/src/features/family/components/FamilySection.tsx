@@ -11,7 +11,7 @@ import Dialog from '@shared/components/Dialog';
 import FormField from '@shared/components/FormField';
 import InitialAvatar from '@shared/components/InitialAvatar';
 import type { Notify } from '@shared/hooks';
-import { ApiClientError, familiesApi, peopleApi } from '@lib/api-client';
+import { errorMessage, familiesApi, peopleApi } from '@lib/api';
 import { formatAgeLong, formatDay, toDayKey } from '@lib/health';
 import type { FamilyMember, FamilyRole, Person } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
@@ -56,7 +56,7 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
       close();
       await onChanged();
     } catch (err) {
-      notify(err instanceof ApiClientError && err.message ? err.message : failed, 'error');
+      notify(errorMessage(err, failed), 'error');
     } finally {
       setBusy(false);
     }
@@ -73,7 +73,7 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
     );
 
   const rename = () =>
-    run(() => familiesApi.updateFamily(family.id, name.trim()), 'Family renamed', 'Could not rename the family');
+    run(() => familiesApi.rename(family.id, name.trim()), 'Family renamed', 'Could not rename the family');
 
   return (
     <section className={styles.root} aria-labelledby={`family-${family.id}`}>
@@ -287,7 +287,7 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
           phrase={`delete ${family.name}`}
           onCancel={close}
           onConfirm={() =>
-            void run(() => familiesApi.deleteFamily(family.id), 'Family deleted', 'Could not delete the family')
+            void run(() => familiesApi.delete(family.id), 'Family deleted', 'Could not delete the family')
           }
         >
           Everyone in it loses access to the family and its records. This can’t be undone.

@@ -3,12 +3,12 @@
  */
 
 import express from 'express';
-import type { Request, Response, NextFunction } from 'express';
+import type { Response, NextFunction } from 'express';
 import { query } from '../db/connection.js';
 import type { MedicalEventRow, CreateMedicalEventInput, EventType } from '../types/database.js';
-import { NotFoundError, ForbiddenError } from '../middleware/error-handler.js';
-import type { AuthRequest } from '../middleware/auth.js';
-import { canEditPerson } from '../features/families/service/family-access.js';
+import { NotFoundError, ValidationError } from '../middleware/error-handler.js';
+import { authenticate, type AuthRequest } from '../middleware/auth.js';
+import { requirePersonAccess, requirePersonEdit } from '../features/families/service/family-access.js';
 import {
   validateRequired,
   validateDate,
@@ -25,6 +25,7 @@ import {
 import { createResponse, createPaginatedResponse } from '../types/api.js';
 
 export const medicalEventsRouter = express.Router({ mergeParams: true });
+medicalEventsRouter.use(authenticate);
 
 const EVENT_TYPES = ['doctor_visit', 'illness'] as const;
 
@@ -33,9 +34,10 @@ const EVENT_TYPES = ['doctor_visit', 'illness'] as const;
  * Get all medical events for a person with pagination and date filtering
  * Query params: page, limit, start_date, end_date, event_type
  */
-medicalEventsRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
+medicalEventsRouter.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const personId = validatePositiveInteger(req.params.personId, 'personId');
+    await requirePersonAccess(req.userId!, personId, 'Person');
     const pagination = parsePaginationParams(req.query);
     const dateRange = parseDateRange(req.query);
 
@@ -96,7 +98,7 @@ medicalEventsRouter.get('/', async (req: Request, res: Response, next: NextFunct
  * GET /api/medical-events/:id
  * Get a single medical event by ID
  */
-medicalEventsRouter.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
+medicalEventsRouter.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const id = validatePositiveInteger(req.params.id, 'id');
 
@@ -105,9 +107,7 @@ medicalEventsRouter.get('/:id', async (req: Request, res: Response, next: NextFu
       [id]
     );
 
-    if (result.rows.length === 0) {
-      throw new NotFoundError('Medical event');
-    }
+    await requirePersonAccess(req.userId!, result.rows[0]?.person_id, 'Medical event');
 
     res.json(createResponse(formatEventForResponse(result.rows[0])));
   } catch (error) {
@@ -119,12 +119,10 @@ medicalEventsRouter.get('/:id', async (req: Request, res: Response, next: NextFu
  * POST /api/people/:personId/medical-events
  * Create a new medical event
  */
-medicalEventsRouter.post('/', async (req: Request, res: Response, next: NextFunction) => {
+medicalEventsRouter.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const personId = validatePositiveInteger(req.params.personId, 'personId');
-    if (!(await canEditPerson((req as AuthRequest).userId!, personId))) {
-      throw new ForbiddenError('You do not have permission to add medical events for this person.');
-    }
+    await requirePersonEdit(req.userId!, personId, 'Person');
 
     const input: CreateMedicalEventInput = {
       person_id: personId,
@@ -162,19 +160,14 @@ medicalEventsRouter.post('/', async (req: Request, res: Response, next: NextFunc
  * PUT /api/medical-events/:id
  * Update a medical event
  */
-medicalEventsRouter.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
+medicalEventsRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const id = validatePositiveInteger(req.params.id, 'id');
     const existing = await query<{ person_id: number }>(
       'SELECT person_id FROM medical_events WHERE id = $1',
       [id]
     );
-    if (existing.rows.length === 0) {
-      throw new NotFoundError('Medical event');
-    }
-    if (!(await canEditPerson((req as AuthRequest).userId!, existing.rows[0].person_id))) {
-      throw new ForbiddenError('You do not have permission to edit this medical event.');
-    }
+    await requirePersonEdit(req.userId!, existing.rows[0]?.person_id, 'Medical event');
 
     // Build dynamic update query
     const updates: string[] = [];
@@ -202,7 +195,7 @@ medicalEventsRouter.put('/:id', async (req: Request, res: Response, next: NextFu
     }
 
     if (updates.length === 0) {
-      throw new NotFoundError('Medical event');
+      throw new ValidationError('No fields to update');
     }
 
     values.push(id);
@@ -229,19 +222,14 @@ medicalEventsRouter.put('/:id', async (req: Request, res: Response, next: NextFu
  * DELETE /api/medical-events/:id
  * Delete a medical event
  */
-medicalEventsRouter.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
+medicalEventsRouter.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const id = validatePositiveInteger(req.params.id, 'id');
     const existing = await query<{ person_id: number }>(
       'SELECT person_id FROM medical_events WHERE id = $1',
       [id]
     );
-    if (existing.rows.length === 0) {
-      throw new NotFoundError('Medical event');
-    }
-    if (!(await canEditPerson((req as AuthRequest).userId!, existing.rows[0].person_id))) {
-      throw new ForbiddenError('You do not have permission to delete this medical event.');
-    }
+    await requirePersonEdit(req.userId!, existing.rows[0]?.person_id, 'Medical event');
 
     const result = await query(
       'DELETE FROM medical_events WHERE id = $1 RETURNING id',
@@ -267,8 +255,8 @@ function formatEventForResponse(row: MedicalEventRow) {
     id: row.id,
     person_id: row.person_id,
     event_type: row.event_type,
-    start_date: row.start_date.toISOString().split('T')[0],
-    end_date: row.end_date ? row.end_date.toISOString().split('T')[0] : null,
+    start_date: row.start_date,
+    end_date: row.end_date,
     description: row.description,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),

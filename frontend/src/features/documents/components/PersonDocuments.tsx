@@ -5,7 +5,7 @@ import ErrorMessage from '@shared/components/ErrorMessage';
 import FileList, { type StoredFile } from '@shared/components/FileList';
 import FileUpload from '@shared/components/FileUpload';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
-import { peopleApi, visitsApi } from '@lib/api-client';
+import { peopleApi, visitsApi } from '@lib/api';
 import { formatDay, visitTitle } from '@lib/health';
 import type { Person, Visit } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
@@ -102,7 +102,7 @@ function PersonDocuments({ person, visits, vaccineRecordsOnly = false }: PersonD
       {vaccineRecordsOnly && canEdit && (
         <FileUpload
           onUpload={async (file) => {
-            await peopleApi.uploadAttachment(person.id, file, 'vaccine_report');
+            await peopleApi.uploadVaccineRecord(person.id, file);
             await load();
           }}
         />

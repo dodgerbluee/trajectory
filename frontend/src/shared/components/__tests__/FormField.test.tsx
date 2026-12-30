@@ -85,6 +85,33 @@ describe('FormField', () => {
   });
 });
 
+describe('FormField for screen readers', () => {
+  it('announces an error and ties it to the input', () => {
+    const field = (error?: string) => (
+      <FormField label="Name" type="text" value="" onChange={() => undefined} hint="First name" error={error} />
+    );
+    const { rerender } = render(field());
+    const input = screen.getByLabelText('Name');
+    expect(input).toHaveAccessibleDescription('First name');
+    expect(input).not.toHaveAttribute('aria-invalid');
+
+    rerender(field('Name is required'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Name is required');
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription('Name is required');
+  });
+
+  it('keeps two fields with the same label apart', () => {
+    render(
+      <>
+        <FormField label="Notes" type="textarea" value="one" onChange={() => undefined} />
+        <FormField label="Notes" type="textarea" value="two" onChange={() => undefined} />
+      </>
+    );
+    expect(screen.getAllByLabelText('Notes').map((f) => (f as HTMLTextAreaElement).value)).toEqual(['one', 'two']);
+  });
+});
+
 describe('FormFieldGroup', () => {
   it('renders custom people with label and hint', () => {
     render(

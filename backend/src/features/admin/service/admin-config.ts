@@ -1,27 +1,20 @@
 /**
  * Runtime admin configuration (in-memory).
  * Used for settings that can change without restart (e.g. log level).
- * Falls back to env vars when not set.
  */
 
 export type LogLevelValue = 'info' | 'debug';
 
 const VALID_LOG_LEVELS: LogLevelValue[] = ['info', 'debug'];
 
-let runtimeLogLevel: LogLevelValue | null = null;
+let runtimeLogLevel: LogLevelValue = 'info';
 
-/**
- * Get effective log level: runtime value if set, else process.env.LOG_LEVEL, else 'info'.
- */
 export function getRuntimeLogLevel(): LogLevelValue {
-  if (runtimeLogLevel !== null) return runtimeLogLevel;
-  const env = (process.env.LOG_LEVEL || 'info').toLowerCase();
-  if (VALID_LOG_LEVELS.includes(env as LogLevelValue)) return env as LogLevelValue;
-  return 'info';
+  return runtimeLogLevel;
 }
 
 /**
- * Set log level at runtime (admin only). Persists until process restart.
+ * Set log level at runtime (admin only). The caller saves it.
  */
 export function setRuntimeLogLevel(level: LogLevelValue): void {
   if (!VALID_LOG_LEVELS.includes(level)) {

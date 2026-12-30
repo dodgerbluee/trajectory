@@ -73,7 +73,7 @@
   gap: var(--spacing-sm-plus);
   min-height: 36px;
   padding: 0 var(--spacing-sm-plus);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border-input);
   border-radius: var(--radius-md);
   background: none;
   font: inherit;

@@ -84,7 +84,7 @@ function isBlank(value: unknown): boolean {
   return false;
 }
 
-export function hasData(draft: VisitDraft, section: SectionId): boolean {
+function hasData(draft: VisitDraft, section: SectionId): boolean {
   return SECTION_FIELDS[section].some((field) => !isBlank(draft[field]));
 }
 
@@ -155,7 +155,7 @@ const LIMITS: Partial<Record<SectionId, [NumberField, string, number, number][]>
   ],
 };
 
-export function outOfRange(value: number | null | undefined, label: string, min: number, max: number): string | null {
+function outOfRange(value: number | null | undefined, label: string, min: number, max: number): string | null {
   return value != null && !(value >= min && value <= max) ? `${label} should be from ${min} to ${max}.` : null;
 }
 

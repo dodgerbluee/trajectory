@@ -22,6 +22,7 @@ const toNumber = (text: string) => (text === '' ? null : Number(text));
 
 function PersonForm({ form, avatar, saveLabel, saving, onSave, onCancel }: PersonFormProps) {
   const { formData, updateField, errors, validate } = form;
+  const [initial] = useState(formData);
   const [photo, setPhoto] = useState<File | null>(null);
   const hasErrors = Object.values(errors).some(Boolean);
 
@@ -88,6 +89,7 @@ function PersonForm({ form, avatar, saveLabel, saving, onSave, onCancel }: Perso
       </div>
       <SavePanel
         label={saveLabel}
+        changed={photo !== null || JSON.stringify(formData) !== JSON.stringify(initial)}
         saving={saving}
         onCancel={onCancel}
         problem={hasErrors ? 'Fix the fields marked in red.' : null}

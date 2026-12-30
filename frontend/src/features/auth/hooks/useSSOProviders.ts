@@ -1,53 +1,24 @@
 import { useEffect, useState } from 'react';
-import { API_BASE_URL } from '@lib/env.js';
+import { authApi } from '@lib/api';
+import type { SsoProvider } from '@shared/types/api';
 
-export interface SSOProvider {
-  name: string;
-  displayName: string;
-}
-
-interface ProvidersResponse {
-  data: {
-    providers: SSOProvider[];
-    allowLocalLogin: boolean;
-  };
-}
-
-export interface SSOProvidersState {
-  providers: SSOProvider[];
-  allowLocalLogin: boolean;
-  loading: boolean;
-}
-
-export function useSSOProviders(): SSOProvidersState {
-  const [providers, setProviders] = useState<SSOProvider[]>([]);
-  const [allowLocalLogin, setAllowLocalLogin] = useState(true);
-  const [loading, setLoading] = useState(true);
+/** Ways to sign in besides a password. Offers the password form if the server doesn't say. */
+export function useSSOProviders() {
+  const [options, setOptions] = useState<{ providers: SsoProvider[]; allowLocalLogin: boolean }>({
+    providers: [],
+    allowLocalLogin: true,
+  });
 
   useEffect(() => {
     let active = true;
-    fetch(`${API_BASE_URL}/api/auth/oauth/providers`)
-      .then(async (r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return (await r.json()) as ProvidersResponse;
-      })
-      .then((body) => {
-        if (!active) return;
-        setProviders(body.data.providers ?? []);
-        setAllowLocalLogin(body.data.allowLocalLogin ?? true);
-      })
-      .catch(() => {
-        if (!active) return;
-        setProviders([]);
-        setAllowLocalLogin(true);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    authApi.getSsoProviders().then(
+      ({ data }) => active && setOptions(data),
+      () => undefined
+    );
     return () => {
       active = false;
     };
   }, []);
 
-  return { providers, allowLocalLogin, loading };
+  return options;
 }

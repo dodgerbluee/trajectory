@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { SegmentedControl } from '@radix-ui/themes';
 import { LuPencil, LuPlus } from 'react-icons/lu';
 import { useSSOProviders } from '@features/auth/hooks/useSSOProviders';
 import Button from '@shared/components/Button';
@@ -8,14 +9,16 @@ import ErrorMessage from '@shared/components/ErrorMessage';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import SettingRow from '@shared/components/SettingRow';
 import { useNotify } from '@shared/hooks';
-import { oauthProvidersApi, type OAuthProviderConfig } from '@lib/api-client';
+import { adminApi, errorMessage, oauthProvidersApi } from '@lib/api';
+import type { OAuthProviderConfig } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 import ProviderDialog from './ProviderDialog';
 import styles from './AdminSignIn.module.css';
 
 function AdminSignIn() {
-  const { allowLocalLogin, loading } = useSSOProviders();
+  const { allowLocalLogin } = useSSOProviders();
   const [providers, setProviders] = useState<OAuthProviderConfig[] | null>(null);
+  const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<OAuthProviderConfig | 'new' | null>(null);
   const [deleting, setDeleting] = useState<OAuthProviderConfig | null>(null);
@@ -34,6 +37,24 @@ function AdminSignIn() {
 
   useEffect(load, [load]);
 
+  useEffect(() => {
+    adminApi.getConfig().then(
+      ({ data }) => setRegistrationOpen(data.registration_open),
+      () => undefined
+    );
+  }, []);
+
+  const changeRegistration = async (open: boolean) => {
+    setRegistrationOpen(open);
+    try {
+      await adminApi.updateConfig({ registration_open: open });
+      notify(open ? 'Anyone who can reach this server can create an account' : 'New people need an invite');
+    } catch (err) {
+      setRegistrationOpen(!open);
+      notify(errorMessage(err, 'Could not change it'), 'error');
+    }
+  };
+
   const remove = async (provider: OAuthProviderConfig) => {
     setBusy(true);
     try {
@@ -42,7 +63,7 @@ function AdminSignIn() {
       setDeleting(null);
       load();
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Could not delete it', 'error');
+      notify(errorMessage(err, 'Could not delete it'), 'error');
     } finally {
       setBusy(false);
     }
@@ -50,12 +71,22 @@ function AdminSignIn() {
 
   return (
     <div className={ui.page}>
-      {!loading && (
-        <SettingRow
-          title="Username and password"
-          detail={allowLocalLogin ? 'People can sign in with a password' : 'Turned off in the server’s settings'}
-        >
-          <span className={ui.badge}>{allowLocalLogin ? 'On' : 'Off'}</span>
+      <SettingRow
+        title="Username and password"
+        detail={allowLocalLogin ? 'People can sign in with a password' : 'Turned off in the server’s settings'}
+      >
+        <span className={ui.badge}>{allowLocalLogin ? 'On' : 'Off'}</span>
+      </SettingRow>
+      {allowLocalLogin && registrationOpen !== null && (
+        <SettingRow title="New accounts" detail="An invite link always works, even when only invites can join">
+          <SegmentedControl.Root
+            value={registrationOpen ? 'open' : 'closed'}
+            onValueChange={(v) => void changeRegistration(v === 'open')}
+            aria-label="New accounts"
+          >
+            <SegmentedControl.Item value="closed">Invite only</SegmentedControl.Item>
+            <SegmentedControl.Item value="open">Anyone</SegmentedControl.Item>
+          </SegmentedControl.Root>
         </SettingRow>
       )}
 

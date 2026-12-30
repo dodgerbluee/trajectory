@@ -1,14 +1,14 @@
 import express from 'express';
-import cors from 'cors';
+import helmet from 'helmet';
 import path from 'path';
 import { peopleRouter } from './routers/people.js';
 import { measurementsRouter } from './routers/measurements.js';
 import { medicalEventsRouter } from './routers/medical-events.js';
-import attachmentsRouter from './routers/attachments.js';
-import avatars from './routers/avatars.js';
+import { attachmentsRouter } from './routers/attachments.js';
+import { avatarFilesRouter, personAvatarRouter } from './routers/avatars.js';
 import visitsRouter from './routers/visits.js';
 import illnessesRouter from './routers/illnesses.js';
-import { authRouter } from './routers/auth.js';
+import { createAuthRouter } from './routers/auth.js';
 import { oauthRouter } from './routers/oauth.js';
 import { usersRouter } from './routers/users.js';
 import { familiesRouter } from './routers/families.js';
@@ -18,82 +18,104 @@ import { adminRouter } from './routers/admin.js';
 import { oauthAdminRouter } from './routers/oauth-admin.js';
 import { meRouter } from './routers/me.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { createRequestLimiter } from './middleware/rate-limit.js';
 import { logRequest } from './middleware/error-logger.js';
+
+/**
+ * TRUST_PROXY says how many reverse proxies sit in front of the app, so that
+ * rate limits see the visitor's address and not the proxy's. It is off by default
+ * because without a proxy anyone could forge the header it relies on.
+ */
+export function parseTrustProxy(value: string | undefined): number | string | false {
+  const setting = value?.trim();
+  if (!setting || setting === 'false' || setting === '0') return false;
+  if (setting === 'true') return 1;
+  return /^\d+$/.test(setting) ? Number(setting) : setting;
+}
 
 export function createApp(): express.Application {
   const app = express();
-  app.use(cors());
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
+  app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 
-  // Request logging: console + in-memory buffer for Admin Logs page (API and health only)
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          // The HEIC photo converter runs in a worker made from a blob.
+          workerSrc: ["'self'", 'blob:'],
+          fontSrc: ["'self'", 'data:'],
+          frameAncestors: ["'none'"],
+          // Plain HTTP on a home network has to keep working.
+          upgradeInsecureRequests: null,
+        },
+      },
+      // HTTPS belongs to the reverse proxy, which knows about the other sites on the domain.
+      strictTransportSecurity: false,
+    })
+  );
+  // For Docker health checks and load balancers. The server only listens once the database is ready.
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'ok' });
+  });
+
+  app.use(createRequestLimiter());
+  app.use(express.json({ limit: '1mb' }));
+
   if (process.env.NODE_ENV !== 'test') {
     app.use((req, _res, next) => {
-      console.log(`${new Date().toISOString()} ${req.method} ${req.path}`);
-      if (req.path.startsWith('/api') || req.path === '/health') {
+      if (req.path.startsWith('/api')) {
+        console.log(`${new Date().toISOString()} ${req.method} ${req.path}`);
         logRequest(req);
       }
       next();
     });
   }
 
-  // Health check endpoint
-  // Simple endpoint that always returns 200 once the app is running
-  // Used by Docker healthchecks and load balancers to verify the service is ready
-  app.get('/health', (_req, res) => {
-    res.status(200).json({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      timezone: process.env.TZ || 'UTC',
-    });
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
   });
-
   app.use('/api/auth/oauth', oauthRouter);
-  app.use('/api/auth', authRouter);
+  app.use('/api/auth', createAuthRouter());
   app.use('/api/me', meRouter);
   app.use('/api/users', usersRouter);
   app.use('/api/families', familiesRouter);
-  app.use('/api/invites', invitesRouter); 
+  app.use('/api/invites', invitesRouter);
   app.use('/api/export', exportRouter);
   app.use('/api/admin/oauth-providers', oauthAdminRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/avatars', avatarFilesRouter);
+  app.use('/api/people', personAvatarRouter);
   app.use('/api/people', peopleRouter);
-  app.use('/api/visits', visitsRouter); 
-  app.use('/api/illnesses', illnessesRouter); 
+  app.use('/api/visits', visitsRouter);
+  app.use('/api/illnesses', illnessesRouter);
   app.use('/api/measurements', measurementsRouter);
   app.use('/api/medical-events', medicalEventsRouter);
-  app.use('/api/avatars', avatars.avatarFilesRouter);
-  app.use('/api', avatars.default);
   app.use('/api', attachmentsRouter);
-
-  // Serve static files from frontend build (if FRONTEND_DIR is set)
-  const FRONTEND_DIR = process.env.FRONTEND_DIR;
-  if (FRONTEND_DIR) {
-    const frontendPath = path.resolve(process.cwd(), FRONTEND_DIR);
-    
-    app.use(express.static(frontendPath, {
-      maxAge: '1y', // Cache static assets for 1 year
-      etag: true,
-      lastModified: true,
-    }));
-
-    // Serve index.html for all non-API routes (React Router support)
-    app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api') || req.path === '/health') {
-        return next();
-      }
-      res.sendFile(path.join(frontendPath, 'index.html'));
-    });
-  }
-
-  // 404 handler (only for API routes if frontend is not served)
-  app.use((_req, res) => {
-    res.status(404).json({ error: 'Not found' });
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: { message: 'Not found', type: 'NotFoundError', statusCode: 404 } });
   });
 
-  // Error handler (must be last)
-  app.use(errorHandler);
+  if (process.env.FRONTEND_DIR) {
+    serveFrontend(app, path.resolve(process.cwd(), process.env.FRONTEND_DIR));
+  }
 
+  app.use(errorHandler);
   return app;
+}
+
+function serveFrontend(app: express.Application, dir: string): void {
+  // Vite puts a content hash in these names, so a new build never reuses one.
+  app.use('/assets', express.static(path.join(dir, 'assets'), { maxAge: '1y', immutable: true, fallthrough: false }));
+
+  // Everything else keeps its name between builds and must be checked for a new version.
+  const revalidate = (res: express.Response) => res.setHeader('Cache-Control', 'no-cache');
+  app.use(express.static(dir, { setHeaders: revalidate }));
+  app.get('*', (_req, res) => {
+    revalidate(res);
+    res.sendFile(path.join(dir, 'index.html'));
+  });
 }
