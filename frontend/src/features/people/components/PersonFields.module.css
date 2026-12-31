@@ -37,6 +37,11 @@
   grid-column: 1 / -1;
 }
 
+/* Radix's own padding pushes the words off center on a phone */
+.gender :global(.rt-SegmentedControlItemLabel) {
+  padding-inline: 0;
+}
+
 @media (max-width: 767.98px) {
   .root {
     flex-direction: column;

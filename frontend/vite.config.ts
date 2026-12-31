@@ -8,8 +8,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      // Manual prompt: show an in-app "Refresh" toast when a new SW is waiting,
-      // so a silent swap can't drop a half-filled form. UpdateToast handles UX.
+      // The new SW waits until UpdateToast lets it in, so that a swap can't drop
+      // a half-filled form.
       registerType: 'prompt',
       // We already have a manifest in public/; let the plugin own it instead
       // (avoid drift). The plugin will inject <link rel="manifest"> automatically.
@@ -76,8 +76,8 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
         // clientsClaim/skipWaiting deliberately omitted: with prompt-mode
-        // registration, the new SW must wait for the user to confirm the
-        // refresh so in-progress work is preserved.
+        // registration, the new SW must wait for UpdateToast to let it in, so
+        // in-progress work is preserved.
         runtimeCaching: [
           // The network first, because the pages reload right after a save. The
           // cache is for when there is no connection. Error answers pass through.
