@@ -16,14 +16,14 @@ import { addressKey, BoundedStore, shortKey } from './rate-limit-store.js';
 
 const WINDOW_MINUTES = 15;
 
-function limiter(options: Partial<Options>) {
+function limiter(options: Partial<Options> & { max: number }) {
   return rateLimit({
     windowMs: WINDOW_MINUTES * 60 * 1000,
     standardHeaders: true,
     legacyHeaders: false,
     skipSuccessfulRequests: true,
     keyGenerator: (req) => addressKey(req.ip),
-    store: new BoundedStore(),
+    store: new BoundedStore(options.max),
     handler: (_req, _res, next) => {
       next(new AppError(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`));
     },
@@ -31,13 +31,15 @@ function limiter(options: Partial<Options>) {
   });
 }
 
+const REQUESTS_PER_MINUTE = 1000;
+
 /** Far above what a household needs, but it stops a script from keeping the server busy. */
 export function createRequestLimiter() {
   return rateLimit({
     windowMs: 60 * 1000,
-    max: 1000,
+    max: REQUESTS_PER_MINUTE,
     keyGenerator: (req) => addressKey(req.ip),
-    store: new BoundedStore(),
+    store: new BoundedStore(REQUESTS_PER_MINUTE),
     standardHeaders: true,
     legacyHeaders: false,
     handler: (_req, _res, next) => {

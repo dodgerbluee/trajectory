@@ -24,37 +24,45 @@ it('makes keys of one short length that differ with every part', () => {
 });
 
 describe('the store', () => {
-  const make = (max: number, spares: number) => {
-    const store = new BoundedStore(max, spares);
-    store.init({ windowMs: 1000 } as never);
-    return store;
+  const hit = (store: BoundedStore, key: string, times = 1) => {
+    let hits = 0;
+    for (let i = 0; i < times; i++) hits = store.increment(key).totalHits;
+    return hits;
   };
 
-  it('stays within its size and keeps the counts it had when junk arrives', () => {
-    const store = make(10, 4);
-    for (let i = 0; i < 4; i++) store.increment('guesser');
-    for (let i = 0; i < 5000; i++) store.increment(`junk${i}`);
-    expect(store.size).toBeLessThanOrEqual(14);
-    expect(store.increment('guesser').totalHits).toBe(5);
+  it('stays within its size and keeps the counts that reached the limit when junk arrives', () => {
+    const store = new BoundedStore(5, 1000, 10);
+    hit(store, 'guesser', 5);
+    for (let i = 0; i < 5000; i++) hit(store, `junk${i}`);
+    expect(store.size).toBe(10);
+    expect(hit(store, 'guesser')).toBe(6);
   });
 
-  it('still counts someone new when it is full', () => {
-    const store = make(1, 1);
-    store.increment('first');
-    store.increment('second');
-    expect(store.increment('second').totalHits).toBe(2);
-    store.decrement('second');
-    expect(store.increment('second').totalHits).toBe(2);
+  it('drops the oldest count below the limit first', () => {
+    const store = new BoundedStore(5, 1000, 2);
+    hit(store, 'old', 2);
+    hit(store, 'newer', 2);
+    hit(store, 'newest');
+    expect(hit(store, 'newer')).toBe(3);
+    expect(hit(store, 'old')).toBe(1);
+  });
+
+  it('never takes tries away from someone new, even when every count reached the limit', () => {
+    const store = new BoundedStore(2, 1000, 3);
+    for (const key of ['a', 'b', 'c']) hit(store, key, 2);
+    expect(hit(store, 'someone', 20)).toBe(1);
+    expect(hit(store, 'a')).toBe(3);
+    expect(store.size).toBe(3);
   });
 
   it('makes room when counts run out', () => {
     vi.useFakeTimers();
     try {
-      const store = make(2, 1);
-      store.increment('a');
-      store.increment('b');
+      const store = new BoundedStore(1, 1000, 2);
+      hit(store, 'a');
+      hit(store, 'b');
       vi.advanceTimersByTime(1001);
-      expect(store.increment('c').totalHits).toBe(1);
+      expect(hit(store, 'c')).toBe(1);
       expect(store.size).toBe(1);
     } finally {
       vi.useRealTimers();
