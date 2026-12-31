@@ -1,5 +1,5 @@
 /**
- * AccountMenu – theme, settings, family, admin and sign out. A row at the bottom
+ * AccountMenu – who is signed in, theme, settings, admin, sign out and the version. A row at the bottom
  * of the sidebar on larger screens; just the photo or initial in the header on phones.
  */
 
@@ -13,14 +13,14 @@ import {
   LuSettings,
   LuShieldCheck,
   LuSun,
-  LuUsers,
 } from 'react-icons/lu';
 import { useAuth } from '@/contexts/AuthContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { APP_VERSION, releaseUrl } from '@lib/version';
+import { releaseUrl, useVersion } from '@lib/version';
 import { PersonAvatar } from '@features/people/components';
+import UserAvatar from '@shared/components/UserAvatar';
 import styles from './Sidebar.module.css';
 
 function AccountMenu({ compact = false }: { compact?: boolean }) {
@@ -29,11 +29,13 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
   const { people } = useHealthData();
   const { contributor } = usePreferences();
   const { effectiveTheme, toggleTheme } = useTheme();
+  const version = useVersion();
 
   if (!user) return null;
 
-  // The account holder's own record, if they made one and gave it a photo
-  const self = people.find((p) => p.user_id === user.id && p.avatar);
+  const name = user.displayName || user.username;
+  // Without a photo of its own, the account shows the one on the person's own record
+  const self = !user.avatar && people.find((p) => p.user_id === user.id && p.avatar);
   const isDark = effectiveTheme === 'dark';
 
   const badge = contributor && (
@@ -50,20 +52,18 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
         <button
           type="button"
           className={compact ? styles.accountButton : styles.account}
-          aria-label={`Account menu, signed in as ${user.username}${contributor ? ', contributor' : ''}`}
+          aria-label={`Account menu, signed in as ${name}${contributor ? ', contributor' : ''}`}
           data-onboarding="settings-menu"
         >
           {self ? (
             <PersonAvatar avatar={self.avatar} gender={self.gender} alt="" className={styles.accountPhoto} />
           ) : (
-            <span className={styles.initial} aria-hidden="true">
-              {user.username.charAt(0).toUpperCase()}
-            </span>
+            <UserAvatar name={name} avatar={user.avatar} size={32} />
           )}
           {!compact && (
             <>
               <span className={styles.accountText}>
-                <span className={styles.accountName}>{user.username}</span>
+                <span className={styles.accountName}>{name}</span>
                 {badge}
               </span>
               <LuChevronsUpDown className={styles.accountChevron} aria-hidden="true" />
@@ -72,18 +72,18 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content side={compact ? 'bottom' : 'top'} align={compact ? 'end' : 'start'} variant="soft" color="gray" className={styles.accountMenu}>
-        {compact && badge && <DropdownMenu.Label>{badge}</DropdownMenu.Label>}
+        <DropdownMenu.Label className={styles.menuUser}>
+          <b>{name}</b>
+          <span>{user.username}</span>
+          {compact && badge}
+        </DropdownMenu.Label>
         <DropdownMenu.Item onSelect={toggleTheme}>
           {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
           {isDark ? 'Light mode' : 'Dark mode'}
         </DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => navigate('/settings/appearance')}>
+        <DropdownMenu.Item onSelect={() => navigate('/settings')} data-onboarding="settings-menu-item">
           <LuSettings aria-hidden="true" />
           Settings
-        </DropdownMenu.Item>
-        <DropdownMenu.Item onSelect={() => navigate('/settings/family')} data-onboarding="family-menu-item">
-          <LuUsers aria-hidden="true" />
-          Family
         </DropdownMenu.Item>
         {user.isInstanceAdmin && (
           <DropdownMenu.Item onSelect={() => navigate('/admin')}>
@@ -96,17 +96,13 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
           <LuLogOut aria-hidden="true" />
           Sign out
         </DropdownMenu.Item>
-        <DropdownMenu.Item asChild>
-          <a
-            href={releaseUrl(APP_VERSION)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.menuVersion}
-            aria-label={`Version ${APP_VERSION}, release notes`}
-          >
-            <span>{APP_VERSION}</span>
-          </a>
-        </DropdownMenu.Item>
+        {version && (
+          <DropdownMenu.Item asChild>
+            <a href={releaseUrl(version)} target="_blank" rel="noopener noreferrer" className={styles.menuVersion}>
+              Version {version}
+            </a>
+          </DropdownMenu.Item>
+        )}
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   );

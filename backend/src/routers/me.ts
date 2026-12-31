@@ -1,15 +1,18 @@
 /**
- * /api/me/* — endpoints scoped to the authenticated user's own profile state.
+ * /api/me/* — the signed-in user's own photo, own record, and deleting their account.
  *
- * Currently used for the "self-record" prompt that fires on first login when
- * the user has no people row with user_id = users.id. Either accepts the
- * profile (creating the self-row) or dismisses it (sets
- * users.self_record_prompt_dismissed = TRUE so we don't re-prompt).
+ * The "self-record" prompt fires on first login when the user has no people row
+ * with user_id = users.id. Either accepts the profile (creating the self-row) or
+ * dismisses it (sets users.self_record_prompt_dismissed = TRUE so we don't re-prompt).
  */
 
 import express from 'express';
 import type { Response } from 'express';
-import { query } from '../db/connection.js';
+import { pool, query, transaction } from '../db/connection.js';
+import { deleteAccount, deleteStoredFiles, planDeletion } from '../features/auth/service/accounts.js';
+import { deleteFiles, receiveFile } from '../features/files/service/files.js';
+import { forgetConfirmation, requireOwner } from '../features/auth/service/reauth.js';
+import { createPasswordLimiter } from '../middleware/rate-limit.js';
 import { ConflictError, ForbiddenError } from '../middleware/error-handler.js';
 import {
   validateRequired,
@@ -85,5 +88,64 @@ meRouter.post(
       [req.userId!]
     );
     res.json(createResponse({ dismissed: true }));
+  })
+);
+
+/** Point the user at a new photo, or none, and delete the file it replaces. */
+async function replaceAvatar(userId: number, filename: string | null): Promise<void> {
+  const previous = await query<{ avatar: string | null }>(
+    `UPDATE users u SET avatar = $1 FROM (SELECT id, avatar FROM users WHERE id = $2 FOR UPDATE) old
+     WHERE u.id = old.id RETURNING old.avatar`,
+    [filename, userId]
+  );
+  const old = previous.rows[0]?.avatar;
+  if (old) await deleteFiles('avatar', [old]);
+}
+
+/** POST /api/me/avatar: form field `avatar`. */
+meRouter.post(
+  '/avatar',
+  receiveFile('avatar', 'avatar'),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { filename } = req.file!;
+    try {
+      await replaceAvatar(req.userId!, filename);
+    } catch (error) {
+      await deleteFiles('avatar', [filename]);
+      throw error;
+    }
+    res.json(createResponse({ avatar: filename }));
+  })
+);
+
+/** DELETE /api/me/avatar */
+meRouter.delete(
+  '/avatar',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    await replaceAvatar(req.userId!, null);
+    res.status(204).send();
+  })
+);
+
+/** GET /api/me/deletion: what deleting the account would take along. */
+meRouter.get(
+  '/deletion',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    res.json(createResponse(await planDeletion(pool, req.userId!)));
+  })
+);
+
+/**
+ * DELETE /api/me: { currentPassword }. Accounts without a password leave it out, and sign in at the
+ * provider again first, with POST /api/auth/oauth/confirm.
+ */
+meRouter.delete(
+  '/',
+  createPasswordLimiter(),
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    await requireOwner(req);
+    await deleteStoredFiles(await transaction((db) => deleteAccount(db, req.userId!)));
+    forgetConfirmation(res);
+    res.status(204).send();
   })
 );

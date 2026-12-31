@@ -2,7 +2,6 @@
 
 import { useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useLocation } from 'react-router-dom';
 import { ONBOARDING_STEPS, useOnboarding, type OnboardingContextType } from '@/contexts/OnboardingContext';
 import { useIsMobile } from '@shared/hooks';
 import PromptCard from './PromptCard';
@@ -22,8 +21,7 @@ function OnboardingOverlay() {
   );
 }
 
-function CurrentStep({ step, advance, goBack, finish }: OnboardingContextType) {
-  const { pathname } = useLocation();
+function CurrentStep({ step, pathname, advance, goBack, finish }: OnboardingContextType) {
   const isMobile = useIsMobile();
   const prompt = useMemo(() => promptFor(step, pathname, isMobile), [step, pathname, isMobile]);
   const spotlight = useSpotlight(prompt?.targets);

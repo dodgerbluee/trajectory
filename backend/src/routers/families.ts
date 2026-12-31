@@ -154,7 +154,7 @@ familiesRouter.delete(
 
 /**
  * GET /api/families/:id/members
- * List family members (user_id, name, email, role). User must be a member of the family.
+ * List family members (user_id, username, display_name, avatar, email, role). User must be a member of the family.
  */
 familiesRouter.get(
   '/:id/members',
@@ -166,13 +166,8 @@ familiesRouter.get(
         throw new ForbiddenError('You do not have access to this family.');
       }
 
-      const result = await query<{
-        user_id: number;
-        username: string;
-        email: string;
-        role: string;
-      }>(
-        `SELECT fm.user_id, u.username, u.email, fm.role
+      const result = await query(
+        `SELECT fm.user_id, u.username, u.display_name, u.avatar, u.email, fm.role
          FROM family_members fm
          INNER JOIN users u ON u.id = fm.user_id
          WHERE fm.family_id = $1
@@ -180,14 +175,7 @@ familiesRouter.get(
         [familyId]
       );
 
-      const members = result.rows.map((row) => ({
-        user_id: row.user_id,
-        username: row.username,
-        email: row.email,
-        role: row.role,
-      }));
-
-      res.json(createResponse(members));
+      res.json(createResponse(result.rows));
     } catch (error) {
       next(error);
     }
@@ -223,7 +211,7 @@ familiesRouter.patch(
       }
 
       const result = await transaction(async (db) => {
-        if (newRole === 'read_only') await revokeInvitesBy(db, familyId, targetUserId);
+        if (newRole === 'read_only') await revokeInvitesBy(db, targetUserId, familyId);
         return db.query<{ user_id: number; role: string }>(
           'UPDATE family_members SET role = $1 WHERE family_id = $2 AND user_id = $3 RETURNING user_id, role',
           [newRole, familyId, targetUserId]

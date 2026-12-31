@@ -138,19 +138,6 @@
   object-fit: cover;
 }
 
-.initial {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  font-weight: var(--font-weight-bold);
-  color: var(--color-vision);
-  background-color: var(--color-vision-light);
-}
-
 .accountText {
   flex: 1;
   min-width: 0;
@@ -181,19 +168,25 @@
   width: 220px;
 }
 
-/* The menu grows to its longest line and then scrolls sideways, so the version takes what width there is.
-   The longer selectors outrank the reset that Radix puts on links. */
-.accountMenu a.menuVersion {
-  width: 0;
-  min-width: 100%;
-  color: var(--color-text-secondary);
-  text-decoration: none;
+.accountMenu .menuUser {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: auto;
+  padding-block: var(--spacing-xs) var(--spacing-sm);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
-.accountMenu a.menuVersion > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.menuUser b {
+  font-size: var(--font-size-touch);
+  color: var(--color-text-primary);
+}
+
+/* The longer selector outranks the reset that Radix puts on links. */
+.accountMenu a.menuVersion {
+  color: var(--color-text-secondary);
+  text-decoration: none;
 }
 
 /* Phones: just the initial, in the header */

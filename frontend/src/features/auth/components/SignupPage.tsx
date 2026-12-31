@@ -1,22 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { LuCheck, LuCircle } from 'react-icons/lu';
 import { useAuth } from '@/contexts/AuthContext';
 import Button, { LinkButton } from '@shared/components/Button';
 import FormField from '@shared/components/FormField';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import PasswordField from '@shared/components/PasswordField';
 import { authApi, errorMessage, hasStatus } from '@lib/api';
+import { PASSWORD_HINT, passwordProblem } from '@lib/validation';
 import AuthLayout from './AuthLayout';
 import styles from './AuthLayout.module.css';
-
-const PASSWORD_RULES: [string, (p: string) => boolean][] = [
-  ['8 characters', (p) => p.length >= 8],
-  ['A lowercase letter', (p) => /[a-z]/.test(p)],
-  ['An uppercase letter', (p) => /[A-Z]/.test(p)],
-  ['A number', (p) => /[0-9]/.test(p)],
-  ['A symbol', (p) => /[^a-zA-Z0-9]/.test(p)],
-];
 
 /**
  * Creates an account. The very first one on a new server needs a code from the
@@ -200,7 +192,8 @@ function AccountForm({ code, invite, creating, setCreating }: AccountFormProps) 
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       found.email = 'That doesn’t look like an email address.';
     }
-    if (!PASSWORD_RULES.every(([, met]) => met(password))) found.password = 'Your password needs everything below.';
+    const weak = passwordProblem(password);
+    if (weak) found.password = `${weak}.`;
     else if (password !== again) found.again = 'The passwords don’t match.';
     setErrors(found);
     return Object.keys(found).length === 0;
@@ -264,17 +257,10 @@ function AccountForm({ code, invite, creating, setCreating }: AccountFormProps) 
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         error={errors.password}
+        hint={PASSWORD_HINT}
         autoComplete="new-password"
         disabled={creating}
       />
-      <ul className={styles.checks} aria-label="Password needs">
-        {PASSWORD_RULES.map(([label, met]) => (
-          <li key={label} data-met={met(password) || undefined}>
-            {met(password) ? <LuCheck aria-label="Done:" /> : <LuCircle aria-label="Missing:" />}
-            {label}
-          </li>
-        ))}
-      </ul>
       <PasswordField
         label="Password again"
         value={again}

@@ -4,13 +4,15 @@
  */
 
 import type { Request, Response, NextFunction } from 'express';
-import { verifyToken } from '../features/auth/service/auth.js';
+import { verifyToken, type VerifiedToken } from '../features/auth/service/auth.js';
+import { isSessionActive } from '../features/auth/service/sessions.js';
 import { UnauthorizedError, ForbiddenError } from './error-handler.js';
 import { getIsInstanceAdmin } from '../features/admin/service/instance-admin.js';
 
 export interface AuthRequest extends Request {
   userId?: number;
   userEmail?: string;
+  sessionId?: number;
 }
 
 export async function authenticate(
@@ -18,21 +20,25 @@ export async function authenticate(
   _res: Response,
   next: NextFunction
 ): Promise<void> {
+  const rejected = new UnauthorizedError('Invalid or expired token');
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith('Bearer ')) return next(rejected);
+  let token: VerifiedToken;
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader?.startsWith('Bearer ')) {
-      throw new UnauthorizedError('Missing or invalid authorization header');
-    }
-
-    const token = authHeader.substring(7);
-    const { userId, email } = verifyToken(token, false);
-    
-    req.userId = userId;
-    req.userEmail = email;
-    next();
+    token = verifyToken(authHeader.substring(7), false);
   } catch {
-    next(new UnauthorizedError('Invalid or expired token'));
+    return next(rejected);
   }
+  try {
+    // A failing database must not look like a sign-out, so only a clear "no" is a 401.
+    if (!(await isSessionActive(token.userId, token.sessionId))) return next(rejected);
+  } catch (error) {
+    return next(error);
+  }
+  req.userId = token.userId;
+  req.userEmail = token.email;
+  req.sessionId = token.sessionId;
+  next();
 }
 
 export async function requireInstanceAdmin(

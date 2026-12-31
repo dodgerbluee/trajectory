@@ -4,12 +4,10 @@ import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { PersonAvatar } from '@features/people/components';
 import { LinkButton } from '@shared/components/Button';
-import ErrorMessage from '@shared/components/ErrorMessage';
-import PageHeader from '@shared/components/PageHeader';
-import PageSkeleton from '@shared/components/PageSkeleton';
+import EditorNotice, { EditorState } from '@shared/components/EditorNotice';
 import PickCards from '@shared/components/PickCards';
-import { useLeaveForm, useNotify } from '@shared/hooks';
-import { errorMessage, illnessesApi } from '@lib/api';
+import { useLeaveForm } from '@shared/hooks';
+import { illnessesApi } from '@lib/api';
 import IllnessForm, { type IllnessPayload } from '../components/IllnessForm';
 import ui from '@shared/styles/ui.module.css';
 import form from '@shared/styles/form.module.css';
@@ -20,47 +18,37 @@ function AddIllnessPage() {
   const fromState = (useLocation().state as { personId?: number } | null)?.personId;
   const { people: everyone, loading, error, reload } = useHealthData();
   const people = everyone.filter(useFamilyPermissions().canEditRecords);
-  const [notify, notice] = useNotify();
   const [pickedId, setPickedId] = useState<number | null>(fromState ?? (Number(query.get('person_id')) || null));
-  const [saving, setSaving] = useState(false);
   const leave = useLeaveForm('/illnesses');
 
-  if (loading) return <PageSkeleton cards={2} />;
-  if (error) return <ErrorMessage message={error} onRetry={reload} />;
+  if (loading || error) {
+    return <EditorState title="Log an illness" onClose={leave} loading={loading} error={error} onRetry={reload} />;
+  }
   if (people.length === 0) {
     return (
-      <div className={ui.page}>
-        <PageHeader title="Log an illness" />
-        <p className={ui.empty}>Add someone to your family first.</p>
+      <EditorNotice title="Log an illness" onClose={leave}>
+        <p>Add someone to your family first.</p>
         <div>
           <LinkButton to="/people/new">Add person</LinkButton>
         </div>
-      </div>
+      </EditorNotice>
     );
   }
   const personId = people.length === 1 ? people[0].id : (people.find((p) => p.id === pickedId)?.id ?? null);
 
   const save = async (payload: IllnessPayload) => {
     if (!personId) return;
-    setSaving(true);
-    try {
-      const { data } = await illnessesApi.create({ ...payload, person_id: personId });
-      await reload();
-      navigate(`/illnesses/${data.id}`, { replace: true });
-    } catch (err) {
-      notify(errorMessage(err, 'Could not save the illness'), 'error');
-      setSaving(false);
-    }
+    const { data } = await illnessesApi.create({ ...payload, person_id: personId });
+    await reload();
+    navigate(`/illnesses/${data.id}`, { replace: true });
   };
 
   return (
-    <div className={ui.page}>
-      <PageHeader title="Log an illness" />
       <IllnessForm
+        title="Log an illness"
         personId={personId}
         saveLabel="Save illness"
-        saving={saving}
-        onSave={(payload) => void save(payload)}
+        onSave={save}
         onCancel={leave}
         intro={
           <section className={form.section}>
@@ -69,7 +57,6 @@ function AddIllnessPage() {
               label="Person"
               value={personId}
               onChange={setPickedId}
-              disabled={saving}
               options={people.map((p) => ({
                 value: p.id,
                 label: p.name,
@@ -79,8 +66,6 @@ function AddIllnessPage() {
           </section>
         }
       />
-      {notice}
-    </div>
   );
 }
 

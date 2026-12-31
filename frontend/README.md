@@ -27,6 +27,12 @@ Imports can use `@/`, `@features/`, `@shared/` and `@lib/` (which is `src/shared
 
 `App.tsx` loads each page with `lazy()`, straight from its file, so it becomes its own chunk.
 
+## Forms
+
+Adding, editing and confirming happen in windows over the page, built from `FormDialog` and `ConfirmDialog` in `src/shared/components/`. They ask before throwing away changes, show errors in the window and give the focus back to what opened them. Only single switches and choices that save at once sit on the page itself.
+
+The visit, illness and person forms have their own addresses, such as `/visits/12/edit`. `useEditorLocation` finds the page to show behind them.
+
 ## Styles
 
 Colors, spacing and type sizes are CSS variables in `src/shared/styles/tokens.css`. Use them instead of fixed values, so light mode, dark mode and the accent colors keep working. Styles for one component go in a `.module.css` file next to it.

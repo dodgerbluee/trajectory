@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import Button from '@shared/components/Button';
-import Dialog from '@shared/components/Dialog';
+import FormDialog from '@shared/components/FormDialog';
 import FormField from '@shared/components/FormField';
 import SettingRow from '@shared/components/SettingRow';
 import type { Notify } from '@shared/hooks';
@@ -54,57 +54,46 @@ function CodeDialog({ notify, onClose }: { notify: Notify; onClose: () => void }
   const { addContributorBadge } = usePreferences();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string>();
-  const [saving, setSaving] = useState(false);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!code.trim()) return setError('Enter the code from the thank-you message');
+  const submit = async () => {
     setError(undefined);
-    setSaving(true);
+    if (!code.trim()) {
+      setError('Enter the code from the thank-you message');
+      return false;
+    }
     try {
       await addContributorBadge(code);
-      notify('Badge added. Thank you!');
-      onClose();
     } catch (err) {
-      setSaving(false);
-      setError(hasStatus(err, 400) ? 'That code is not right' : errorMessage(err, 'Could not add the badge'));
+      if (!hasStatus(err, 400)) throw err;
+      setError('That code is not right');
+      return false;
     }
+    notify('Badge added. Thank you!');
+    onClose();
   };
 
   return (
-    <Dialog
+    <FormDialog
       title="Add contributor badge"
+      submitLabel="Add badge"
+      dirty={code !== ''}
+      failed="Could not add the badge"
+      onSubmit={submit}
       onClose={onClose}
-      busy={saving}
-      width="420px"
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" form="contributor-form" disabled={saving}>
-            {saving ? 'Saving…' : 'Add badge'}
-          </Button>
-        </>
-      }
     >
-      <form id="contributor-form" onSubmit={submit} noValidate>
-        <FormField
-          label="Code"
-          type="text"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          error={error}
-          hint="Your own server checks it. Nothing is sent anywhere else."
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          maxLength={60}
-          autoFocus
-          disabled={saving}
-        />
-      </form>
-    </Dialog>
+      <FormField
+        label="Code"
+        type="text"
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        error={error}
+        hint="Your own server checks it. Nothing is sent anywhere else."
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        maxLength={60}
+      />
+    </FormDialog>
   );
 }
 

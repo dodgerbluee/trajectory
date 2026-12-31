@@ -18,7 +18,7 @@ import PageSkeleton from '@shared/components/PageSkeleton';
 import PercentileBar from '@shared/components/charts/PercentileBar';
 import VisitTypeChip, { VisitTypeIcon } from '@shared/components/VisitTypeChip';
 import { useArrivalProblem, useNotify } from '@shared/hooks';
-import { errorMessage, visitsApi } from '@lib/api';
+import { visitsApi } from '@lib/api';
 import { downloadIcs, getGoogleCalendarAddEventUrl } from '@lib/calendar-export';
 import { formatTime } from '@lib/date-utils';
 import {
@@ -52,7 +52,6 @@ function VisitDetailPage() {
   const [notify, notice] = useNotify();
   const [deleting, setDeleting] = useState(false);
   useArrivalProblem(notify);
-  const [busy, setBusy] = useState(false);
 
   if (loading) return <PageSkeleton cards={2} />;
   if (error) return <ErrorMessage message={error} onRetry={reload} />;
@@ -71,15 +70,8 @@ function VisitDetailPage() {
   };
 
   const remove = async () => {
-    setBusy(true);
-    try {
-      await visitsApi.delete(visit.id);
-      navigate(`/people/${person.id}?tab=visits`, { replace: true });
-    } catch (err) {
-      notify(errorMessage(err, 'Could not delete the visit'), 'error');
-      setBusy(false);
-      setDeleting(false);
-    }
+    await visitsApi.delete(visit.id);
+    navigate(`/people/${person.id}?tab=visits`, { replace: true });
   };
 
   return (
@@ -321,15 +313,16 @@ function VisitDetailPage() {
 
       {deleting && (
         <ConfirmDialog
-          title="Delete this visit?"
+          title={`Delete ${person.name}’s ${lowerFirst(title)}?`}
           confirmLabel="Delete visit"
           busyLabel="Deleting…"
           danger
-          busy={busy}
+          failed="Could not delete the visit"
           onCancel={() => setDeleting(false)}
-          onConfirm={() => void remove()}
+          onConfirm={remove}
         >
-          {title} on {formatDay(visit.visit_date)} and its attachments are deleted. This can’t be undone.
+          The visit on {formatDay(visit.visit_date)} and its attachments are deleted.
+          {illness && ' The illness it belongs to stays.'} This can’t be undone.
         </ConfirmDialog>
       )}
       {notice}

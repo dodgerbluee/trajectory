@@ -41,8 +41,10 @@ avatarFilesRouter.get(
   authenticate,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { filename } = req.params;
-    const person = await query<{ id: number }>('SELECT id FROM people WHERE avatar = $1', [filename]);
-    await requirePersonAccess(req.userId!, person.rows[0]?.id, 'Avatar');
+    if (!(await isVisibleAccountPhoto(req.userId!, filename))) {
+      const person = await query<{ id: number }>('SELECT id FROM people WHERE avatar = $1', [filename]);
+      await requirePersonAccess(req.userId!, person.rows[0]?.id, 'Avatar');
+    }
     const file = await existingPath('avatar', filename);
     if (!file) throw new NotFoundError('Avatar');
 
@@ -51,6 +53,18 @@ avatarFilesRouter.get(
     res.sendFile(file, { cacheControl: false });
   })
 );
+
+/** An account's own photo is for its owner, the people in their families, and instance admins. */
+async function isVisibleAccountPhoto(viewerId: number, filename: string): Promise<boolean> {
+  const visible = await query(
+    `SELECT 1 FROM users u JOIN users viewer ON viewer.id = $1
+     WHERE u.avatar = $2 AND (u.id = viewer.id OR viewer.is_instance_admin OR EXISTS (
+       SELECT 1 FROM family_members mine JOIN family_members theirs ON theirs.family_id = mine.family_id
+       WHERE mine.user_id = viewer.id AND theirs.user_id = u.id))`,
+    [viewerId, filename]
+  );
+  return visible.rows.length > 0;
+}
 
 /** Mounted at /api/people */
 export const personAvatarRouter = Router();

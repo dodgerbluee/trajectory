@@ -18,6 +18,9 @@ import { meRouter } from './routers/me.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { createRequestLimiter } from './middleware/rate-limit.js';
 import { logRequest } from './middleware/error-logger.js';
+import { authenticate } from './middleware/auth.js';
+import { createResponse } from './types/api.js';
+import { VERSION } from './version.js';
 
 /**
  * TRUST_PROXY says how many reverse proxies sit in front of the app, so that
@@ -55,7 +58,7 @@ export function createApp(): express.Application {
     })
   );
   // For Docker health checks and load balancers. The server only listens once the database is ready.
-  app.get('/health', (_req, res) => {
+  app.get(['/health', '/healthz'], (_req, res) => {
     res.json({ status: 'ok' });
   });
 
@@ -75,6 +78,9 @@ export function createApp(): express.Application {
   app.use('/api', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
+  });
+  app.get('/api/version', authenticate, (_req, res) => {
+    res.json(createResponse({ version: VERSION }));
   });
   app.use('/api/auth/oauth', oauthRouter);
   app.use('/api/auth', createAuthRouter());

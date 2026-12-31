@@ -2,13 +2,11 @@
 
 .root {
   align-items: center;
-  -webkit-backdrop-filter: blur(var(--size-dot));
-  backdrop-filter: blur(var(--size-dot));
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--color-surface);
   border-radius: var(--radius-md-alt);
   color: var(--color-text-secondary);
   display: inline-flex;
-  font-size: var(--font-size-2xs);
+  font-size: var(--font-size-sm-tight);
   gap: var(--spacing-sm);
   padding: var(--spacing-xs) var(--spacing-sm);
   pointer-events: auto;
@@ -42,16 +40,4 @@
   color: inherit;
   opacity: 0.5;
   user-select: none;
-}
-
-.version {
-  color: inherit;
-}
-
-[data-theme="dark"] .root {
-  background: #0000004d;
-}
-
-[data-theme="light"] .root {
-  background: rgba(0, 0, 0, 0.05);
 }

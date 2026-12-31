@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiClientError } from '@lib/api';
+import { openFormPage } from '@/test/form-page';
 import ContributorRow from '../ContributorRow';
 
 const prefs = vi.hoisted(() => ({
@@ -12,7 +13,7 @@ vi.mock('@/contexts/PreferencesContext', () => ({ usePreferences: () => prefs })
 
 const notify = vi.fn();
 const enter = (code: string) => {
-  render(<ContributorRow notify={notify} />);
+  openFormPage('/', '/', <ContributorRow notify={notify} />);
   fireEvent.click(screen.getByRole('button', { name: 'Enter code' }));
   fireEvent.change(screen.getByLabelText('Code'), { target: { value: code } });
   fireEvent.click(screen.getByRole('button', { name: 'Add badge' }));
@@ -46,7 +47,7 @@ it('asks for a code before sending anything', () => {
 it('can take the badge off', async () => {
   prefs.contributor = true;
   prefs.removeContributorBadge.mockResolvedValue(undefined);
-  render(<ContributorRow notify={notify} />);
+  openFormPage('/', '/', <ContributorRow notify={notify} />);
   fireEvent.click(screen.getByRole('button', { name: 'Remove badge' }));
   await waitFor(() => expect(notify).toHaveBeenCalledWith('Badge removed'));
 });

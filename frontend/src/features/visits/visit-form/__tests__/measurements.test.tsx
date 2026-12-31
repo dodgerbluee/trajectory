@@ -17,7 +17,6 @@ function Form({ start }: { start: Partial<VisitDraft> }) {
       person={person}
       draft={draft}
       set={(patch) => setDraft((d) => ({ ...d, ...patch }))}
-      disabled={false}
       adult={false}
     />
   );

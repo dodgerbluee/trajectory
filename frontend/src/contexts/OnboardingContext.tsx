@@ -37,6 +37,8 @@ function savedStep(userId: number | undefined): OnboardingStep {
 
 export interface OnboardingContextType {
   step: OnboardingStep;
+  /** Where the user is, including a form open over the page. */
+  pathname: string;
   isActive: boolean;
   /** Moves to `toStep`, or to the next one. */
   advance: (toStep?: OnboardingStep) => void;
@@ -106,8 +108,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   }, [userId, checkAuth]);
 
   const value = useMemo(
-    () => ({ step, isActive, advance, goBack, finish }),
-    [step, isActive, advance, goBack, finish]
+    () => ({ step, pathname, isActive, advance, goBack, finish }),
+    [step, pathname, isActive, advance, goBack, finish]
   );
 
   return <OnboardingContext.Provider value={value}>{children}</OnboardingContext.Provider>;

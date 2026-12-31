@@ -51,9 +51,19 @@ const PUBLIC = [
 
 /** Routes that only touch the signed-in user's own account, or list what they can already see. */
 const OWN = [
+  'POST /api/auth/oauth/connect',
+  'POST /api/auth/oauth/confirm',
+  'DELETE /api/auth/oauth/connection',
+  'GET /api/version',
   'GET /api/auth/me',
+  'GET /api/auth/session',
+  'PUT /api/auth/profile',
   'PUT /api/auth/update-username',
   'PUT /api/auth/update-password',
+  'DELETE /api/me',
+  'GET /api/me/deletion',
+  'POST /api/me/avatar',
+  'DELETE /api/me/avatar',
   'POST /api/me/self-record',
   'POST /api/me/self-record/dismiss',
   'GET /api/users/me/preferences',
@@ -73,6 +83,10 @@ const OWN = [
 const ADMIN = [
   'GET /api/users',
   'GET /api/users/:id',
+  'POST /api/users',
+  'PUT /api/users/:id',
+  'GET /api/users/:id/deletion',
+  'DELETE /api/users/:id',
   'POST /api/users/:id/change-password',
   'PUT /api/users/:id/instance-admin',
   'GET /api/admin/config',

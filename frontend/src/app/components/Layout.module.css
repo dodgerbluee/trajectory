@@ -94,6 +94,7 @@
 
 .headerBrand {
   display: flex;
+  min-height: var(--size-touch-min);
   align-items: center;
   gap: var(--spacing-sm);
   font-size: var(--font-size-lg);

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { DropdownMenu, IconButton } from '@radix-ui/themes';
 import { LuEllipsis, LuFileText } from 'react-icons/lu';
-import Button from './Button';
 import ConfirmDialog from './ConfirmDialog';
-import Dialog from './Dialog';
+import FormDialog from './FormDialog';
 import FormField from './FormField';
 import { useNotify } from '../hooks/useNotify';
 import { attachmentsApi, errorMessage } from '@lib/api';
@@ -39,21 +38,12 @@ function FileList({ files, canEdit, onChanged }: FileListProps) {
   const [notify, notice] = useNotify();
   const [open, setOpen] = useState<{ kind: 'rename' | 'delete'; file: StoredFile } | null>(null);
   const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
   const close = () => setOpen(null);
 
-  const run = async (action: () => Promise<unknown>, done: string, failed: string) => {
-    setBusy(true);
-    try {
-      await action();
-      notify(done);
-      close();
-      onChanged();
-    } catch (err) {
-      notify(errorMessage(err, failed), 'error');
-    } finally {
-      setBusy(false);
-    }
+  const finish = (done: string) => {
+    notify(done);
+    close();
+    onChanged();
   };
 
   const show = async (open: typeof openAttachment, file: StoredFile) => {
@@ -121,52 +111,35 @@ function FileList({ files, canEdit, onChanged }: FileListProps) {
         ))}
       </ul>
       {open?.kind === 'rename' && (
-        <Dialog
+        <FormDialog
           title="Rename file"
+          submitLabel="Rename file"
+          canSubmit={!!name.trim()}
+          dirty={name !== open.file.original_filename}
+          failed="Could not rename it"
+          onSubmit={async () => {
+            await attachmentsApi.rename(open.file.id, name.trim());
+            finish('File renamed');
+          }}
           onClose={close}
-          busy={busy}
-          actions={
-            <>
-              <Button type="button" variant="secondary" onClick={close} disabled={busy}>
-                Cancel
-              </Button>
-              <Button type="submit" form="rename-file" disabled={busy || !name.trim()}>
-                {busy ? 'Saving…' : 'Rename'}
-              </Button>
-            </>
-          }
         >
-          <form
-            id="rename-file"
-            onSubmit={(e) => {
-              e.preventDefault();
-              // React bubbles this through the dialog to any form around the list
-              e.stopPropagation();
-              if (!name.trim()) return;
-              void run(
-                () => attachmentsApi.rename(open.file.id, name.trim()),
-                'File renamed',
-                'Could not rename it'
-              );
-            }}
-          >
-            <FormField label="Name" type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-          </form>
-        </Dialog>
+          <FormField label="Name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
+        </FormDialog>
       )}
       {open?.kind === 'delete' && (
         <ConfirmDialog
           title={`Delete ${open.file.original_filename}?`}
-          confirmLabel="Delete"
+          confirmLabel="Delete file"
           busyLabel="Deleting…"
           danger
-          busy={busy}
+          failed="Could not delete it"
           onCancel={close}
-          onConfirm={() =>
-            void run(() => attachmentsApi.delete(open.file.id), 'File deleted', 'Could not delete it')
-          }
+          onConfirm={async () => {
+            await attachmentsApi.delete(open.file.id);
+            finish('File deleted');
+          }}
         >
-          This can’t be undone.
+          Only the file is deleted. This can’t be undone.
         </ConfirmDialog>
       )}
       {notice}

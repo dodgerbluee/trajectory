@@ -81,7 +81,7 @@ function VisitList({ visits, people, showPerson = true, empty }: VisitListProps)
                     <Link
                       to={`/visits/${visit.id}`}
                       className={`${ui.rowTitle} ${styles.title}`}
-                      aria-label={[title, showPerson && person?.name, formatDay(visit.visit_date)].filter(Boolean).join(', ')}
+                      aria-label={[isMobile && showPerson && person?.name, title, !isMobile && showPerson && person?.name, formatDay(visit.visit_date)].filter(Boolean).join(', ')}
                     >
                       {isMobile && showPerson && person ? `${person.name}, ${title}` : title}
                     </Link>
