@@ -17,7 +17,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { APP_VERSION } from '@lib/version';
+import { APP_VERSION, releaseUrl } from '@lib/version';
 import { PersonAvatar } from '@features/people/components';
 import styles from './Sidebar.module.css';
 
@@ -59,9 +59,6 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content side={compact ? 'bottom' : 'top'} align={compact ? 'end' : 'start'} variant="soft" color="gray" className={styles.accountMenu}>
-        <DropdownMenu.Label className={styles.menuText}>
-          <span>{user.email ?? user.username}</span>
-        </DropdownMenu.Label>
         <DropdownMenu.Item onSelect={toggleTheme}>
           {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
           {isDark ? 'Light mode' : 'Dark mode'}
@@ -85,11 +82,17 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
           <LuLogOut aria-hidden="true" />
           Sign out
         </DropdownMenu.Item>
-        {compact && (
-          <DropdownMenu.Label className={styles.menuText}>
+        <DropdownMenu.Item asChild>
+          <a
+            href={releaseUrl(APP_VERSION)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.menuVersion}
+            aria-label={`Version ${APP_VERSION}, release notes`}
+          >
             <span>{APP_VERSION}</span>
-          </DropdownMenu.Label>
-        )}
+          </a>
+        </DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   );

@@ -1,14 +1,13 @@
-import { APP_VERSION } from '@lib/version';
+import { APP_VERSION, REPO_URL, releaseUrl } from '@lib/version';
 import styles from './VersionFooter.module.css';
 
-const GITHUB_REPO_URL = 'https://github.com/dodgerbluee/trajectory';
 const APP_NAME = 'Trajectory';
 
 function VersionFooter() {
   return (
     <footer className={styles.root} role="contentinfo">
       <a
-        href={GITHUB_REPO_URL}
+        href={REPO_URL}
         target="_blank"
         rel="noopener noreferrer"
         className={styles.link}
@@ -34,13 +33,16 @@ function VersionFooter() {
       <span className={styles.separator} aria-hidden="true">
         |
       </span>
-      <span
-        className={`${styles.link} ${styles.text}`}
-        aria-label={`${APP_NAME} ${APP_VERSION}`}
+      <a
+        href={releaseUrl(APP_VERSION)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={styles.link}
+        aria-label={`${APP_NAME} ${APP_VERSION}, release notes`}
       >
         <span>{APP_NAME}</span>
         <span className={styles.version}> {APP_VERSION}</span>
-      </span>
+      </a>
     </footer>
   );
 }
