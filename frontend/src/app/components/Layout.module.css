@@ -25,15 +25,17 @@
 .main {
   flex: 1;
   width: 100%;
-  max-width: 1440px;
+  max-width: var(--page-width);
   outline: 0;
-  padding: var(--spacing-lg) clamp(1rem, 2.6vw, 2.125rem);
+  padding: var(--spacing-lg) var(--page-gutter);
 }
 
 .footerWrapper {
   display: flex;
   justify-content: flex-end;
-  padding: 0 clamp(1rem, 2.6vw, 2.125rem) var(--spacing-md);
+  width: 100%;
+  max-width: var(--page-width);
+  padding: 0 var(--page-gutter) var(--spacing-md);
 }
 
 /* Desktop header */
@@ -44,7 +46,8 @@
   display: flex;
   align-items: center;
   height: var(--top-bar-height);
-  padding: 0 clamp(1rem, 2.6vw, 2.125rem);
+  /* The line runs the full width; the search box ends where the page does. */
+  padding: 0 max(var(--page-gutter), 100% - var(--page-width) + var(--page-gutter)) 0 var(--page-gutter);
   background-color: var(--color-background);
   border-bottom: 1px solid var(--color-border);
 }
@@ -102,6 +105,11 @@
   letter-spacing: -0.01em;
   color: var(--color-text-primary);
   text-decoration: none;
+}
+
+/* The mark has blank space on its left */
+.headerBrand svg {
+  margin-left: -2px;
 }
 
 .headerActions {
