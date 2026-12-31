@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
+import { ViewOnly } from '@shared/components/EditorRoute';
 import ErrorMessage from '@shared/components/ErrorMessage';
 import NotFoundMessage from '@shared/components/NotFoundMessage';
 import PageHeader from '@shared/components/PageHeader';
@@ -15,10 +17,12 @@ import ui from '@shared/styles/ui.module.css';
 function EditPersonPage() {
   const id = Number(useParams().id);
   const { people, loading, error, reload } = useHealthData();
+  const { canEditRecords } = useFamilyPermissions();
   if (loading) return <PageSkeleton cards={2} />;
   const person = people.find((p) => p.id === id);
   if (error) return <ErrorMessage message={error} onRetry={reload} />;
   if (!person) return <NotFoundMessage>We couldn’t find this person.</NotFoundMessage>;
+  if (!canEditRecords(person)) return <ViewOnly />;
   return <EditPerson key={id} person={person} />;
 }
 

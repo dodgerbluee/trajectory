@@ -40,7 +40,7 @@ interface FamilySectionProps {
 
 function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged }: FamilySectionProps) {
   const { user } = useAuth();
-  const { refreshPermissions } = useFamilyPermissions();
+  const { canEditDetails, refreshPermissions } = useFamilyPermissions();
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState(family.name);
@@ -130,12 +130,13 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
                     <DropdownMenu.Item asChild>
                       <Link to={`/people/${person.id}`}>Open</Link>
                     </DropdownMenu.Item>
-                    <DropdownMenu.Item asChild>
-                      <Link to={`/people/${person.id}/edit`}>Edit</Link>
-                    </DropdownMenu.Item>
-                    {/* Only the owner can move people out. A user's own record follows their family membership, so it can't be moved. */}
-                    {isOwner &&
-                      person.user_id == null &&
+                    {canEditDetails(person) && (
+                      <DropdownMenu.Item asChild>
+                        <Link to={`/people/${person.id}/edit`}>Edit</Link>
+                      </DropdownMenu.Item>
+                    )}
+                    {/* The owner can move people out, except adults with an account: they move their own record. */}
+                    {(person.user_id == null ? isOwner : person.user_id === user?.id) &&
                       moveTargets.map((to) => (
                         <DropdownMenu.Item key={to.id} onSelect={() => setOpen({ kind: 'move', person, to })}>
                           Move to {to.name}

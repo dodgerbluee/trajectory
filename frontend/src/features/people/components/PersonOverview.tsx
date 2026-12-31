@@ -174,7 +174,7 @@ function GrowthCard({
 }
 
 function LastAndNext({ person, visits }: { person: Person; visits: Visit[] }) {
-  const { canEdit } = useFamilyPermissions();
+  const canEdit = useFamilyPermissions().canEditRecords(person);
   const upcoming = visits.filter(isUpcoming).reverse();
 
   return (

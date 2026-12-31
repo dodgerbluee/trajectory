@@ -11,7 +11,7 @@ export const accountApi = {
     request<void>('/api/users/me/onboarding', json('PATCH', { onboarding_completed: true })),
 
   /** Adds the user as a person of their own. */
-  createSelfRecord: (input: { name: string; date_of_birth: string; gender: Gender }) =>
+  createSelfRecord: (input: { name: string; date_of_birth: string; gender: Gender; family_id?: number }) =>
     request<{ personId: number }>('/api/me/self-record', json('POST', input)),
   dismissSelfRecordPrompt: () => request<void>('/api/me/self-record/dismiss', { method: 'POST' }),
 };
