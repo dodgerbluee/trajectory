@@ -137,9 +137,13 @@ The database is updated when the new version starts. It can't be updated backwar
 
 Single sign-on secrets are encrypted with a key made from `JWT_SECRET`. If you change it, enter them again in Admin > Sign-in.
 
+## Turning password sign-in off
+
+With single sign-on set up, `OAUTH_ALLOW_LOCAL_LOGIN=false` in `.env` turns password sign-in off for everyone but administrators. Administrators can always use a password, with **Administrator password** on the sign-in page, so that a provider that stops working can't lock everyone out. If your administrator has no password yet, make one with the command below.
+
 ## Forgotten password
 
-An administrator can set a new one in Admin > Users. If the only administrator is locked out, run this on the server. It prints a new password and signs that account out everywhere:
+An administrator can set a new one in Admin > Users. If the only administrator is locked out, also when single sign-on fails, run this on the server. It prints a new password and signs that account out everywhere:
 
 ```bash
 docker compose exec trajectory node dist/cli.js reset-password <username>
