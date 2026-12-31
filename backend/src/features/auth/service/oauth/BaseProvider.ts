@@ -152,7 +152,7 @@ export abstract class BaseProvider {
       }
       return doc;
     } catch (error: unknown) {
-      throw new Error(`SSO provider unavailable: ${reasonFor(error)}`);
+      throw new Error(`SSO provider unavailable: ${reasonFor(error)}`, { cause: error });
     } finally {
       clearTimeout(timeout);
     }
@@ -279,7 +279,7 @@ export abstract class BaseProvider {
       return payload;
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
-      throw new Error(`ID token validation failed: ${msg}`);
+      throw new Error(`ID token validation failed: ${msg}`, { cause: error });
     }
   }
 
