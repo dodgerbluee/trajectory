@@ -60,6 +60,7 @@ function PersonFields({ form, avatar, photo, onPhoto }: PersonFieldsProps) {
           <SegmentedControl.Root
             value={formData.gender}
             onValueChange={(g) => updateField('gender', g as Gender)}
+            className={styles.gender}
             style={{ minWidth: 0, width: '100%', height: 40 }}
             aria-label="Gender"
           >
