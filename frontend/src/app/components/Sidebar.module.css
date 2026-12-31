@@ -76,6 +76,11 @@
   font-weight: var(--font-weight-bold);
 }
 
+.account:hover,
+.account[data-state='open'] {
+  --behind-account: var(--color-surface-hover);
+}
+
 .item:focus-visible,
 .account:focus-visible {
   outline-offset: -2px;
@@ -113,6 +118,7 @@
 }
 
 .account {
+  --behind-account: var(--color-background-card);
   display: flex;
   align-items: center;
   gap: 0.6875rem;
@@ -138,23 +144,32 @@
   object-fit: cover;
 }
 
-.accountText {
-  flex: 1;
-  min-width: 0;
+.accountAvatar {
+  position: relative;
   display: flex;
-  flex-direction: column;
+  flex: none;
 }
 
+/* A coffee cup on the corner of the photo, cut out from what is behind the row */
 .contributor {
-  display: inline-flex;
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: flex;
   align-items: center;
-  gap: var(--spacing-xs);
-  font-size: var(--font-size-sm-tight);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-link);
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  color: var(--accent-contrast);
+  background-color: var(--accent-9);
+  box-shadow: 0 0 0 2px var(--behind-account);
 }
 
 .accountName {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -178,6 +193,10 @@
   overflow-wrap: anywhere;
 }
 
+.menuUser > :nth-child(3) {
+  margin-top: var(--spacing-sm);
+}
+
 .menuUser b {
   font-size: var(--font-size-touch);
   color: var(--color-text-primary);
@@ -191,6 +210,7 @@
 
 /* Phones: just the initial, in the header */
 .accountButton {
+  --behind-account: var(--color-background);
   display: flex;
   align-items: center;
   justify-content: center;
