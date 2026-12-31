@@ -33,13 +33,15 @@ export async function getAccessiblePersonIds(userId: number): Promise<number[]> 
 }
 
 /**
- * Return the user's default family ID (e.g. for creating a new person).
- * Creates a family and adds the user as owner if they have none.
+ * Where a new person goes when no family was named: one the user owns, else one where
+ * they are a parent, so someone who joined by invite adds to the family they share.
+ * Only a user with neither gets a new family of their own.
  */
 export async function getOrCreateDefaultFamilyForUser(userId: number): Promise<number> {
   const existing = await query<{ family_id: number }>(
-    'SELECT family_id FROM family_members WHERE user_id = $1 AND role = $2 LIMIT 1',
-    [userId, 'owner']
+    `SELECT family_id FROM family_members WHERE user_id = $1 AND role IN ('owner', 'parent')
+     ORDER BY role = 'owner' DESC, family_id LIMIT 1`,
+    [userId]
   );
   if (existing.rows.length > 0) {
     return existing.rows[0].family_id;
@@ -199,7 +201,7 @@ export async function getExportablePersonIds(userId: number): Promise<number[]> 
  * has a self-row (race-safe via ON CONFLICT against the people_user_id_unique
  * constraint). Callers should treat null as "already exists" and respond 409.
  *
- * Family selection mirrors getOrCreateDefaultFamilyForUser(): owner > new family.
+ * Goes in `familyId`, which the caller has checked, or else in the default family.
  *
  * Called by the "do you want a profile for yourself?" prompt and by the
  * Family-page "Add yourself" entry.
@@ -211,15 +213,15 @@ export async function createSelfRecordForUser(
     date_of_birth: string; // YYYY-MM-DD
     gender: 'male' | 'female';
     notes?: string | null;
-  }
+  },
+  familyId?: number
 ): Promise<number | null> {
-  const familyId = await getOrCreateDefaultFamilyForUser(userId);
   const inserted = await query<{ id: number }>(
     `INSERT INTO people (family_id, user_id, name, date_of_birth, gender, notes)
      VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (user_id) DO NOTHING
      RETURNING id`,
-    [familyId, userId, fields.name, fields.date_of_birth, fields.gender, fields.notes ?? null]
+    [familyId ?? (await getOrCreateDefaultFamilyForUser(userId)), userId, fields.name, fields.date_of_birth, fields.gender, fields.notes ?? null]
   );
   return inserted.rows[0]?.id ?? null;
 }

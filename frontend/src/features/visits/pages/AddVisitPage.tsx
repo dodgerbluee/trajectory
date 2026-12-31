@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { LuX } from 'react-icons/lu';
+import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import SeverityPicker from '@features/illnesses/components/SeverityPicker';
 import { PersonAvatar } from '@features/people/components';
@@ -30,7 +31,8 @@ function AddVisitPage() {
   const params = useParams();
   const [query] = useSearchParams();
   const navigate = useNavigate();
-  const { people, illnesses, loading, error, reload } = useHealthData();
+  const { people: everyone, illnesses, loading, error, reload } = useHealthData();
+  const people = everyone.filter(useFamilyPermissions().canEditRecords);
   const [notify, notice] = useNotify();
   const [pickedId, setPickedId] = useState<number | null>(null);
   const [draft, setDraft] = useState(() => {

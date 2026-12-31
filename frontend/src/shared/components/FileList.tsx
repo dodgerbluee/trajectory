@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DropdownMenu, IconButton } from '@radix-ui/themes';
 import { LuEllipsis, LuFileText } from 'react-icons/lu';
-import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import Button from './Button';
 import ConfirmDialog from './ConfirmDialog';
 import Dialog from './Dialog';
@@ -25,6 +24,8 @@ export interface StoredFile {
 
 interface FileListProps {
   files: StoredFile[];
+  /** Offer to rename and delete. */
+  canEdit: boolean;
   onChanged: () => void;
 }
 
@@ -34,8 +35,7 @@ function formatSize(bytes: number): string {
 }
 
 /** Saved files: press one to open it; the menu downloads, renames and deletes. */
-function FileList({ files, onChanged }: FileListProps) {
-  const { canEdit } = useFamilyPermissions();
+function FileList({ files, canEdit, onChanged }: FileListProps) {
   const [notify, notice] = useNotify();
   const [open, setOpen] = useState<{ kind: 'rename' | 'delete'; file: StoredFile } | null>(null);
   const [name, setName] = useState('');

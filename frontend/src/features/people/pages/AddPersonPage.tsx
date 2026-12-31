@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { useOnboarding } from '@/contexts/OnboardingContext';
 import PageHeader from '@shared/components/PageHeader';
@@ -16,6 +17,7 @@ function AddPersonPage() {
   const familyId = state?.familyId ?? Number(query.get('family_id'));
   const onboarding = useOnboarding();
   const { reload } = useHealthData();
+  const { refreshPermissions } = useFamilyPermissions();
   const leave = useLeaveForm('/settings/family');
   const [notify, notice] = useNotify();
   const [saving, setSaving] = useState(false);
@@ -34,7 +36,7 @@ function AddPersonPage() {
             () => true
           )
         : false;
-      await reload();
+      await Promise.all([reload(), refreshPermissions()]);
       if (onboarding?.isActive) {
         onboarding.advance('return_home_click_child');
         navigate('/', { replace: true });

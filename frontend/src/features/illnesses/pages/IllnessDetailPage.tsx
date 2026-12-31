@@ -34,7 +34,7 @@ import detail from '@shared/styles/detail.module.css';
 function IllnessDetailPage() {
   const id = Number(useParams().id);
   const navigate = useNavigate();
-  const { canEdit } = useFamilyPermissions();
+  const { canEditRecords } = useFamilyPermissions();
   const { people, visits, illnesses, loading, error, reload } = useHealthData();
   const [notify, notice] = useNotify();
   const [deleting, setDeleting] = useState(false);
@@ -45,6 +45,7 @@ function IllnessDetailPage() {
   const person = people.find((p) => p.id === illness?.person_id);
   if (error) return <ErrorMessage message={error} onRetry={reload} />;
   if (!illness || !person) return <NotFoundMessage>We couldn’t find this illness.</NotFoundMessage>;
+  const canEdit = canEditRecords(person);
 
   const title = illnessTitle(illness.illness_types);
   const now = isSickNow(illness);

@@ -22,7 +22,7 @@ type Row = StoredFile & { source: 'visit' | 'vaccine'; created_at: string };
 
 /** Every file for a person: from visits, plus vaccine records added on their own. */
 function PersonDocuments({ person, visits, vaccineRecordsOnly = false }: PersonDocumentsProps) {
-  const { canEdit } = useFamilyPermissions();
+  const canEdit = useFamilyPermissions().canEditRecords(person);
   const [files, setFiles] = useState<Row[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [show, setShow] = useState<'all' | Row['source']>('all');
@@ -98,7 +98,7 @@ function PersonDocuments({ person, visits, vaccineRecordsOnly = false }: PersonD
           No files yet. Attach them to a visit, or add a vaccine record under Vaccines.
         </p>
       )}
-      <FileList files={shown} onChanged={() => void load()} />
+      <FileList files={shown} canEdit={canEdit} onChanged={() => void load()} />
       {vaccineRecordsOnly && canEdit && (
         <FileUpload
           onUpload={async (file) => {
