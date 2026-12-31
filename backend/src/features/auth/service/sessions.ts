@@ -14,25 +14,19 @@ export interface Tokens {
   refreshToken: string;
 }
 
-function issueTokens(userId: number, email: string | null): Tokens {
-  return {
-    accessToken: generateAccessToken(userId, email ?? ''),
-    refreshToken: generateRefreshToken(userId, email ?? ''),
-  };
-}
-
 export async function createSession(
   user: { id: number; email: string | null },
   req: Request
 ): Promise<Tokens> {
-  const tokens = issueTokens(user.id, user.email);
+  const email = user.email ?? '';
+  const refreshToken = generateRefreshToken(user.id, email);
   await query('DELETE FROM user_sessions WHERE user_id = $1 AND expires_at <= NOW()', [user.id]);
-  await query(
+  const session = await query<{ id: number }>(
     `INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent, ip_address)
-     VALUES ($1, $2, NOW() + ${LIFETIME}, $3, $4)`,
-    [user.id, hashToken(tokens.refreshToken), req.get('user-agent') ?? null, req.ip]
+     VALUES ($1, $2, NOW() + ${LIFETIME}, $3, $4) RETURNING id`,
+    [user.id, hashToken(refreshToken), req.get('user-agent') ?? null, req.ip]
   );
-  return tokens;
+  return { accessToken: generateAccessToken(user.id, email, session.rows[0].id), refreshToken };
 }
 
 /** Swap a refresh token for new tokens, or return null if it is unknown, expired or already used. */
@@ -40,34 +34,49 @@ export async function rotateSession(refreshToken: string): Promise<Tokens | null
   const session = await query<{ id: number; user_id: number; email: string | null }>(
     `SELECT s.id, s.user_id, u.email
      FROM user_sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = $1 AND s.expires_at > NOW()`,
+     WHERE s.token_hash = $1 AND s.expires_at > NOW() AND NOT u.disabled`,
     [hashToken(refreshToken)]
   );
   const row = session.rows[0];
   if (!row) return null;
 
-  const tokens = issueTokens(row.user_id, row.email);
+  const next = generateRefreshToken(row.user_id, row.email ?? '');
   const updated = await query(
     `UPDATE user_sessions
      SET token_hash = $1, expires_at = NOW() + ${LIFETIME}, last_used_at = NOW()
      WHERE id = $2 AND token_hash = $3`,
-    [hashToken(tokens.refreshToken), row.id, hashToken(refreshToken)]
+    [hashToken(next), row.id, hashToken(refreshToken)]
   );
-  return updated.rowCount ? tokens : null;
+  if (!updated.rowCount) return null;
+  return { accessToken: generateAccessToken(row.user_id, row.email ?? '', row.id), refreshToken: next };
+}
+
+/** Whether the account may still be used, and the session has not been ended since the token was made. */
+export async function isSessionActive(userId: number, sessionId: number | undefined): Promise<boolean> {
+  const result = await query(
+    `SELECT 1 FROM users u WHERE u.id = $1 AND NOT u.disabled AND ($2::int IS NULL OR EXISTS (
+       SELECT 1 FROM user_sessions s WHERE s.id = $2 AND s.user_id = u.id AND s.expires_at > NOW()))`,
+    [userId, sessionId ?? null]
+  );
+  return result.rows.length > 0;
+}
+
+/** When the session runs out if it is not used again. */
+export async function sessionExpiry(sessionId: number | undefined): Promise<Date | null> {
+  if (sessionId === undefined) return null;
+  const result = await query<{ expires_at: Date }>('SELECT expires_at FROM user_sessions WHERE id = $1', [sessionId]);
+  return result.rows[0]?.expires_at ?? null;
 }
 
 export async function endSession(refreshToken: string): Promise<void> {
   await query('DELETE FROM user_sessions WHERE token_hash = $1', [hashToken(refreshToken)]);
 }
 
-/** End a user's sessions, optionally keeping the one that `exceptRefreshToken` belongs to. */
-export async function endUserSessions(
-  db: Queryable,
-  userId: number,
-  exceptRefreshToken?: string
-): Promise<void> {
-  await db.query('DELETE FROM user_sessions WHERE user_id = $1 AND token_hash <> $2', [
+/** End a user's sessions, optionally keeping the one that a refresh token or an id belongs to. */
+export async function endUserSessions(db: Queryable, userId: number, except?: string | number): Promise<void> {
+  await db.query('DELETE FROM user_sessions WHERE user_id = $1 AND token_hash <> $2 AND id <> $3', [
     userId,
-    exceptRefreshToken ? hashToken(exceptRefreshToken) : '',
+    typeof except === 'string' ? hashToken(except) : '',
+    typeof except === 'number' ? except : 0,
   ]);
 }
