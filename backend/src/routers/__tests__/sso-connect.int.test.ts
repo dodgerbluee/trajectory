@@ -329,7 +329,7 @@ it('drops connecting under way when the password is reset or the session ends', 
   const user = await fresh();
   const begin = () => user.post('/api/auth/oauth/connect', { provider: 'home', currentPassword: PASSWORD }).expect(200);
   const first = await begin();
-  await admin.put(`/api/users/${user.id}`, { password: 'reset by the admin' }).expect(200);
+  await admin.put(`/api/users/${user.id}`, { password: 'reset by the admin', currentPassword: PASSWORD }).expect(200);
   await comeBack(sso.approve(first.body.data.url, { sub: 'mallory-1' }), cookieOf(first));
   expect((await mine(user)).sso).toBeNull();
 });

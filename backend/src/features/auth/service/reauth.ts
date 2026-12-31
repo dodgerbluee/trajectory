@@ -7,7 +7,7 @@ import type { Request, Response } from 'express';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
 import { getUserById, type OAuthUserRow } from '../../../db/oauth.js';
 import type { AuthRequest } from '../../../middleware/auth.js';
-import { NotFoundError, ValidationError } from '../../../middleware/error-handler.js';
+import { ForbiddenError, NotFoundError, ValidationError } from '../../../middleware/error-handler.js';
 import { validateRequired } from '../../../middleware/validation.js';
 import { checkPassword } from './account-lock.js';
 import { accessSecret } from './auth.js';
@@ -37,6 +37,19 @@ export async function requireCurrentPassword(req: AuthRequest): Promise<string> 
   if (hash !== null) return hash;
   req.res!.locals[WRONG_PASSWORD] = true;
   throw new ValidationError('Current password is incorrect', 'currentPassword');
+}
+
+/**
+ * For an administrator about to give someone lasting access: a stolen session must not be enough.
+ * One without a password has nothing to confirm with and is refused.
+ */
+export async function requireAdminPassword(req: AuthRequest): Promise<void> {
+  if ((await ownAccount(req)).password_hash === null) {
+    throw new ForbiddenError(
+      'You have no password to confirm this with. Another administrator can set one for you, or run the reset-password command on the server.'
+    );
+  }
+  await requireCurrentPassword(req);
 }
 
 /** The current password, or a sign-in at the provider in the last few minutes for an account without one. */

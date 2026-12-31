@@ -163,7 +163,7 @@ export interface AdminUserInput {
   password?: string;
   is_instance_admin: boolean;
   disabled?: boolean;
-  /** To change your own username, email or password. */
+  /** Your own, to change your username, email or password, set someone's password or make them an administrator. */
   currentPassword?: string;
 }
 

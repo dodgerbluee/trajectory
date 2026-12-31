@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Switch } from '@radix-ui/themes';
 import { useAuth } from '@/contexts/AuthContext';
 import Button from '@shared/components/Button';
@@ -15,6 +15,7 @@ import { formatDateTime } from '@lib/date-utils';
 import { fieldProblem } from '@lib/problems';
 import { PASSWORD_HINT, passwordProblem } from '@lib/validation';
 import type { AdminUser, Deletion } from '@shared/types/api';
+import styles from './AdminUsers.module.css';
 
 interface AdminUserDialogProps {
   /** null adds a new one. */
@@ -40,13 +41,20 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
   }));
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Partial<Record<(typeof FIELDS)[number], string>>>({});
+  /** The server wants the password although it did not look needed here: the account changed meanwhile. */
+  const [asked, setAsked] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   // Your own sign-in asks for the same here as in Settings
-  const needsPassword =
+  const changesOwnSignIn =
     isMe &&
     user.has_password &&
     (form.username.trim() !== initial.username || form.email.trim() !== initial.email || form.password !== '');
+  const makesAdmin = !isMe && form.is_instance_admin && !initial.is_instance_admin;
+  const setsPassword = user !== null && !isMe && form.password !== '';
+  const givesAccess = makesAdmin || setsPassword;
+  const cannotConfirm = givesAccess && me?.hasPassword === false;
+  const needsPassword = asked || changesOwnSignIn || (givesAccess && !cannotConfirm);
 
   const text = (key: (typeof FIELDS)[number]) => ({
     value: form[key],
@@ -65,18 +73,13 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
     if (Object.values(problems).some(Boolean)) return false;
     const { password, disabled, currentPassword, ...shared } = form;
     try {
-      if (user) {
-        await adminUsersApi.update(user.id, {
-          ...shared,
-          disabled,
-          password: password || undefined,
-          currentPassword: needsPassword ? currentPassword : undefined,
-        });
-      }
-      else await adminUsersApi.create({ ...shared, password });
+      const proof = needsPassword ? { currentPassword } : {};
+      if (user) await adminUsersApi.update(user.id, { ...shared, disabled, password: password || undefined, ...proof });
+      else await adminUsersApi.create({ ...shared, password, ...proof });
     } catch (err) {
       const found = Object.fromEntries(FIELDS.map((field) => [field, fieldProblem(err, field)]));
       setErrors(found);
+      if (found.currentPassword && !needsPassword) setAsked(true);
       if (Object.values(found).some(Boolean)) return false;
       throw err;
     }
@@ -85,6 +88,36 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
     if (isMe) void checkAuth();
     onClose();
   };
+
+  // Under whatever asks for it, and in view, because the form scrolls
+  const underPassword = setsPassword || changesOwnSignIn;
+  const proof = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    proof.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [needsPassword, cannotConfirm, underPassword, errors.currentPassword]);
+  const confirmation = (needsPassword || cannotConfirm) && (
+    <div ref={proof}>
+      {needsPassword ? (
+        <PasswordField
+          label="Your current password"
+          hint={
+            changesOwnSignIn
+              ? 'Needed to change your own username, email or password'
+              : setsPassword && !makesAdmin
+                ? 'Needed to set someone’s password'
+                : 'Needed to make someone an administrator'
+          }
+          {...text('currentPassword')}
+          autoComplete="current-password"
+        />
+      ) : (
+        <p role="alert">
+          {makesAdmin ? 'Making someone an administrator' : 'Setting someone’s password'} takes your own password, and you
+          have none. Another administrator can set one for you, or run the reset-password command on the server.
+        </p>
+      )}
+    </div>
+  );
 
   return (
     <>
@@ -99,6 +132,7 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
         submitLabel={user ? 'Save user' : 'Add user'}
         dirty={JSON.stringify(form) !== JSON.stringify(initial)}
         failed="Could not save the user"
+        canSubmit={!cannotConfirm}
         onSubmit={save}
         onClose={onClose}
         extraAction={
@@ -132,14 +166,7 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
             autoComplete="new-password"
           />
         )}
-        {needsPassword && (
-          <PasswordField
-            label="Current password"
-            hint="Needed to change your own username, email or password"
-            {...text('currentPassword')}
-            autoComplete="current-password"
-          />
-        )}
+        {underPassword && confirmation}
         <div>
           <SettingRow title="Instance admin" detail="Can manage users, sign-in and logs">
             <Switch
@@ -148,6 +175,7 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
               aria-label="Instance admin"
             />
           </SettingRow>
+          {!underPassword && confirmation && <div className={styles.proof}>{confirmation}</div>}
           {user && !isMe && (
             <SettingRow title="Disabled" detail="They are signed out and can’t sign in. Their unused invites stop working. Everything else stays.">
               <Switch

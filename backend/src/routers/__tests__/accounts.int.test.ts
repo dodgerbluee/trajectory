@@ -78,9 +78,9 @@ describe('managing accounts', () => {
   });
 
   it.each([
-    ['a new password', { password: 'another long one' }],
+    ['a new password', { password: 'another long one', currentPassword: PASSWORD }],
     ['a disable', { disabled: true }],
-    ['new rights', { is_instance_admin: true }],
+    ['new rights', { is_instance_admin: true, currentPassword: PASSWORD }],
   ])('signs someone out at once after %s', async (_what, change) => {
     const [admin, user] = [await createUser({ admin: true }), await createUser()];
     const { accessToken, refreshToken } = await login(user.username);

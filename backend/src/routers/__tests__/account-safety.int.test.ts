@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
@@ -12,7 +13,8 @@ import { as, createFamily, createUser, PASSWORD, type TestUser } from '../../tes
 let app: ReturnType<typeof createApp>;
 beforeEach(async () => {
   app = createApp();
-  await pool.query('TRUNCATE users, families, instance_settings RESTART IDENTITY CASCADE');
+  // Ids are not used again, because the limits go by them and outlast a test
+  await pool.query('TRUNCATE users, families, instance_settings CASCADE');
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -245,9 +247,92 @@ describe('an admin changing their own sign-in under Users', () => {
     await login('boss', 'long enough').expect(200);
   });
 
-  it('does not need it for someone else', async () => {
+});
+
+describe('giving someone lasting access', () => {
+  const routes: [string, (who: TestUser, id: number, body: object) => request.Test][] = [
+    ['adding an administrator', (who, _id, body) => who.post('/api/users', { username: 'fresh', password: 'long enough', is_instance_admin: true, ...body })],
+    ['making someone an administrator', (who, id, body) => who.put(`/api/users/${id}`, { is_instance_admin: true, display_name: 'Changed', ...body })],
+    ['making someone an administrator on the short route', (who, id, body) => who.put(`/api/users/${id}/instance-admin`, { is_instance_admin: true, ...body })],
+    ["setting someone's password", (who, id, body) => who.put(`/api/users/${id}`, { password: 'long enough', display_name: 'Changed', ...body })],
+    ["setting someone's password on the short route", (who, id, body) => who.post(`/api/users/${id}/change-password`, { newPassword: 'long enough', ...body })],
+  ];
+  /** Everything a refusal must leave as it was. The one asking has their failures counted. */
+  const state = async (asking: number) => [
+    (await pool.query('SELECT * FROM users WHERE id <> $1 ORDER BY id', [asking])).rows,
+    (await pool.query('SELECT * FROM user_sessions ORDER BY id')).rows,
+  ];
+
+  it.each(routes)('takes your own password for %s', async (_what, act) => {
     const [admin, someone] = [await user({ admin: true }), await user()];
-    await admin.put(`/api/users/${someone.id}`, { username: 'renamed', password: 'long enough' }).expect(200);
+    await login(someone.username).expect(200);
+    const before = await state(admin.id);
+    for (const body of [{}, { currentPassword: '' }, { currentPassword: 5 }, { currentPassword: 'nope' }]) {
+      expect((await act(admin, someone.id, body).expect(400)).body.error.field).toBe('currentPassword');
+    }
+    expect(await state(admin.id)).toEqual(before);
+    expect((await act(admin, someone.id, { currentPassword: PASSWORD })).status).toBeLessThan(300);
+    expect(await state(admin.id)).not.toEqual(before);
+  });
+
+  it.each(routes)('refuses %s by an administrator without a password', async (_what, act) => {
+    const [admin, someone] = [await user({ admin: true }), await user()];
+    await pool.query('UPDATE users SET password_hash = NULL WHERE id = $1', [admin.id]);
+    const before = await state(admin.id);
+    for (const body of [{}, { currentPassword: PASSWORD }]) {
+      expect((await act(admin, someone.id, body).expect(403)).body.error.message).toMatch(/no password.*reset-password/);
+    }
+    expect(await state(admin.id)).toEqual(before);
+  });
+
+  it.each(routes)('stops %s after five wrong passwords', async (_what, act) => {
+    const [admin, someone] = [await user({ admin: true }), await user()];
+    const before = await state(admin.id);
+    for (let i = 0; i < 5; i++) await act(admin, someone.id, { currentPassword: `wrong${i}` }).expect(400);
+    await act(admin, someone.id, { currentPassword: PASSWORD }).expect(429);
+    expect(await state(admin.id)).toEqual(before);
+  });
+
+  it('shares the tries between these routes, and counts each session apart', async () => {
+    const [admin, someone] = [await user({ admin: true }), await user()];
+    const signedIn = async () => (await login(admin.username).expect(200)).body.data.accessToken as string;
+    const [stolen, own] = [await signedIn(), await signedIn()];
+    const reset = (token: string, currentPassword: string) =>
+      request(app).put(`/api/users/${someone.id}`).set('Authorization', `Bearer ${token}`).send({ password: 'long enough', currentPassword });
+    for (let i = 0; i < 5; i++) await reset(stolen, 'nope').expect(400);
+    await request(app).post(`/api/users/${someone.id}/change-password`).set('Authorization', `Bearer ${stolen}`)
+      .send({ newPassword: 'long enough', currentPassword: PASSWORD }).expect(429);
+    await reset(own, PASSWORD).expect(200);
+  });
+
+  it('refuses before it hashes the new password', async () => {
+    const [admin, someone] = [await user({ admin: true }), await user()];
+    const hash = vi.spyOn(crypto, 'argon2');
+    for (const [, act] of routes) await act(admin, someone.id, {}).expect(400);
+    expect(hash).not.toHaveBeenCalled();
+    await routes[0][1](admin, someone.id, { currentPassword: 'nope' }).expect(400);
+    expect(hash).toHaveBeenCalledTimes(1);
+    hash.mockRestore();
+  });
+
+  it('asks nothing for ordinary accounts, for taking rights away or for disabling', async () => {
+    const [admin, someone, second] = [await user({ admin: true }), await user(), await user({ admin: true })];
+    await admin.post('/api/users', { username: 'plain', password: 'long enough' }).expect(201);
+    await admin.put(`/api/users/${someone.id}`, { username: 'renamed', is_instance_admin: false }).expect(200);
+    await admin.put(`/api/users/${someone.id}`, { disabled: true }).expect(200);
+    await admin.put(`/api/users/${second.id}`, { display_name: 'Still one', is_instance_admin: true }).expect(200);
+    await admin.put(`/api/users/${second.id}/instance-admin`, { is_instance_admin: false }).expect(200);
+  });
+
+  it('is not something a family invite can do', async () => {
+    const owner = await user({ admin: true });
+    const familyId = await createFamily([[owner, 'owner']]);
+    for (const role of ['admin', 'instance_admin', 'owner']) {
+      await owner.post(`/api/families/${familyId}/invites`, { role }).expect(400);
+    }
+    const { token } = (await owner.post(`/api/families/${familyId}/invites`, { role: 'parent', is_instance_admin: true }).expect(201)).body.data;
+    await request(app).post('/api/auth/register').send({ username: 'joiner', password: PASSWORD, inviteToken: token, is_instance_admin: true }).expect(201);
+    expect((await pool.query("SELECT is_instance_admin AS admin FROM users WHERE username = 'joiner'")).rows[0].admin).toBe(false);
   });
 });
 

@@ -7,10 +7,11 @@
 import { Router, Response, NextFunction } from 'express';
 import { pool, query, transaction } from '../db/connection.js';
 import { authenticate, requireInstanceAdmin, type AuthRequest } from '../middleware/auth.js';
-import { requireCurrentPassword, requireOwner } from '../features/auth/service/reauth.js';
+import { requireAdminPassword, requireCurrentPassword, requireOwner } from '../features/auth/service/reauth.js';
 import { endUserSessions } from '../features/auth/service/sessions.js';
 import { revokeInvitesBy } from '../features/families/service/membership.js';
 import { createPasswordLimiter } from '../middleware/rate-limit.js';
+import { getIsInstanceAdmin } from '../features/admin/service/instance-admin.js';
 import { hashPassword } from '../features/auth/service/auth.js';
 import {
   deleteAccount,
@@ -23,7 +24,7 @@ import {
   requireStrongPassword,
   requireUnused,
 } from '../features/auth/service/accounts.js';
-import { asyncHandler, NotFoundError, BadRequestError, ValidationError } from '../middleware/error-handler.js';
+import { asyncHandler, ConflictError, NotFoundError, BadRequestError, ValidationError } from '../middleware/error-handler.js';
 import { validatePositiveInteger } from '../middleware/validation.js';
 import { createResponse } from '../types/api.js';
 
@@ -301,11 +302,17 @@ async function requireOwnerFor(req: AuthRequest, { username, email, password }: 
   if (newSignIn && me?.has_password) await requireCurrentPassword(req);
 }
 
-/** Change an account. A new password, a disable or a change of rights signs its owner out, except from the session making the change. */
+/**
+ * Change an account. Someone else's password, or making them an administrator, takes the password of
+ * whoever is asking. A new password, a disable or a change of rights signs its owner
+ * out, except from the session making the change.
+ */
 async function changeUser(req: AuthRequest, id: number, changes: UserChanges): Promise<UserListRow> {
   const self = id === req.userId;
   if (self && changes.disabled) throw new BadRequestError('You cannot disable your own account.');
   if (self) await requireOwnerFor(req, changes);
+  const confirmed = !self && (!!changes.password || (changes.admin === true && !(await getIsInstanceAdmin(id))));
+  if (confirmed) await requireAdminPassword(req);
   const passwordHash = changes.password && (await hashPassword(changes.password));
 
   return transaction(async (db) => {
@@ -315,6 +322,9 @@ async function changeUser(req: AuthRequest, id: number, changes: UserChanges): P
     const found = await db.query<UserListRow>(`SELECT ${USER_LIST_COLUMNS} FROM users WHERE id = $1 FOR UPDATE`, [id]);
     const before = found.rows[0];
     if (!before) throw new NotFoundError('User');
+    if (changes.admin && !before.is_instance_admin && !confirmed) {
+      throw new ConflictError('Someone else changed this account meanwhile. Please try again.');
+    }
     await requireUnused(db, changes, id);
 
     const columns: Record<string, unknown> = {
@@ -344,13 +354,16 @@ async function changeUser(req: AuthRequest, id: number, changes: UserChanges): P
 /**
  * POST /api/users
  * Body: username, password, display_name?, email?, is_instance_admin?. Instance admin only.
+ * Adding an administrator also takes your own currentPassword.
  */
 usersRouter.post(
   '/',
+  limitPasswords,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { username, displayName, email, password, admin } = parseUserChanges(req.body);
     if (!username) throw new ValidationError('username is required', 'username');
     if (!password) throw new ValidationError('password is required', 'password');
+    if (admin) await requireAdminPassword(req);
     const passwordHash = await hashPassword(password);
     const created = await transaction(async (db) => {
       await requireUnused(db, { username, email });
@@ -367,7 +380,8 @@ usersRouter.post(
 /**
  * PUT /api/users/:id
  * Body: any of username, display_name, email, password, is_instance_admin, disabled. Instance admin only.
- * Changing your own username, email or password also takes currentPassword.
+ * Changing your own username, email or password, setting someone else's password and making someone an
+ * administrator also take your own currentPassword.
  */
 usersRouter.put(
   '/:id',
@@ -399,7 +413,7 @@ usersRouter.delete(
 
 /**
  * POST /api/users/:id/change-password
- * Admin sets a new password for a user, which signs them out everywhere. Your own also takes currentPassword. Instance admin only.
+ * Admin sets a new password for a user, which signs them out everywhere. Takes your own currentPassword. Instance admin only.
  */
 usersRouter.post(
   '/:id/change-password',
@@ -415,11 +429,12 @@ usersRouter.post(
 
 /**
  * PUT /api/users/:id/instance-admin
- * Set is_instance_admin for a user. Instance admin only.
+ * Set is_instance_admin for a user. Turning it on takes your own currentPassword. Instance admin only.
  * Prevents revoking the last instance admin.
  */
 usersRouter.put(
   '/:id/instance-admin',
+  limitPasswords,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const id = validatePositiveInteger(req.params.id, 'id');
     const admin: unknown = req.body.is_instance_admin;

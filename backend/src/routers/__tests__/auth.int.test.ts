@@ -180,7 +180,7 @@ describe('sessions', () => {
   it('all end when an admin sets a new password', async () => {
     const [admin, user] = [await createUser({ admin: true }), await createUser()];
     const { refreshToken } = (await login(user.username)).body.data;
-    await admin.post(`/api/users/${user.id}/change-password`, { newPassword: 'Another-horse-2' }).expect(200);
+    await admin.post(`/api/users/${user.id}/change-password`, { newPassword: 'Another-horse-2', currentPassword: PASSWORD }).expect(200);
     await refresh(refreshToken).expect(401);
     await login(user.username, 'Another-horse-2').expect(200);
   });
@@ -252,7 +252,7 @@ describe('instance admins', () => {
     const [admin, user] = [await createUser({ admin: true }), await createUser()];
     await admin.put(`/api/users/${admin.id}/instance-admin`, { is_instance_admin: false }).expect(400);
     await admin.put(`/api/users/${user.id}/instance-admin`, { is_instance_admin: false }).expect(200);
-    await admin.put(`/api/users/${user.id}/instance-admin`, { is_instance_admin: true }).expect(200);
+    await admin.put(`/api/users/${user.id}/instance-admin`, { is_instance_admin: true, currentPassword: PASSWORD }).expect(200);
     await admin.put(`/api/users/${admin.id}/instance-admin`, { is_instance_admin: false }).expect(200);
   });
 });

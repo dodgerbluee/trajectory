@@ -4,7 +4,7 @@
  *
  * For the strict one, failed attempts are counted per address and account, so one person's typos do
  * not lock out everyone behind the same router or proxy. A higher limit per
- * address catches someone trying many accounts. Someone who is signed in is counted by account.
+ * address catches someone trying many accounts. Someone who is signed in is counted by session.
  */
 
 import rateLimit, { type Options } from 'express-rate-limit';
@@ -65,11 +65,14 @@ export function createAuthLimiters() {
   ];
 }
 
-/** For routes that ask someone who is signed in for their password. Only wrong ones count, from any address. */
+/**
+ * For routes that ask someone who is signed in for their password. Only wrong ones
+ * count, from any address. Each session has its own tries, so a stolen one can't use up the owner's.
+ */
 export function createPasswordLimiter() {
   return limiter({
     max: 5,
-    keyGenerator: (req: AuthRequest) => String(req.userId),
+    keyGenerator: (req: AuthRequest) => (req.sessionId === undefined ? `user ${req.userId}` : `session ${req.sessionId}`),
     requestWasSuccessful: (req) => req.res?.locals[WRONG_PASSWORD] !== true,
   });
 }
