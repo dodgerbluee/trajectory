@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { Layout } from './app/components';
 import { useAuth } from './contexts/AuthContext';
+import EditorRoute from './shared/components/EditorRoute';
 import ErrorBoundary from './shared/components/ErrorBoundary';
 import LoadingSpinner from './shared/components/LoadingSpinner';
 import AdminRoute from './features/auth/components/AdminRoute';
@@ -61,16 +62,18 @@ function App() {
               <Route path="/visits" element={<VisitsPage />} />
               <Route path="/illnesses" element={<IllnessesPage />} />
               <Route path="/trends" element={<TrendsPage />} />
-              <Route path="/people/new" element={<AddPersonPage />} />
               <Route path="/people/:id" element={<PersonDetailPage />} />
-              <Route path="/people/:id/edit" element={<EditPersonPage />} />
-              <Route path="/visits/new" element={<AddVisitPage />} />
-              <Route path="/people/:personId/visits/new" element={<AddVisitPage />} />
               <Route path="/visits/:id" element={<VisitDetailPage />} />
-              <Route path="/visits/:id/edit" element={<EditVisitPage />} />
-              <Route path="/illnesses/new" element={<AddIllnessPage />} />
               <Route path="/illnesses/:id" element={<IllnessDetailPage />} />
-              <Route path="/illnesses/:id/edit" element={<EditIllnessPage />} />
+              <Route element={<EditorRoute />}>
+                <Route path="/people/new" element={<AddPersonPage />} />
+                <Route path="/people/:id/edit" element={<EditPersonPage />} />
+                <Route path="/visits/new" element={<AddVisitPage />} />
+                <Route path="/people/:personId/visits/new" element={<AddVisitPage />} />
+                <Route path="/visits/:id/edit" element={<EditVisitPage />} />
+                <Route path="/illnesses/new" element={<AddIllnessPage />} />
+                <Route path="/illnesses/:id/edit" element={<EditIllnessPage />} />
+              </Route>
               <Route path="/family" element={<Navigate to="/settings/family" replace />} />
               <Route path="/settings" element={<Navigate to="/settings/family" replace />} />
               <Route path="/settings/:tab" element={<SettingsPage />} />

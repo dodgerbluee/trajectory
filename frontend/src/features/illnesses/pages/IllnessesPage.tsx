@@ -81,6 +81,7 @@ function IllnessesPage() {
   return (
     <div className={ui.page}>
       <PageHeader
+        tabTitle="Illness"
         title={title}
         actions={
           <>

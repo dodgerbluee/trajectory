@@ -5,7 +5,7 @@ import { LuPencil, LuPlus } from 'react-icons/lu';
 import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { useOnboarding } from '@/contexts/OnboardingContext';
-import { PersonDocuments } from '@features/documents';
+import { ChangeHistory, PersonDocuments } from '@features/documents';
 import IllnessList from '@features/illnesses/components/IllnessList';
 import IllnessYear from '@features/illnesses/components/IllnessYear';
 import GrowthPanels from '@features/medical/components/GrowthPanels';
@@ -34,7 +34,7 @@ import {
   isSickNow,
   lowerFirst,
 } from '@lib/health';
-import type { Illness, Person, Visit, VisitType } from '@shared/types/api';
+import type { AuditHistoryEvent, Illness, Person, Visit, VisitType } from '@shared/types/api';
 import PersonAvatar from '../components/PersonAvatar';
 import PersonOverview from '../components/PersonOverview';
 import { formatShortLength, formatTemperature } from '@lib/units';
@@ -63,6 +63,7 @@ function PersonDetailPage() {
   const onboarding = useOnboarding();
   const [notify, notice] = useNotify();
   const [hasOwnFiles, setHasOwnFiles] = useState(false);
+  const [moves, setMoves] = useState<AuditHistoryEvent[]>([]);
   useArrivalProblem(notify);
 
   const visits = useMemo(() => allVisits.filter((v) => v.person_id === id), [allVisits, id]);
@@ -78,6 +79,10 @@ function PersonDetailPage() {
       .getAttachments(id)
       .then((res) => active && setHasOwnFiles(res.data.length > 0))
       .catch(() => active && setHasOwnFiles(false));
+    peopleApi
+      .getHistory(id)
+      .then((res) => active && setMoves(res.data))
+      .catch(() => active && setMoves([]));
     return () => {
       active = false;
     };
@@ -105,7 +110,16 @@ function PersonDetailPage() {
     {
       id: 'overview',
       label: 'Overview',
-      content: <PersonOverview person={person} visits={visits} illnesses={illnesses} onOpenTab={openTab} />,
+      content: (
+        <div className={ui.page}>
+          <PersonOverview person={person} visits={visits} illnesses={illnesses} onOpenTab={openTab} />
+          {moves.length > 0 && (
+            <Card title="Moved between families">
+              <ChangeHistory events={moves} noun="Person" />
+            </Card>
+          )}
+        </div>
+      ),
     },
     {
       id: 'visits',

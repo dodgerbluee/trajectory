@@ -25,13 +25,18 @@ function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [canRegister, setCanRegister] = useState(false);
+  const [isNew, setIsNew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     authApi.getRegistrationStatus().then(
-      ({ data }) => active && setCanRegister(data.registrationOpen),
+      ({ data }) => {
+        if (!active) return;
+        setCanRegister(data.registrationOpen);
+        setIsNew(data.requiresCode);
+      },
       () => undefined
     );
     return () => {
@@ -40,6 +45,9 @@ function LoginPage() {
   }, []);
 
   if (isAuthenticated) return <Navigate to={from} replace />;
+
+  // Nobody has an account yet, so there is nothing to sign in to
+  if (isNew && allowLocalLogin) return <Navigate to="/register" replace />;
 
   const withPassword = allowLocalLogin || providers.length === 0;
 

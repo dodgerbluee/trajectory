@@ -106,22 +106,19 @@ export function receiveFile(kind: FileKind, field: string): RequestHandler {
 /** Stored names of the attachments that a delete of these records will cascade to. */
 export async function attachmentFilesOf(
   db: Queryable,
-  owner: { personId: number } | { visitId: number } | { measurementId: number }
+  owner: { personId: number } | { visitId: number }
 ): Promise<string[]> {
   const byVisit = 'SELECT stored_filename FROM visit_attachments WHERE visit_id';
-  const byMeasurement = 'SELECT stored_filename FROM measurement_attachments WHERE measurement_id';
   let sql: string;
   let id: number;
   if ('visitId' in owner) {
     sql = `${byVisit} = $1`;
     id = owner.visitId;
-  } else if ('measurementId' in owner) {
-    sql = `${byMeasurement} = $1`;
-    id = owner.measurementId;
   } else {
     sql = `SELECT stored_filename FROM person_attachments WHERE person_id = $1
            UNION ALL ${byVisit} IN (SELECT id FROM visits WHERE person_id = $1)
-           UNION ALL ${byMeasurement} IN (SELECT id FROM measurements WHERE person_id = $1)`;
+           UNION ALL SELECT stored_filename FROM measurement_attachments
+             WHERE measurement_id IN (SELECT id FROM measurements WHERE person_id = $1)`;
     id = owner.personId;
   }
   const result = await db.query<{ stored_filename: string }>(sql, [id]);

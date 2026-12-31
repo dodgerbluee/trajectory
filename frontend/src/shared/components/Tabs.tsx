@@ -5,7 +5,7 @@ interface Tab {
   id: string;
   label: string;
   content: ReactNode;
-  /** Nothing in it yet. Grayed, but it still opens and says how to add something. */
+  /** Nothing in it yet. Lighter, but it still opens and says how to add something. */
   empty?: boolean;
 }
 

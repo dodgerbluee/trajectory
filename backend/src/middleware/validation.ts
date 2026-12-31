@@ -97,16 +97,6 @@ export function validateOptionalNumber(
 }
 
 /**
- * Validate percentile (0-100)
- */
-export function validatePercentile(value: unknown, fieldName: string): number | null {
-  if (value === undefined || value === null) {
-    return null;
-  }
-  return validateNumber(value, fieldName, 0, 100);
-}
-
-/**
  * Validate weight ounces (0-15)
  */
 export function validateWeightOunces(value: unknown): number | null {
@@ -176,21 +166,6 @@ export function validateDateRange(startDate: string, endDate: string | null | un
   
   if (endDate < startDate) {
     throw new ValidationError('end_date must be greater than or equal to start_date');
-  }
-}
-
-/**
- * Validate that at least one measurement value is provided
- */
-export function validateHasMeasurement(
-  weight: number | null | undefined,
-  height: number | null | undefined,
-  headCircumference: number | null | undefined
-): void {
-  if (!weight && !height && !headCircumference) {
-    throw new ValidationError(
-      'At least one measurement (weight, height, or head_circumference) is required'
-    );
   }
 }
 

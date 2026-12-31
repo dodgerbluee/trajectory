@@ -152,8 +152,8 @@ export async function canEditPersonIdentity(userId: number, personId: number): P
  *
  * Policy: a self-row (people.user_id IS NOT NULL) may only be deleted by
  * the owning user — deleting it cascades all of that user's medical history.
- * A non-self person row (user_id IS NULL) may be deleted by any family
- * owner/parent.
+ * A non-self person row (user_id IS NULL) may only be deleted by the owner
+ * of the family, since it takes every record along.
  */
 export async function canDeletePerson(userId: number, personId: number): Promise<boolean> {
   const row = await getPersonAccessRow(personId);
@@ -161,7 +161,7 @@ export async function canDeletePerson(userId: number, personId: number): Promise
   if (row.user_id != null) {
     return row.user_id === userId;
   }
-  return canEditFamily(userId, row.family_id);
+  return (await getFamilyRole(userId, row.family_id)) === 'owner';
 }
 
 /**

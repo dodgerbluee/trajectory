@@ -28,7 +28,8 @@ Every record belongs to a person, and every person to a family. Never read or wr
 |---|---|
 | `requirePersonAccess` | Any member of the family. Answers 404 to everyone else. |
 | `requirePersonEdit` | Owners and parents. Answers 403 to read-only members. |
-| `canEditPersonIdentity`, `canDeletePerson` | The same, except that only the user can change or delete their own record |
+| `canEditPersonIdentity` | The same, except that only the user can change their own record |
+| `canDeletePerson` | The family's owner. Only the user can delete their own record. |
 | `getAccessiblePersonIds` | For lists: everyone the user can see |
 
 `routers/__tests__/access.int.test.ts` lists who may use each route, and fails for a route it doesn't know.
@@ -40,6 +41,7 @@ Admin routes use `requireInstanceAdmin`. Being an administrator doesn't give acc
 - Put `.js` at the end of relative imports, even though the files are `.ts`.
 - Pass values to SQL as parameters (`$1`), never inside the string. Use `transaction` when several writes belong together.
 - Read, store and delete uploads through `features/files/service/files.ts`.
-- Changes to a visit or an illness go into `audit_events` through `features/shared/service/audit.ts` and `field-diff.ts`.
+- Only the owner of a family may move someone out of it.
+- Changes to a visit or an illness, and moves between families, go into `audit_events` through `features/shared/service/audit.ts` and `field-diff.ts`.
 - An update to a visit or an illness can send the `updated_at` it loaded. If someone else has saved since, the answer is 409, so two people can't overwrite each other.
 - Don't log request bodies, query strings or medical data.
