@@ -51,7 +51,7 @@ docker compose logs trajectory
 
 Open `http://<server>:3007` and enter the code. The first account is the administrator. Nobody else can register unless you invite them or open registration.
 
-Next, read about [HTTPS](https://trajectoryapp.github.io/trajectory-docs/reverse-proxy) and [backups](https://trajectoryapp.github.io/trajectory-docs/operations). If you already run Trajectory from `docker-compose.prod.yml`, read the [upgrade notes](https://trajectoryapp.github.io/trajectory-docs/operations#if-you-installed-with-docker-composeprodyml) first, because the data paths changed.
+Next, [set up backups](https://trajectoryapp.github.io/trajectory-docs/operations). To open it from outside your home, read about [HTTPS](https://trajectoryapp.github.io/trajectory-docs/reverse-proxy) first. If you already run Trajectory from `docker-compose.prod.yml`, read the [upgrade notes](https://trajectoryapp.github.io/trajectory-docs/operations#if-you-installed-with-docker-composeprodyml) first, because the data paths changed.
 
 ## Limitations
 
