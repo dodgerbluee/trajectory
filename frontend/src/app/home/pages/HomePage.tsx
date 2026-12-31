@@ -15,7 +15,6 @@ import FamilyGrowthChart from '@shared/components/charts/FamilyGrowthChart';
 import { useIsMobile, useNotify } from '@shared/hooks';
 import { calculateAge } from '@lib/date-utils';
 import { familyHeadline, growthPoints, isSickNow, isUpcoming, needsResults } from '@lib/health';
-import { formatTemperature } from '@lib/units';
 import {
   ComingUpCard,
   FamilyCard,
@@ -63,19 +62,12 @@ function HomePage() {
   const sickNow = illnesses.filter((i) => isSickNow(i) && people.some((p) => p.id === i.person_id));
   const canEditOne = (personId: number) => people.some((p) => p.id === personId && canEditRecords(p));
   const only = sickNow.length === 1 ? sickNow[0] : null;
-  const today = new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  });
-  const temperature = only?.temperature ? ` ${formatTemperature(only.temperature)} at last check.` : '';
 
   return (
     <div className={ui.page}>
       <PageHeader
         tabTitle="Home"
         title={familyHeadline(people, illnesses)}
-        subtitle={`${today}.${temperature}`}
         actions={
           people.length === 0 ? (
             canEdit && (

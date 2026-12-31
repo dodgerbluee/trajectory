@@ -202,10 +202,33 @@
   color: var(--color-text-primary);
 }
 
-/* The longer selector outranks the reset that Radix puts on links. */
-.accountMenu a.menuVersion {
-  color: var(--color-text-secondary);
+/* The repository and the version, side by side in the last row */
+.menuBuild {
+  display: flex;
+}
+
+/* The longer selectors outrank the reset that Radix puts on links. */
+.accountMenu .menuBuild a {
+  height: var(--size-touch-min);
   text-decoration: none;
+}
+
+.accountMenu .menuBuild a:first-child {
+  flex: 1;
+}
+
+.accountMenu .menuBuild a.menuVersion {
+  font-size: var(--font-size-sm-tight);
+  color: var(--color-text-secondary);
+}
+
+.accountMenu .menuBuild a.menuVersion[data-highlighted] {
+  color: var(--color-text-primary);
+}
+
+.menuVersion svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* Phones: just the initial, in the header */
