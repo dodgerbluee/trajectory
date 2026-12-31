@@ -42,7 +42,7 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
         <button
           type="button"
           className={compact ? styles.accountButton : styles.account}
-          aria-label={`Account menu, signed in as ${user.username}`}
+          aria-label={`Account menu, signed in as ${name}`}
           data-onboarding="settings-menu"
         >
           {self ? (

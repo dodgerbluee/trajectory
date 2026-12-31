@@ -51,6 +51,9 @@
   --color-injury: #8f4a05;
   --color-injury-light: #fbecd8;
   --color-danger: #c62828;
+  /* Behind white text, in both themes */
+  --color-danger-solid: #c62828;
+  --color-danger-solid-hover: #b02323;
   --color-danger-light: #fee2e2;
   --color-danger-border: rgba(239, 68, 68, 0.25);
 

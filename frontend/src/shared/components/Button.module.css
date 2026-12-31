@@ -26,3 +26,12 @@
     min-height: 44px;
   }
 }
+
+/* The library's red is too light for white text */
+.danger.danger:not(:disabled) {
+  background-color: var(--color-danger-solid);
+}
+
+.danger.danger:not(:disabled):hover {
+  background-color: var(--color-danger-solid-hover);
+}
