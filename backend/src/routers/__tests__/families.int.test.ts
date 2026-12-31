@@ -73,3 +73,15 @@ describe('moving someone to another family', () => {
     expect(rows).toEqual([]);
   });
 });
+
+describe('deleting someone', () => {
+  it('is for the family owner, except for your own record', async () => {
+    const { owner, parent, familyId } = await parentWithInvite();
+    const [own, child] = [await createPerson(familyId, 'Parent'), await createPerson(familyId, 'Child')];
+    await pool.query('UPDATE people SET user_id = $1 WHERE id = $2', [parent.id, own]);
+    await parent.del(`/api/people/${child}`).expect(403);
+    await owner.del(`/api/people/${own}`).expect(403);
+    await parent.del(`/api/people/${own}`).expect(204);
+    await owner.del(`/api/people/${child}`).expect(204);
+  });
+});

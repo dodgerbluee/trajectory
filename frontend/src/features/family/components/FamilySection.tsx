@@ -141,10 +141,14 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
                           Move to {to.name}
                         </DropdownMenu.Item>
                       ))}
-                    <DropdownMenu.Separator />
-                    <DropdownMenu.Item color="red" onSelect={() => setOpen({ kind: 'deletePerson', person })}>
-                      Delete
-                    </DropdownMenu.Item>
+                    {(person.user_id == null ? isOwner : person.user_id === user?.id) && (
+                      <>
+                        <DropdownMenu.Separator />
+                        <DropdownMenu.Item color="red" onSelect={() => setOpen({ kind: 'deletePerson', person })}>
+                          Delete
+                        </DropdownMenu.Item>
+                      </>
+                    )}
                   </DropdownMenu.Content>
                 </DropdownMenu.Root>
               ) : (
