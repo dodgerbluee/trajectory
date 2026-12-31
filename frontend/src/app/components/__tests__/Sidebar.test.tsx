@@ -72,20 +72,16 @@ describe('Sidebar', () => {
     fakeServer({ 'GET /api/version': () => ok({ version: '1.4.2' }) });
   });
 
-  it('shows the contributor badge by the name, and on a phone in the menu', async () => {
+  it.each([false, true])('names the contributor badge in the account menu, on a phone: %s', async (compact) => {
     prefs.contributor = true;
-    const { unmount } = renderSidebar();
-    const account = screen.getByRole('button', { name: 'Account menu, signed in as jordan, contributor' });
-    expect(within(account).getByText('Contributor')).toBeInTheDocument();
-    unmount();
-
     render(
       <Theme>
         <MemoryRouter>
-          <AccountMenu compact />
+          <AccountMenu compact={compact} />
         </MemoryRouter>
       </Theme>
     );
+    expect(screen.getByRole('button', { name: 'Account menu, signed in as jordan, contributor' })).toBeInTheDocument();
     expect(screen.queryByText('Contributor')).toBeNull();
     await openMenu();
     expect(screen.getByText('Contributor')).toBeInTheDocument();

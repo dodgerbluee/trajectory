@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useSSOProviders } from '@features/auth/hooks/useSSOProviders';
 import { PhotoButton } from '@shared/components/AvatarPicker';
 import Button from '@shared/components/Button';
+import ContributorBadge from '@shared/components/ContributorBadge';
 import SettingRow from '@shared/components/SettingRow';
 import UserAvatar from '@shared/components/UserAvatar';
 import { useNotify } from '@shared/hooks';
@@ -60,7 +61,12 @@ function AccountTab() {
           </PhotoButton>
         }
         title={name}
-        badge={user.isInstanceAdmin && <span className={ui.badge}>Instance admin</span>}
+        badge={
+          <>
+            {user.isInstanceAdmin && <span className={ui.badge}>Instance admin</span>}
+            <ContributorBadge />
+          </>
+        }
         detail={
           <>
             {user.username}
