@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import Button from '@shared/components/Button';
 import SettingRow from '@shared/components/SettingRow';
 import { useNotify } from '@shared/hooks';
+import ContributorRow from '../../components/ContributorRow';
 import DeleteAccountDialog from '../../components/DeleteAccountDialog';
 import { useExport } from '../../hooks/useExport';
 
@@ -62,6 +63,7 @@ function DataTab() {
           <img src="/buy-me-a-coffee.png" alt="Buy me a coffee" height={40} style={{ display: 'block' }} />
         </a>
       </SettingRow>
+      <ContributorRow notify={notify} />
       {deleting && user && (
         <DeleteAccountDialog user={user} confirmed={confirmed} notify={notify} onClose={() => setDeleting(false)} />
       )}

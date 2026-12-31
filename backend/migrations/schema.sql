@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS users (
     theme VARCHAR(20) DEFAULT 'system',
     date_format VARCHAR(20) DEFAULT 'MM/DD/YYYY',
     accent VARCHAR(20),
+    contributor BOOLEAN NOT NULL DEFAULT FALSE,
     onboarding_completed BOOLEAN NOT NULL DEFAULT false,
     self_record_prompt_dismissed BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),

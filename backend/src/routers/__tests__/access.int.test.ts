@@ -69,6 +69,8 @@ const OWN = [
   'GET /api/users/me/preferences',
   'PATCH /api/users/me/preferences',
   'PATCH /api/users/me/onboarding',
+  'POST /api/users/me/contributor',
+  'DELETE /api/users/me/contributor',
   'GET /api/families',
   'POST /api/families',
   'POST /api/invites/accept',

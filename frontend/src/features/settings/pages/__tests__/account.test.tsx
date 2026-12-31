@@ -13,6 +13,7 @@ const { user, checkAuth, logout } = vi.hoisted(() => ({
   logout: vi.fn(async () => {}),
 }));
 vi.mock('@/contexts/FamilyPermissionsContext', () => ({ useFamilyPermissions: () => ({ canEdit: false }) }));
+vi.mock('@/contexts/PreferencesContext', () => ({ usePreferences: () => ({ contributor: false }) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user, checkAuth, logout, updatePassword: vi.fn() }),
 }));
