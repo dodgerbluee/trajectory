@@ -15,10 +15,10 @@ export interface JoinedFamily {
  * For an invite `i`. It stops working once whoever made it could no longer make one, so that nobody
  * gets back in with an invite they kept.
  */
-export const INVITE_WORKS = `i.used_at IS NULL AND i.expires_at > NOW() AND (i.created_by IS NULL OR EXISTS (
+export const INVITE_WORKS = `i.used_at IS NULL AND i.expires_at > NOW() AND EXISTS (
   SELECT 1 FROM family_members maker JOIN users u ON u.id = maker.user_id
   WHERE maker.family_id = i.family_id AND maker.user_id = i.created_by
-    AND maker.role IN ('owner', 'parent') AND NOT u.disabled))`;
+    AND maker.role IN ('owner', 'parent') AND NOT u.disabled)`;
 
 /** Use an invite up and add the user. Null if it is unknown, used or expired. */
 export async function joinWithInvite(db: Queryable, userId: number, token: string): Promise<JoinedFamily | null> {
