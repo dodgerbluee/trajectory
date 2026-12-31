@@ -30,9 +30,10 @@ export async function verifyPassword(password: string, hash: string | null | und
   return matches && hash != null;
 }
 
-export function generateAccessToken(userId: number, email: string): string {
+/** `sessionId` ties the token to its session, so that it stops working when the session ends. */
+export function generateAccessToken(userId: number, email: string, sessionId?: number): string {
   return jwt.sign(
-    { userId, email, type: 'access' },
+    { userId, email, type: 'access', sid: sessionId },
     getSecrets().access,
     { expiresIn: '15m' }
   );
@@ -47,17 +48,30 @@ export function generateRefreshToken(userId: number, email: string): string {
   );
 }
 
-export function verifyToken(token: string, isRefresh = false): { userId: number; email: string; type: string } {
+export interface VerifiedToken {
+  userId: number;
+  email: string;
+  type: string;
+  /** Missing on refresh tokens, and on access tokens from before 0.3.0. */
+  sessionId?: number;
+}
+
+export function verifyToken(token: string, isRefresh = false): VerifiedToken {
   const secret = isRefresh ? getSecrets().refresh : getSecrets().access;
   const decoded = jwt.verify(token, secret);
   if (typeof decoded === 'string') {
     throw new Error('Invalid token payload');
   }
-  const payload = decoded as JwtPayload & Partial<{ userId: unknown; email: unknown; type: unknown }>;
+  const payload = decoded as JwtPayload & Partial<{ userId: unknown; email: unknown; type: unknown; sid: unknown }>;
   if (typeof payload.userId !== 'number' || typeof payload.email !== 'string' || typeof payload.type !== 'string') {
     throw new Error('Invalid token payload');
   }
-  return { userId: payload.userId, email: payload.email, type: payload.type };
+  return {
+    userId: payload.userId,
+    email: payload.email,
+    type: payload.type,
+    sessionId: typeof payload.sid === 'number' ? payload.sid : undefined,
+  };
 }
 
 export function hashToken(token: string): string {

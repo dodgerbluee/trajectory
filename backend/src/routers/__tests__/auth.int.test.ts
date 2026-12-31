@@ -184,6 +184,30 @@ describe('sessions', () => {
   });
 });
 
+describe('an access token', () => {
+  const me = (accessToken: string) => api.get('/api/auth/me').set('Authorization', `Bearer ${accessToken}`);
+
+  it('stops working at once when its session ends', async () => {
+    const user = await createUser();
+    const { accessToken, refreshToken } = (await login(user.username)).body.data;
+    await me(accessToken).expect(200);
+    await api.post('/api/auth/logout').send({ refreshToken }).expect(204);
+    await me(accessToken).expect(401);
+  });
+
+  it('keeps working after a refresh, and stops for a disabled or deleted account', async () => {
+    const user = await createUser();
+    const { accessToken, refreshToken } = (await login(user.username)).body.data;
+    await api.post('/api/auth/refresh').send({ refreshToken }).expect(200);
+    await me(accessToken).expect(200);
+    await pool.query('UPDATE users SET disabled = TRUE WHERE id = $1', [user.id]);
+    await me(accessToken).expect(401);
+    await user.get('/api/people').expect(401);
+    await pool.query('DELETE FROM users WHERE id = $1', [user.id]);
+    await user.get('/api/people').expect(401);
+  });
+});
+
 describe('instance admins', () => {
   it('cannot remove the last one', async () => {
     const [admin, user] = [await createUser({ admin: true }), await createUser()];
