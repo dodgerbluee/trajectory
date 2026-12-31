@@ -121,3 +121,59 @@ it('opens a log entry with its details', async () => {
   await user.click(screen.getByRole('radio', { name: 'Warnings' }));
   await waitFor(() => expect(calls.at(-1)!.path).toMatch(/level=warn.*level=error/));
 });
+
+it('asks for your own password before changing your own sign-in', async () => {
+  const user = userEvent.setup();
+  const calls = fakeServer({
+    'GET /api/users': () => ok(users),
+    'PUT /api/users/1': () => fail(400, 'Current password is incorrect', 'currentPassword'),
+  });
+  open(<AdminUsers />);
+  await user.click(await screen.findByRole('button', { name: /demo/ }));
+  expect(screen.queryByLabelText('Current password')).toBeNull();
+  await user.type(screen.getByLabelText('New password'), 'plain long words');
+  await user.click(screen.getByRole('button', { name: 'Save user' }));
+  expect(screen.getByText('Enter your current password')).toBeInTheDocument();
+  expect(sentTo(calls, 'PUT /api/users/1')).toEqual([]);
+  await user.type(screen.getByLabelText('Current password'), 'nope');
+  await user.click(screen.getByRole('button', { name: 'Save user' }));
+  expect(await screen.findByText('Current password is incorrect')).toBeInTheDocument();
+  expect(sentTo(calls, 'PUT /api/users/1')[0]).toMatchObject({ password: 'plain long words', currentPassword: 'nope' });
+});
+
+it('wants the username typed when deleting someone takes their health record along', async () => {
+  const user = userEvent.setup();
+  fakeServer({
+    'GET /api/users': () => ok(users),
+    'GET /api/users/2/deletion': () => ok({ families: [], handedOver: [], stuck: [], ownRecord: true }),
+  });
+  open(<AdminUsers />);
+  await user.click(await screen.findByRole('button', { name: /Robin/ }));
+  await user.click(screen.getByRole('button', { name: 'Delete user' }));
+  const question = await screen.findByRole('dialog', { name: 'Delete Robin?' });
+  expect(await within(question).findByText(/Ask them to do it first/)).toBeInTheDocument();
+  expect(within(question).getByRole('button', { name: 'Delete user' })).toBeDisabled();
+  await user.type(within(question).getByLabelText(/to confirm/), 'robin');
+  expect(within(question).getByRole('button', { name: 'Delete user' })).toBeEnabled();
+});
+
+it('says that a client could not be checked, and what a new address means for people', async () => {
+  const user = userEvent.setup();
+  const provider = {
+    id: 5, name: 'home', displayName: 'Home login', providerType: 'generic_oidc', clientId: 'trajectory',
+    issuerUrl: 'https://auth.example.com', scopes: 'openid', autoRegister: false, enabled: true, hasClientSecret: true,
+  };
+  fakeServer({
+    'GET /api/auth/oauth/providers': () => ok({ providers: [], allowLocalLogin: false }),
+    'GET /api/admin/oauth-providers': () => ok([provider]),
+    'GET /api/admin/config': () => ok({ log_level: 'info', registration_open: false, sso_callback_url: 'http://localhost:3000/cb' }),
+    'POST /api/admin/oauth-providers/test': () => ok({ works: null, reason: 'Not checked' }),
+  });
+  open(<AdminSignIn />);
+  expect(await screen.findByText(/Only administrators can use one/)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Edit Home login' }));
+  expect(screen.getByText(/Set one in Users for people who have none/)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Test' }));
+  expect(await screen.findByText('Not checked')).toBeInTheDocument();
+  expect(screen.queryByText('It works')).toBeNull();
+});

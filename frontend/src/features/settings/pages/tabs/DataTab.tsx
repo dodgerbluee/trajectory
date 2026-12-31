@@ -1,46 +1,50 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LuDownload } from 'react-icons/lu';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import Button from '@shared/components/Button';
 import SettingRow from '@shared/components/SettingRow';
 import { useNotify } from '@shared/hooks';
-import { downloadExport, errorMessage } from '@lib/api';
-import { saveFile } from '@lib/save-file';
 import DeleteAccountDialog from '../../components/DeleteAccountDialog';
+import { useExport } from '../../hooks/useExport';
+
+/** How signing in again ended, as the server puts it in the address. */
+const CONFIRM_PROBLEMS: Record<string, string> = {
+  used: 'That is not the login this account belongs to, so nothing was deleted.',
+  cancelled: 'Signing in was cancelled, so nothing was deleted.',
+  failed: 'Could not confirm that it is you, so nothing was deleted. Please try again.',
+};
 
 function DataTab() {
   const { user } = useAuth();
-  const { canEdit } = useFamilyPermissions();
   const [notify, notice] = useNotify();
-  const [exporting, setExporting] = useState(false);
+  const { canExport, exporting, exportRecords } = useExport(notify);
+  const [params, setParams] = useSearchParams();
   const [deleting, setDeleting] = useState(false);
 
-  const exportData = async () => {
-    setExporting(true);
-    try {
-      const { blob, filename } = await downloadExport();
-      saveFile(blob, filename);
-      notify('Export downloaded');
-    } catch (err) {
-      notify(errorMessage(err, 'Export failed'), 'error');
-    } finally {
-      setExporting(false);
-    }
-  };
+  // Back from signing in again, which is how someone without a password shows that the account is theirs
+  const result = params.get('sso');
+  const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => {
+    if (!result) return;
+    setConfirmed(result === 'confirmed');
+    if (result === 'confirmed') setDeleting(true);
+    else notify(CONFIRM_PROBLEMS[result] ?? CONFIRM_PROBLEMS.failed, 'error');
+    setParams({}, { replace: true });
+  }, [result, notify, setParams]);
 
   return (
     <>
       <SettingRow
         title="Export"
         detail={
-          canEdit
+          canExport
             ? 'A ZIP with your records, a readable report and attachments. Still in beta, so check that it has everything before you rely on it.'
-            : 'Only parents and owners can export records'
+            : 'Only parents and owners can export a family’s records'
         }
       >
-        {canEdit && (
-          <Button variant="secondary" onClick={exportData} disabled={exporting}>
+        {canExport && (
+          <Button variant="secondary" onClick={() => void exportRecords()} disabled={exporting}>
             <LuDownload aria-hidden="true" />
             {exporting ? 'Preparing…' : 'Export records'}
           </Button>
@@ -56,7 +60,9 @@ function DataTab() {
           <img src="/buy-me-a-coffee.png" alt="Buy me a coffee" height={40} style={{ display: 'block' }} />
         </a>
       </SettingRow>
-      {deleting && user && <DeleteAccountDialog user={user} onClose={() => setDeleting(false)} />}
+      {deleting && user && (
+        <DeleteAccountDialog user={user} confirmed={confirmed} notify={notify} onClose={() => setDeleting(false)} />
+      )}
       {notice}
     </>
   );

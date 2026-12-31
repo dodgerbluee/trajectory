@@ -211,7 +211,7 @@ familiesRouter.patch(
       }
 
       const result = await transaction(async (db) => {
-        if (newRole === 'read_only') await revokeInvitesBy(db, familyId, targetUserId);
+        if (newRole === 'read_only') await revokeInvitesBy(db, targetUserId, familyId);
         return db.query<{ user_id: number; role: string }>(
           'UPDATE family_members SET role = $1 WHERE family_id = $2 AND user_id = $3 RETURNING user_id, role',
           [newRole, familyId, targetUserId]

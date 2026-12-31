@@ -184,12 +184,12 @@ export async function requirePersonEdit(userId: number, personId: number | undef
   }
 }
 
-/** People whose records the user may export: those in families where they are an owner or parent. */
+/** People whose records the user may export: their own, and those in families where they are an owner or parent. */
 export async function getExportablePersonIds(userId: number): Promise<number[]> {
   const result = await query<{ id: number }>(
     `SELECT p.id FROM people p
-     INNER JOIN family_members fm ON fm.family_id = p.family_id
-     WHERE fm.user_id = $1 AND fm.role IN ('owner', 'parent')`,
+     WHERE p.user_id = $1 OR EXISTS (SELECT 1 FROM family_members fm
+       WHERE fm.family_id = p.family_id AND fm.user_id = $1 AND fm.role IN ('owner', 'parent'))`,
     [userId]
   );
   return result.rows.map((row) => row.id);

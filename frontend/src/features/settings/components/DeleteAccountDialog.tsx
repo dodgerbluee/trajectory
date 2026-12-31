@@ -1,23 +1,36 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import Button from '@shared/components/Button';
 import DeletionPlan from '@shared/components/DeletionPlan';
 import EditorNotice, { EditorState } from '@shared/components/EditorNotice';
 import FormDialog from '@shared/components/FormDialog';
 import FormField from '@shared/components/FormField';
 import PasswordField from '@shared/components/PasswordField';
-import { accountApi, errorMessage } from '@lib/api';
+import type { Notify } from '@shared/hooks';
+import { accountApi, authApi, errorMessage } from '@lib/api';
 import { fieldProblem } from '@lib/problems';
 import type { Deletion, User } from '@shared/types/api';
+import { useExport } from '../hooks/useExport';
 
 const TITLE = 'Delete your account?';
 
-function DeleteAccountDialog({ user, onClose }: { user: User; onClose: () => void }) {
+interface DeleteAccountDialogProps {
+  user: User;
+  /** They have just signed in again, which stands in for a password. */
+  confirmed: boolean;
+  notify: Notify;
+  onClose: () => void;
+}
+
+function DeleteAccountDialog({ user, confirmed, notify, onClose }: DeleteAccountDialogProps) {
   const { logout } = useAuth();
   const [plan, setPlan] = useState<Deletion | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
+  const [proven, setProven] = useState(confirmed);
+  const { canExport, exporting, exportRecords } = useExport(notify);
   const hasPassword = user.hasPassword !== false;
 
   const load = useCallback(() => {
@@ -40,6 +53,32 @@ function DeleteAccountDialog({ user, onClose }: { user: User; onClose: () => voi
     );
   }
 
+  const losesRecords = plan.families.length > 0 || plan.ownRecord;
+  const exportFirst = losesRecords && canExport && (
+    <div>
+      <Button type="button" variant="secondary" onClick={() => void exportRecords()} disabled={exporting}>
+        {exporting ? 'Preparing…' : 'Export records first'}
+      </Button>
+    </div>
+  );
+
+  if (!hasPassword && !proven) {
+    return (
+      <FormDialog
+        title={TITLE}
+        description="First sign in again, to show that it is you. Nothing is deleted yet."
+        submitLabel="Sign in again"
+        busyLabel="Going there…"
+        failed="Could not start signing in"
+        onSubmit={async () => window.location.assign((await authApi.confirmSso()).data.url)}
+        onClose={onClose}
+      >
+        <DeletionPlan plan={plan} own />
+        {exportFirst}
+      </FormDialog>
+    );
+  }
+
   const remove = async () => {
     setError(undefined);
     if (hasPassword && !password) {
@@ -49,8 +88,14 @@ function DeleteAccountDialog({ user, onClose }: { user: User; onClose: () => voi
     try {
       await accountApi.deleteAccount(hasPassword ? password : undefined);
     } catch (err) {
-      if (!fieldProblem(err, 'currentPassword')) throw err;
-      setError('That password is not right');
+      // The proof lasts a few minutes
+      if (fieldProblem(err, 'confirmation')) {
+        setProven(false);
+        return false;
+      }
+      const problem = fieldProblem(err, 'currentPassword');
+      if (!problem) throw err;
+      setError(problem);
       return false;
     }
     await logout();
@@ -59,17 +104,18 @@ function DeleteAccountDialog({ user, onClose }: { user: User; onClose: () => voi
   return (
     <FormDialog
       title={TITLE}
-      description="This can’t be undone. Export your records first if you want to keep them."
+      description="This can’t be undone."
       submitLabel="Delete account"
       busyLabel="Deleting…"
       danger
-      canSubmit={plan.families.length === 0 || typed.trim() === user.username}
+      canSubmit={!losesRecords || typed.trim() === user.username}
       failed="Could not delete your account"
       onSubmit={remove}
       onClose={onClose}
     >
       <DeletionPlan plan={plan} own />
-      {plan.families.length > 0 && (
+      {exportFirst}
+      {losesRecords && (
         <FormField
           label={`Type “${user.username}” to confirm`}
           type="text"

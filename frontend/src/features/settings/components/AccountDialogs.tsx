@@ -8,7 +8,7 @@ import PasswordField from '@shared/components/PasswordField';
 import UserAvatar from '@shared/components/UserAvatar';
 import type { Notify } from '@shared/hooks';
 import { usePhotoCrop } from '@shared/hooks/usePhotoCrop';
-import { accountApi, ApiClientError, authApi } from '@lib/api';
+import { accountApi, authApi } from '@lib/api';
 import { fieldProblem } from '@lib/problems';
 import { PASSWORD_HINT, passwordProblem } from '@lib/validation';
 import type { SsoProvider, User } from '@shared/types/api';
@@ -19,8 +19,7 @@ interface DialogProps {
   onClose: () => void;
 }
 
-const isWrongPassword = (err: unknown) => err instanceof ApiClientError && err.field === 'currentPassword';
-const WRONG_PASSWORD = 'That password is not right';
+const wrongPassword = (err: unknown) => fieldProblem(err, 'currentPassword');
 
 export function PhotoDialog({ user, notify, onClose }: DialogProps & { user: User }) {
   const { checkAuth } = useAuth();
@@ -116,7 +115,7 @@ export function ProfileDialog({ user, notify, onClose }: DialogProps & { user: U
       const found = {
         username: fieldProblem(err, 'username'),
         email: fieldProblem(err, 'email'),
-        password: isWrongPassword(err) ? WRONG_PASSWORD : undefined,
+        password: wrongPassword(err),
       };
       setErrors(found);
       if (Object.values(found).some(Boolean)) return false;
@@ -184,8 +183,8 @@ export function PasswordDialog({ notify, onClose }: DialogProps) {
     try {
       await updatePassword(current, next);
     } catch (err) {
-      if (!isWrongPassword(err)) throw err;
-      setErrors({ current: WRONG_PASSWORD });
+      if (!wrongPassword(err)) throw err;
+      setErrors({ current: wrongPassword(err) });
       return false;
     }
     notify('Password changed. Other devices were signed out.');
@@ -230,11 +229,9 @@ export function PasswordDialog({ notify, onClose }: DialogProps) {
 
 export function ConnectDialog({
   providers,
-  hasPassword,
   onClose,
 }: {
   providers: SsoProvider[];
-  hasPassword: boolean;
   onClose: () => void;
 }) {
   const [provider, setProvider] = useState(providers[0].name);
@@ -243,16 +240,16 @@ export function ConnectDialog({
 
   const connect = async () => {
     setError(undefined);
-    if (hasPassword && !password) {
+    if (!password) {
       setError('Enter your current password');
       return false;
     }
     try {
-      const { data } = await authApi.connectSso(provider, hasPassword ? password : undefined);
+      const { data } = await authApi.connectSso(provider, password);
       window.location.assign(data.url);
     } catch (err) {
-      if (!isWrongPassword(err)) throw err;
-      setError(WRONG_PASSWORD);
+      if (!wrongPassword(err)) throw err;
+      setError(wrongPassword(err));
       return false;
     }
   };
@@ -276,17 +273,13 @@ export function ConnectDialog({
           options={providers.map((p) => ({ value: p.name, label: p.displayName }))}
         />
       )}
-      {hasPassword ? (
-        <PasswordField
-          label="Current password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          error={error}
-          autoComplete="current-password"
-        />
-      ) : (
-        <p>Press Connect to go on.</p>
-      )}
+      <PasswordField
+        label="Current password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        error={error}
+        autoComplete="current-password"
+      />
     </FormDialog>
   );
 }
@@ -305,8 +298,8 @@ export function DisconnectDialog({ provider, notify, onClose }: DialogProps & { 
     try {
       await authApi.disconnectSso(password);
     } catch (err) {
-      if (!isWrongPassword(err)) throw err;
-      setError(WRONG_PASSWORD);
+      if (!wrongPassword(err)) throw err;
+      setError(wrongPassword(err));
       return false;
     }
     await checkAuth();

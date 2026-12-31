@@ -99,9 +99,11 @@ function AccountTab() {
             ? onlyWayIn
               ? `You sign in with ${user.sso.displayName}. It is the only way into your account, so it can’t be disconnected.`
               : `You can sign in with ${user.sso.displayName}`
-            : providers.length > 0
-              ? `Sign in with ${providers.map((p) => p.displayName).join(' or ')} as well as your password`
-              : 'This server has no sign-in service set up'
+            : providers.length === 0
+              ? 'This server has no sign-in service set up'
+              : hasPassword
+                ? `Sign in with ${providers.map((p) => p.displayName).join(' or ')} as well as your password`
+                : 'To connect it, first have an administrator set a password for you'
         }
       >
         {user.sso
@@ -110,7 +112,8 @@ function AccountTab() {
                 Disconnect
               </Button>
             )
-          : providers.length > 0 && (
+          : providers.length > 0 &&
+            hasPassword && (
               <Button variant="secondary" onClick={() => setEditing('connect')}>
                 Connect
               </Button>
@@ -133,7 +136,7 @@ function AccountTab() {
       {editing === 'photo' && <PhotoDialog user={user} notify={notify} onClose={close} />}
       {editing === 'profile' && <ProfileDialog user={user} notify={notify} onClose={close} />}
       {editing === 'password' && <PasswordDialog notify={notify} onClose={close} />}
-      {editing === 'connect' && <ConnectDialog providers={providers} hasPassword={hasPassword} onClose={close} />}
+      {editing === 'connect' && <ConnectDialog providers={providers} onClose={close} />}
       {editing === 'disconnect' && user.sso && (
         <DisconnectDialog provider={user.sso.displayName} notify={notify} onClose={close} />
       )}

@@ -24,7 +24,7 @@ interface AdminUserDialogProps {
   onClose: () => void;
 }
 
-const FIELDS = ['username', 'display_name', 'email', 'password'] as const;
+const FIELDS = ['username', 'display_name', 'email', 'password', 'currentPassword'] as const;
 
 function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogProps) {
   const { user: me, checkAuth } = useAuth();
@@ -34,12 +34,19 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
     username: user?.username ?? '',
     email: user?.email ?? '',
     password: '',
+    currentPassword: '',
     is_instance_admin: user?.is_instance_admin ?? false,
     disabled: user?.disabled ?? false,
   }));
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Partial<Record<(typeof FIELDS)[number], string>>>({});
   const [deleting, setDeleting] = useState(false);
+
+  // Your own sign-in asks for the same here as in Settings
+  const needsPassword =
+    isMe &&
+    user.has_password &&
+    (form.username.trim() !== initial.username || form.email.trim() !== initial.email || form.password !== '');
 
   const text = (key: (typeof FIELDS)[number]) => ({
     value: form[key],
@@ -52,12 +59,20 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
     const problems = {
       username: form.username.trim().length < 2 ? 'Use at least 2 characters' : undefined,
       password: form.password || !user ? passwordProblem(form.password) : undefined,
+      currentPassword: needsPassword && !form.currentPassword ? 'Enter your current password' : undefined,
     };
     setErrors(problems);
-    if (problems.username || problems.password) return false;
-    const { password, disabled, ...shared } = form;
+    if (Object.values(problems).some(Boolean)) return false;
+    const { password, disabled, currentPassword, ...shared } = form;
     try {
-      if (user) await adminUsersApi.update(user.id, { ...shared, disabled, password: password || undefined });
+      if (user) {
+        await adminUsersApi.update(user.id, {
+          ...shared,
+          disabled,
+          password: password || undefined,
+          currentPassword: needsPassword ? currentPassword : undefined,
+        });
+      }
       else await adminUsersApi.create({ ...shared, password });
     } catch (err) {
       const found = Object.fromEntries(FIELDS.map((field) => [field, fieldProblem(err, field)]));
@@ -98,18 +113,33 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
         <FormField label="Name" type="text" {...text('display_name')} />
         <FormField label="Username" type="text" autoCapitalize="off" hint="They sign in with it" {...text('username')} />
         <FormField label="Email (optional)" type="email" {...text('email')} />
-        <PasswordField
-          label={user ? 'New password' : 'Password'}
-          hint={
-            !user
-              ? PASSWORD_HINT
-              : user.has_password
-                ? `Leave blank to keep the one they have. ${PASSWORD_HINT}.`
-                : `They only use single sign-on now. ${PASSWORD_HINT}.`
-          }
-          {...text('password')}
-          autoComplete="new-password"
-        />
+        {isMe && !user.has_password ? (
+          <p>
+            You sign in with single sign-on and have no password. Another administrator can set one for you, or run the
+            reset-password command on the server.
+          </p>
+        ) : (
+          <PasswordField
+            label={user ? 'New password' : 'Password'}
+            hint={
+              !user
+                ? PASSWORD_HINT
+                : user.has_password
+                  ? `Leave blank to keep the one they have. ${PASSWORD_HINT}.`
+                  : `They only use single sign-on now. ${PASSWORD_HINT}.`
+            }
+            {...text('password')}
+            autoComplete="new-password"
+          />
+        )}
+        {needsPassword && (
+          <PasswordField
+            label="Current password"
+            hint="Needed to change your own username, email or password"
+            {...text('currentPassword')}
+            autoComplete="current-password"
+          />
+        )}
         <div>
           <SettingRow title="Instance admin" detail="Can manage users, sign-in and logs">
             <Switch
@@ -119,7 +149,7 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
             />
           </SettingRow>
           {user && !isMe && (
-            <SettingRow title="Disabled" detail="They are signed out and can’t sign in. Everything they have stays.">
+            <SettingRow title="Disabled" detail="They are signed out and can’t sign in. Their unused invites stop working. Everything else stays.">
               <Switch
                 checked={form.disabled}
                 onCheckedChange={(disabled) => setForm((f) => ({ ...f, disabled }))}
@@ -167,6 +197,7 @@ function DeleteUser({ user, onClose, onDeleted }: { user: AdminUser; onClose: ()
       <EditorState title={title} onClose={onClose} loading={!failed} error={failed} onRetry={() => setAttempt((n) => n + 1)} />
     );
   }
+  const losesRecords = plan.families.length > 0 || plan.ownRecord;
   return (
     <ConfirmDialog
       title={title}
@@ -174,7 +205,7 @@ function DeleteUser({ user, onClose, onDeleted }: { user: AdminUser; onClose: ()
       busyLabel="Deleting…"
       danger
       failed="Could not delete them"
-      phrase={plan.families.length > 0 ? user.username : undefined}
+      phrase={losesRecords ? user.username : undefined}
       onCancel={onClose}
       onConfirm={async () => {
         await adminUsersApi.remove(user.id);
@@ -182,6 +213,9 @@ function DeleteUser({ user, onClose, onDeleted }: { user: AdminUser; onClose: ()
       }}
     >
       <DeletionPlan plan={plan} own={false} />
+      {losesRecords && (
+        <p>You can’t export these records for them. Ask them to do it first, in Settings under Your data.</p>
+      )}
       <p>
         This can’t be undone. {!user.disabled && 'To only keep them out, turn on Disabled instead: that keeps everything.'}
       </p>

@@ -15,7 +15,7 @@ export const accountApi = {
   removePhoto: () => request<void>('/api/me/avatar', { method: 'DELETE' }),
 
   getDeletion: () => request<Deletion>('/api/me/deletion'),
-  /** An account without a password leaves it out. */
+  /** An account without a password leaves it out, and signs in again first. */
   deleteAccount: (currentPassword?: string) => request<void>('/api/me', json('DELETE', { currentPassword })),
 
   completeOnboarding: () =>

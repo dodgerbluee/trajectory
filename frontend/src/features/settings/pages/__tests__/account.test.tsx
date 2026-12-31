@@ -12,6 +12,7 @@ const { user, checkAuth, logout } = vi.hoisted(() => ({
   checkAuth: vi.fn(async () => {}),
   logout: vi.fn(async () => {}),
 }));
+vi.mock('@/contexts/FamilyPermissionsContext', () => ({ useFamilyPermissions: () => ({ canEdit: false }) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user, checkAuth, logout, updatePassword: vi.fn() }),
 }));
@@ -41,6 +42,7 @@ beforeEach(() => {
     displayName: null,
     avatar: null,
     hasPassword: true,
+    hasSelfRecord: false,
     sso: null,
   });
 });
@@ -111,4 +113,54 @@ it('shows what deleting the account takes along, and wants the username typed', 
   await actor.click(button);
   await waitFor(() => expect(logout).toHaveBeenCalled());
   expect(sentTo(calls, 'DELETE /api/me')).toEqual([{ currentPassword: 'secret' }]);
+});
+
+const openData = (url = '/settings/data') =>
+  openFormPage(
+    '/settings/data',
+    url,
+    <Theme>
+      <DataTab />
+    </Theme>
+  );
+const nothing = { families: [], handedOver: [], stuck: [], ownRecord: false };
+
+it('offers an export and wants the username typed when only their own record goes', async () => {
+  Object.assign(user, { hasSelfRecord: true });
+  const actor = userEvent.setup();
+  server({ 'GET /api/me/deletion': () => ok({ ...nothing, ownRecord: true }) });
+  openData();
+  await actor.click(screen.getByRole('button', { name: 'Delete account' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete your account?' });
+  expect(await within(dialog).findByRole('button', { name: 'Export records first' })).toBeEnabled();
+  expect(within(dialog).getByRole('button', { name: 'Delete account' })).toBeDisabled();
+  await actor.type(within(dialog).getByLabelText(/to confirm/), 'jordan');
+  expect(within(dialog).getByRole('button', { name: 'Delete account' })).toBeEnabled();
+});
+
+it('has someone without a password sign in again before deleting', async () => {
+  Object.assign(user, { hasPassword: false, sso: { name: 'home', displayName: 'Home login' } });
+  const actor = userEvent.setup();
+  const calls = server({
+    'GET /api/me/deletion': () => ok(nothing),
+    'POST /api/auth/oauth/confirm': () => fail(502, 'The sign-in service cannot be reached. Try again later.'),
+    'DELETE /api/me': () => new Response(null, { status: 204 }),
+  });
+  openData();
+  await actor.click(screen.getByRole('button', { name: 'Delete account' }));
+  await actor.click(await screen.findByRole('button', { name: 'Sign in again' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('cannot be reached');
+  expect(sentTo(calls, 'DELETE /api/me')).toEqual([]);
+});
+
+it('goes on with deleting after that, and says when it was someone else', async () => {
+  Object.assign(user, { hasPassword: false });
+  const actor = userEvent.setup();
+  server({ 'GET /api/me/deletion': () => ok(nothing), 'DELETE /api/me': () => new Response(null, { status: 204 }) });
+  const router = openData('/settings/data?sso=confirmed');
+  await screen.findByRole('dialog', { name: 'Delete your account?' });
+  await actor.click(await screen.findByRole('button', { name: 'Delete account' }));
+  await waitFor(() => expect(logout).toHaveBeenCalled());
+  await router.navigate('/settings/data?sso=used');
+  expect(await screen.findByText(/not the login this account belongs to/)).toBeInTheDocument();
 });
