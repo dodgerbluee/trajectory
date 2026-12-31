@@ -1,18 +1,12 @@
 import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
-import { createMemoryRouter, Link, RouterProvider } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 
-/** Opens `page` at `url`, beside a link away from it. */
+/** Opens `page` at `url`. Any other address shows another page. */
 export function openFormPage(path: string, url: string, page: ReactNode) {
-  const element = (
-    <>
-      {page}
-      <Link to="/elsewhere">Elsewhere</Link>
-    </>
-  );
   const router = createMemoryRouter(
     [
-      { path, element },
+      { path, element: page },
       { path: '*', element: <p>Another page</p> },
     ],
     { initialEntries: [url] }

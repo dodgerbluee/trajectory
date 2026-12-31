@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import FormDialog from '@shared/components/FormDialog';
 import FormField from '@shared/components/FormField';
-import SavePanel from '@shared/components/SavePanel';
 import MeasureField from '@shared/components/MeasureField';
 import UnitField from '@shared/components/UnitField';
 import { todayKey, totalPounds } from '@lib/health';
@@ -10,34 +10,36 @@ import PersonFields from './PersonFields';
 import styles from '@shared/styles/form.module.css';
 
 interface PersonFormProps {
+  title: string;
   form: ReturnType<typeof usePersonFormState>;
   avatar?: string | null;
   saveLabel: string;
-  saving: boolean;
-  /** Called once the fields are valid. */
-  onSave: (photo: File | null) => void;
+  /** Called once the fields are valid. Saves and leaves. */
+  onSave: (photo: File | null) => Promise<void>;
   onCancel: () => void;
 }
 
 const toText = (value: number | null) => (value == null ? '' : String(value));
 const toNumber = (text: string) => (text === '' ? null : Number(text));
 
-function PersonForm({ form, avatar, saveLabel, saving, onSave, onCancel }: PersonFormProps) {
-  const { formData, updateField, errors, validate } = form;
+function PersonForm({ title, form, avatar, saveLabel, onSave, onCancel }: PersonFormProps) {
+  const { formData, updateField, validate } = form;
   const [initial] = useState(formData);
   const [photo, setPhoto] = useState<File | null>(null);
-  const hasErrors = Object.values(errors).some(Boolean);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (validate()) onSave(photo);
-  };
 
   return (
-    <form onSubmit={submit} className={styles.layout} noValidate>
+    <FormDialog
+      title={title}
+      size="regular"
+      dirty={photo !== null || JSON.stringify(formData) !== JSON.stringify(initial)}
+      submitLabel={saveLabel}
+      failed="Could not save the changes"
+      onSubmit={() => validate() && onSave(photo)}
+      onClose={onCancel}
+    >
       <div className={styles.main}>
         <section className={styles.section}>
-          <PersonFields form={form} avatar={avatar} photo={photo} onPhoto={setPhoto} disabled={saving} />
+          <PersonFields form={form} avatar={avatar} photo={photo} onPhoto={setPhoto} />
         </section>
         <section className={`${styles.section} ${styles.divided}`}>
           <h2>At birth</h2>
@@ -51,7 +53,6 @@ function PersonForm({ form, avatar, saveLabel, saving, onSave, onCancel }: Perso
                   updateField('birth_weight', toText(v));
                   updateField('birth_weight_ounces', '');
                 }}
-                disabled={saving}
               />
             ) : (
               <>
@@ -60,7 +61,6 @@ function PersonForm({ form, avatar, saveLabel, saving, onSave, onCancel }: Perso
                   unit="lb"
                   value={toNumber(formData.birth_weight)}
                   onChange={(v) => updateField('birth_weight', toText(v))}
-                  disabled={saving}
                 />
                 <UnitField
                   label="Ounces"
@@ -69,7 +69,6 @@ function PersonForm({ form, avatar, saveLabel, saving, onSave, onCancel }: Perso
                   max={15}
                   value={toNumber(formData.birth_weight_ounces)}
                   onChange={(v) => updateField('birth_weight_ounces', toText(v))}
-                  disabled={saving}
                 />
               </>
             )}
@@ -78,7 +77,6 @@ function PersonForm({ form, avatar, saveLabel, saving, onSave, onCancel }: Perso
               measure="length"
               value={toNumber(formData.birth_height)}
               onChange={(v) => updateField('birth_height', toText(v))}
-              disabled={saving}
             />
             <FormField
               label="Due date"
@@ -86,7 +84,6 @@ function PersonForm({ form, avatar, saveLabel, saving, onSave, onCancel }: Perso
               value={formData.due_date}
               max={todayKey()}
               onChange={(e) => updateField('due_date', e.target.value)}
-              disabled={saving}
             />
           </div>
         </section>
@@ -99,18 +96,10 @@ function PersonForm({ form, avatar, saveLabel, saving, onSave, onCancel }: Perso
             rows={4}
             value={formData.notes}
             onChange={(e) => updateField('notes', e.target.value)}
-            disabled={saving}
           />
         </section>
       </div>
-      <SavePanel
-        label={saveLabel}
-        changed={photo !== null || JSON.stringify(formData) !== JSON.stringify(initial)}
-        saving={saving}
-        onCancel={onCancel}
-        problem={hasErrors ? 'Fix the fields marked in red.' : null}
-      />
-    </form>
+    </FormDialog>
   );
 }
 

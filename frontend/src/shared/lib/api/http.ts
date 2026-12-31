@@ -140,7 +140,7 @@ export async function requestFile(path: string): Promise<{ blob: Blob; headers: 
   return { blob: await response.blob(), headers: response.headers };
 }
 
-export function json(method: 'POST' | 'PUT' | 'PATCH', body: unknown): RequestInit {
+export function json(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body: unknown): RequestInit {
   return { method, body: JSON.stringify(body) };
 }
 

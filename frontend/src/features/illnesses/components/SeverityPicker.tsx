@@ -4,11 +4,10 @@ import styles from './SeverityPicker.module.css';
 interface SeverityPickerProps {
   value: number | null;
   onChange: (value: number | null) => void;
-  disabled?: boolean;
 }
 
 /** 1 to 10. Pressing the current number clears it. */
-function SeverityPicker({ value, onChange, disabled }: SeverityPickerProps) {
+function SeverityPicker({ value, onChange }: SeverityPickerProps) {
   return (
     <div>
       <div className={styles.head}>
@@ -27,7 +26,6 @@ function SeverityPicker({ value, onChange, disabled }: SeverityPickerProps) {
             aria-pressed={n === value}
             aria-label={`${n}, ${severityLabel(n).toLowerCase()}`}
             data-filled={(value != null && n <= value) || undefined}
-            disabled={disabled}
             onClick={() => onChange(n === value ? null : n)}
           >
             {n}

@@ -49,14 +49,14 @@ describe('guided setup', () => {
     const user = userEvent.setup();
     const router = open();
     await user.click(screen.getByRole('button', { name: 'Get started' }));
-    expect(screen.getByRole('dialog', { name: 'Open Family' })).toHaveFocus();
+    expect(screen.getByRole('dialog', { name: 'Open Settings' })).toHaveFocus();
 
     await user.click(screen.getByRole('link', { name: 'Sam' }));
     expect(await screen.findByRole('dialog', { name: 'Create a family' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
-    expect(await screen.findByRole('dialog', { name: 'Open Family' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Open Settings' })).toBeInTheDocument();
   });
 
   it('keeps Tab between the card and what it points at', async () => {

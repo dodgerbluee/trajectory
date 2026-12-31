@@ -9,7 +9,7 @@ let saved: VisitDraft;
 function Form({ given }: { given: string[] }) {
   const [draft, setDraft] = useState<VisitDraft>({ ...emptyDraft('wellness', '2024-05-01'), vaccines_administered: given });
   saved = draft;
-  return <VaccinesSection person={null} draft={draft} set={(p) => setDraft({ ...draft, ...p })} disabled={false} adult={false} />;
+  return <VaccinesSection person={null} draft={draft} set={(p) => setDraft({ ...draft, ...p })} adult={false} />;
 }
 
 it('takes any vaccine, and keeps ones saved before the list changed', async () => {

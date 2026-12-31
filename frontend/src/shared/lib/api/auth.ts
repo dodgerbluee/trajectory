@@ -18,7 +18,7 @@ export interface RegisterInput {
   inviteToken?: string;
 }
 
-/** Signing in and up, and the account's own username and password. */
+/** Signing in and up, and the account's own details. */
 export const authApi = {
   login: (username: string, password: string) =>
     requestPublic<Session>('/api/auth/login', json('POST', { username, password })),
@@ -41,8 +41,18 @@ export const authApi = {
     requestPublic<Session>('/api/auth/oauth/link', json('POST', { linkToken, password })),
 
   getMe: () => request<User>('/api/auth/me'),
-  updateUsername: (newUsername: string, currentPassword: string) =>
-    request<void>('/api/auth/update-username', json('PUT', { newUsername, currentPassword })),
+  /** The password is only needed to change the username or email. */
+  updateProfile: (input: { username: string; displayName: string; email: string; currentPassword?: string }) =>
+    request<User>('/api/auth/profile', json('PUT', input)),
+  /** When this device is signed out if nobody uses it. */
+  getSession: () => request<{ expiresAt: string | null }>('/api/auth/session'),
+
+  /** Gives the provider's page to go to. It comes back to Settings. */
+  connectSso: (provider: string, currentPassword?: string) =>
+    request<{ url: string }>('/api/auth/oauth/connect', json('POST', { provider, currentPassword })),
+  disconnectSso: (currentPassword: string) =>
+    request<void>('/api/auth/oauth/connection', json('DELETE', { currentPassword })),
+
   /** Signs out every other session. The refresh token says which one this is. */
   updatePassword: (currentPassword: string, newPassword: string) =>
     request<void>('/api/auth/update-password', () =>

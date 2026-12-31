@@ -23,7 +23,7 @@
 
 .cutout {
   border-radius: var(--radius-lg);
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 9999px var(--color-spotlight);
 }
 
 .actions {
@@ -42,7 +42,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--spacing-lg);
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--color-scrim);
 }
 
 .welcome {

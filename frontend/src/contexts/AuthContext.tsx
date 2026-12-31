@@ -23,7 +23,6 @@ interface AuthContextType {
   register: (input: RegisterInput) => Promise<string | null>;
   /** Fetches the user's details again. Keeps the ones we have if the server can't be reached. */
   checkAuth: () => Promise<void>;
-  updateUsername: (newUsername: string, currentPassword: string) => Promise<void>;
   updatePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   setSession: (user: User, accessToken: string, refreshToken: string) => Promise<void>;
 }
@@ -79,10 +78,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       register,
       checkAuth,
-      updateUsername: async (newUsername, currentPassword) => {
-        await authApi.updateUsername(newUsername, currentPassword);
-        await checkAuth();
-      },
       updatePassword: async (currentPassword, newPassword) => {
         await authApi.updatePassword(currentPassword, newPassword);
       },

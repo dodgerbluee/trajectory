@@ -13,6 +13,10 @@
 }
 
 .title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs) var(--spacing-sm);
   font-size: var(--font-size-touch);
   font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
@@ -21,4 +25,13 @@
 .detail {
   font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+  max-width: 100%;
 }

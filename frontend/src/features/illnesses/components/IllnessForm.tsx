@@ -1,8 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useHealthData } from '@/contexts/HealthDataContext';
+import FormDialog from '@shared/components/FormDialog';
 import FormField from '@shared/components/FormField';
-import SavePanel from '@shared/components/SavePanel';
 import { formatDay, todayKey, visitTitle } from '@lib/health';
+import { FormProblem } from '@lib/problems';
 import type { Illness, IllnessType } from '@shared/types/api';
 import { temperatureProblem } from '@features/visits/visit-form/model';
 import IllnessFields from './IllnessFields';
@@ -21,20 +22,21 @@ export interface IllnessPayload {
 }
 
 interface IllnessFormProps {
+  title: string;
+  description?: string;
   /** Whose illness. Null until picked. */
   personId: number | null;
   illness?: Illness;
   saveLabel: string;
-  saving: boolean;
-  onSave: (payload: IllnessPayload) => void;
+  /** Saves and leaves. What it throws is shown in the form. */
+  onSave: (payload: IllnessPayload) => Promise<void>;
   onCancel: () => void;
   /** Above the illness itself. */
   intro?: ReactNode;
 }
 
-function IllnessForm({ personId, illness, saveLabel, saving, onSave, onCancel, intro }: IllnessFormProps) {
+function IllnessForm({ title, description, personId, illness, saveLabel, onSave, onCancel, intro }: IllnessFormProps) {
   const { visits } = useHealthData();
-  const [problem, setProblem] = useState<string | null>(null);
   const [initial] = useState<IllnessPayload>(() => ({
     illness_types: illness?.illness_types ?? [],
     start_date: illness?.start_date.split('T')[0] ?? todayKey(),
@@ -46,10 +48,7 @@ function IllnessForm({ personId, illness, saveLabel, saving, onSave, onCancel, i
     notes: illness?.notes ?? null,
   }));
   const [value, setValue] = useState(initial);
-  const set = (patch: Partial<IllnessPayload>) => {
-    setProblem(null);
-    setValue((v) => ({ ...v, ...patch }));
-  };
+  const set = (patch: Partial<IllnessPayload>) => setValue((v) => ({ ...v, ...patch }));
 
   const linkable = visits.filter(
     (v) => v.person_id === personId && (v.visit_type === 'sick' || v.id === illness?.visit_id)
@@ -57,9 +56,8 @@ function IllnessForm({ personId, illness, saveLabel, saving, onSave, onCancel, i
   // Picking someone else drops a link to the first person's visit
   const visitId = linkable.some((v) => v.id === value.visit_id) ? value.visit_id : null;
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const found = !personId
+  const submit = async () => {
+    const problem = !personId
       ? 'Pick who was sick.'
       : value.illness_types.length === 0
         ? 'Pick at least one illness.'
@@ -68,12 +66,21 @@ function IllnessForm({ personId, illness, saveLabel, saving, onSave, onCancel, i
           : value.end_date && value.end_date < value.start_date
             ? 'It can’t end before it started.'
             : temperatureProblem(value.temperature);
-    setProblem(found);
-    if (!found) onSave({ ...value, visit_id: visitId });
+    if (problem) throw new FormProblem(problem);
+    await onSave({ ...value, visit_id: visitId });
   };
 
   return (
-    <form onSubmit={submit} className={styles.layout} noValidate>
+    <FormDialog
+      title={title}
+      description={description}
+      size="regular"
+      dirty={JSON.stringify(value) !== JSON.stringify(initial)}
+      submitLabel={saveLabel}
+      failed="Could not save the illness"
+      onSubmit={submit}
+      onClose={onCancel}
+    >
       <div className={styles.main}>
         {intro}
         <section className={`${styles.section} ${intro ? styles.divided : ''}`}>
@@ -95,9 +102,8 @@ function IllnessForm({ personId, illness, saveLabel, saving, onSave, onCancel, i
               })
             }
             maxStart={todayKey()}
-            disabled={saving}
           >
-            <SeverityPicker value={value.severity} onChange={(severity) => set({ severity })} disabled={saving} />
+            <SeverityPicker value={value.severity} onChange={(severity) => set({ severity })} />
           </IllnessFields>
         </section>
         <section className={`${styles.section} ${styles.divided}`}>
@@ -107,7 +113,6 @@ function IllnessForm({ personId, illness, saveLabel, saving, onSave, onCancel, i
               type="select"
               value={visitId?.toString() ?? ''}
               onChange={(e) => set({ visit_id: e.target.value ? Number(e.target.value) : null })}
-              disabled={saving}
               options={[
                 { value: '', label: 'None' },
                 ...linkable.map((v) => ({
@@ -123,12 +128,10 @@ function IllnessForm({ personId, illness, saveLabel, saving, onSave, onCancel, i
             rows={4}
             value={value.notes ?? ''}
             onChange={(e) => set({ notes: e.target.value || null })}
-            disabled={saving}
           />
         </section>
       </div>
-      <SavePanel label={saveLabel} changed={JSON.stringify(value) !== JSON.stringify(initial)} saving={saving} onCancel={onCancel} problem={problem} />
-    </form>
+    </FormDialog>
   );
 }
 

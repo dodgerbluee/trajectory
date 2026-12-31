@@ -22,8 +22,19 @@
   display: grid;
   grid-template-columns: minmax(88px, max-content) 64px minmax(0, 1fr);
   gap: var(--spacing-xs) var(--spacing-md);
-  padding: 0.5rem 0;
+  width: 100%;
+  padding: 0.625rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: var(--font-size-sm);
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.entry:hover {
+  background-color: var(--color-surface-hover);
 }
 
 .entry time,
@@ -47,11 +58,10 @@
 }
 
 .details {
-  grid-column: 1 / -1;
   margin: 0;
   padding: var(--spacing-sm) var(--spacing-sm-plus);
   border-radius: var(--radius-md);
-  font-size: 0.75rem;
+  font-size: var(--font-size-sm-tight);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--color-text-secondary);

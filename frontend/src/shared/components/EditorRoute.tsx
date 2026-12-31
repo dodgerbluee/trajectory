@@ -1,28 +1,14 @@
 import { Outlet } from 'react-router-dom';
 import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
-import ui from '../styles/ui.module.css';
-import { LinkButton } from './Button';
-import PageHeader from './PageHeader';
+import { useLeaveForm } from '../hooks/useLeaveForm';
+import { EditorState } from './EditorNotice';
 
-/** Around pages that add or change records. The server refuses read-only members too; this says so before they fill in a form. */
+/** Around the forms that add or change records. The server refuses read-only members too; this says so before they fill one in. */
 function EditorRoute() {
   const { canEdit } = useFamilyPermissions();
-  return canEdit ? <Outlet /> : <ViewOnly />;
-}
-
-/** For pages that change one record, when it is in a family they can only view. */
-export function ViewOnly() {
-  return (
-    <div className={ui.page}>
-      <PageHeader
-        title="You can only view records"
-        subtitle="To add or change them, ask the family’s owner or a parent to give you the Parent role."
-      />
-      <div>
-        <LinkButton to="/">Go home</LinkButton>
-      </div>
-    </div>
-  );
+  const leave = useLeaveForm('/');
+  if (canEdit) return <Outlet />;
+  return <EditorState title="You can only view records" onClose={leave} loading={false} error={null} onRetry={leave} />;
 }
 
 export default EditorRoute;

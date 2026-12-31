@@ -19,12 +19,11 @@ export interface SectionProps {
   person: Person | null;
   draft: VisitDraft;
   set: (patch: Partial<VisitDraft>) => void;
-  disabled: boolean;
   /** Adults aren't on growth charts, so they get no percentiles. */
   adult: boolean;
 }
 
-export function MeasurementsSection({ person, draft, set, disabled, adult }: SectionProps) {
+export function MeasurementsSection({ person, draft, set, adult }: SectionProps) {
   const metric = getUnits() === 'metric';
   // Left blank, these are worked out from the rest
   const growth =
@@ -51,12 +50,11 @@ export function MeasurementsSection({ person, draft, set, disabled, adult }: Sec
         placeholder={value == null ? undefined : `${formatPercentile(value)} (auto)`}
         value={draft[field]}
         onChange={(v) => set({ [field]: v })}
-        disabled={disabled}
       />
     );
   return (
     <div className={form.fields}>
-      <MeasureField label="Height" measure="length" value={draft.height_value} onChange={(v) => set({ height_value: v })} disabled={disabled} />
+      <MeasureField label="Height" measure="length" value={draft.height_value} onChange={(v) => set({ height_value: v })} />
       {percentile('height_percentile', 'Height', growth?.heightPercentile)}
       {metric ? (
         <MeasureField
@@ -64,11 +62,10 @@ export function MeasurementsSection({ person, draft, set, disabled, adult }: Sec
           measure="weight"
           value={totalPounds(draft.weight_value, draft.weight_ounces)}
           onChange={(v) => set({ weight_value: v, weight_ounces: null })}
-          disabled={disabled}
         />
       ) : (
         <div className={adult ? undefined : styles.pair}>
-          <UnitField label="Weight" unit="lb" value={draft.weight_value} onChange={(v) => set({ weight_value: v })} disabled={disabled} />
+          <UnitField label="Weight" unit="lb" value={draft.weight_value} onChange={(v) => set({ weight_value: v })} />
           {!adult && (
             <UnitField
               label="Ounces"
@@ -77,13 +74,12 @@ export function MeasurementsSection({ person, draft, set, disabled, adult }: Sec
               max={15}
               value={draft.weight_ounces}
               onChange={(v) => set({ weight_ounces: v })}
-              disabled={disabled}
             />
           )}
         </div>
       )}
       {percentile('weight_percentile', 'Weight', growth?.weightPercentile)}
-      <UnitField label="BMI" placeholder={growth?.bmi == null ? undefined : `${growth.bmi} (auto)`} value={draft.bmi_value} onChange={(v) => set({ bmi_value: v })} disabled={disabled} />
+      <UnitField label="BMI" placeholder={growth?.bmi == null ? undefined : `${growth.bmi} (auto)`} value={draft.bmi_value} onChange={(v) => set({ bmi_value: v })} />
       {percentile('bmi_percentile', 'BMI', growth?.bmiPercentile)}
       {!adult && (
         <MeasureField
@@ -91,7 +87,6 @@ export function MeasurementsSection({ person, draft, set, disabled, adult }: Sec
           measure="length"
           value={draft.head_circumference_value}
           onChange={(v) => set({ head_circumference_value: v })}
-          disabled={disabled}
         />
       )}
       {percentile('head_circumference_percentile', 'Head size', growth?.headPercentile)}
@@ -101,14 +96,13 @@ export function MeasurementsSection({ person, draft, set, disabled, adult }: Sec
         placeholder="100/65"
         value={draft.blood_pressure ?? ''}
         onChange={(e) => set({ blood_pressure: e.target.value || null })}
-        disabled={disabled}
       />
-      <UnitField label="Heart rate" unit="bpm" step={1} max={250} value={draft.heart_rate} onChange={(v) => set({ heart_rate: v })} disabled={disabled} />
+      <UnitField label="Heart rate" unit="bpm" step={1} max={250} value={draft.heart_rate} onChange={(v) => set({ heart_rate: v })} />
     </div>
   );
 }
 
-export function IllnessSection({ draft, set, disabled }: SectionProps) {
+export function IllnessSection({ draft, set }: SectionProps) {
   return (
     <IllnessFields
       value={{
@@ -128,12 +122,11 @@ export function IllnessSection({ draft, set, disabled }: SectionProps) {
         })
       }
       maxStart={draft.visit_date || undefined}
-      disabled={disabled}
     />
   );
 }
 
-export function InjurySection({ draft, set, disabled }: SectionProps) {
+export function InjurySection({ draft, set }: SectionProps) {
   return (
     <div className={form.fields}>
       <FormField
@@ -142,7 +135,6 @@ export function InjurySection({ draft, set, disabled }: SectionProps) {
         placeholder="Sprain, cut, burn"
         value={draft.injury_type ?? ''}
         onChange={(e) => set({ injury_type: e.target.value || null })}
-        disabled={disabled}
       />
       <FormField
         label="Where on the body"
@@ -150,7 +142,6 @@ export function InjurySection({ draft, set, disabled }: SectionProps) {
         placeholder="Left ankle"
         value={draft.injury_location ?? ''}
         onChange={(e) => set({ injury_location: e.target.value || null })}
-        disabled={disabled}
       />
       <div className={form.wide}>
         <FormField
@@ -159,7 +150,6 @@ export function InjurySection({ draft, set, disabled }: SectionProps) {
           placeholder="Splint and rest"
           value={draft.treatment ?? ''}
           onChange={(e) => set({ treatment: e.target.value || null })}
-          disabled={disabled}
         />
       </div>
     </div>
@@ -168,7 +158,7 @@ export function InjurySection({ draft, set, disabled }: SectionProps) {
 
 const NO_REFRACTION: EyeRefraction = { sphere: null, cylinder: null, axis: null };
 
-export function VisionSection({ draft, set, disabled }: SectionProps) {
+export function VisionSection({ draft, set }: SectionProps) {
   const refraction = draft.vision_refraction ?? { od: NO_REFRACTION, os: NO_REFRACTION };
   return (
     <>
@@ -184,9 +174,9 @@ export function VisionSection({ draft, set, disabled }: SectionProps) {
         return (
           <div key={side} role="group" aria-label={name} className={styles.eye}>
             <span className={styles.eyeName}>{name}</span>
-            <UnitField label="Sphere" step={0.25} min={-30} max={30} inputMode="text" value={eye.sphere} onChange={(sphere) => setEye({ sphere })} disabled={disabled} />
-            <UnitField label="Cylinder" step={0.25} min={-15} max={15} inputMode="text" value={eye.cylinder} onChange={(cylinder) => setEye({ cylinder })} disabled={disabled} />
-            <UnitField label="Axis" unit="°" step={1} max={180} value={eye.axis} onChange={(axis) => setEye({ axis })} disabled={disabled} />
+            <UnitField label="Sphere" step={0.25} min={-30} max={30} inputMode="text" value={eye.sphere} onChange={(sphere) => setEye({ sphere })} />
+            <UnitField label="Cylinder" step={0.25} min={-15} max={15} inputMode="text" value={eye.cylinder} onChange={(cylinder) => setEye({ cylinder })} />
+            <UnitField label="Axis" unit="°" step={1} max={180} value={eye.axis} onChange={(axis) => setEye({ axis })} />
           </div>
         );
       })}
@@ -195,11 +185,10 @@ export function VisionSection({ draft, set, disabled }: SectionProps) {
         type="text"
         value={refraction.notes ?? ''}
         onChange={(e) => set({ vision_refraction: { ...refraction, notes: e.target.value || undefined } })}
-        disabled={disabled}
       />
       <div className={form.checks}>
-        <Checkbox label="Ordered glasses" checked={!!draft.ordered_glasses} onChange={(v) => set({ ordered_glasses: v })} disabled={disabled} />
-        <Checkbox label="Ordered contacts" checked={!!draft.ordered_contacts} onChange={(v) => set({ ordered_contacts: v })} disabled={disabled} />
+        <Checkbox label="Ordered glasses" checked={!!draft.ordered_glasses} onChange={(v) => set({ ordered_glasses: v })} />
+        <Checkbox label="Ordered contacts" checked={!!draft.ordered_contacts} onChange={(v) => set({ ordered_contacts: v })} />
       </div>
     </>
   );
@@ -226,7 +215,7 @@ const CLEANINGS = [
   { value: 'polish', label: 'Polish' },
 ];
 
-export function DentalSection({ draft, set, disabled }: SectionProps) {
+export function DentalSection({ draft, set }: SectionProps) {
   return (
     <>
       <div className={form.fields}>
@@ -236,7 +225,6 @@ export function DentalSection({ draft, set, disabled }: SectionProps) {
           options={PROCEDURES}
           value={draft.dental_procedure_type ?? ''}
           onChange={(e) => set({ dental_procedure_type: e.target.value || null })}
-          disabled={disabled}
         />
         {draft.dental_procedure_type === 'cleaning' && (
           <FormField
@@ -245,18 +233,17 @@ export function DentalSection({ draft, set, disabled }: SectionProps) {
             options={CLEANINGS}
             value={draft.cleaning_type ?? ''}
             onChange={(e) => set({ cleaning_type: e.target.value || null })}
-            disabled={disabled}
           />
         )}
       </div>
       <div className={form.fields}>
-        <UnitField label="Cavities found" step={1} inputMode="numeric" value={draft.cavities_found} onChange={(v) => set({ cavities_found: v })} disabled={disabled} />
-        <UnitField label="Cavities filled" step={1} inputMode="numeric" value={draft.cavities_filled} onChange={(v) => set({ cavities_filled: v })} disabled={disabled} />
+        <UnitField label="Cavities found" step={1} inputMode="numeric" value={draft.cavities_found} onChange={(v) => set({ cavities_found: v })} />
+        <UnitField label="Cavities filled" step={1} inputMode="numeric" value={draft.cavities_filled} onChange={(v) => set({ cavities_filled: v })} />
       </div>
       <div className={form.checks}>
-        <Checkbox label="X-rays" checked={!!draft.xrays_taken} onChange={(v) => set({ xrays_taken: v })} disabled={disabled} />
-        <Checkbox label="Fluoride" checked={!!draft.fluoride_treatment} onChange={(v) => set({ fluoride_treatment: v })} disabled={disabled} />
-        <Checkbox label="Sealants" checked={!!draft.sealants_applied} onChange={(v) => set({ sealants_applied: v })} disabled={disabled} />
+        <Checkbox label="X-rays" checked={!!draft.xrays_taken} onChange={(v) => set({ xrays_taken: v })} />
+        <Checkbox label="Fluoride" checked={!!draft.fluoride_treatment} onChange={(v) => set({ fluoride_treatment: v })} />
+        <Checkbox label="Sealants" checked={!!draft.sealants_applied} onChange={(v) => set({ sealants_applied: v })} />
       </div>
     </>
   );
@@ -282,7 +269,7 @@ const COMMON_VACCINES = [
   'Shingles',
 ];
 
-export function VaccinesSection({ draft, set, disabled }: SectionProps) {
+export function VaccinesSection({ draft, set }: SectionProps) {
   const given = draft.vaccines_administered ?? [];
   const [other, setOther] = useState('');
   // Ones added by hand stay in view when unticked, until the form closes
@@ -305,7 +292,6 @@ export function VaccinesSection({ draft, set, disabled }: SectionProps) {
         options={names.map((name) => ({ value: name, label: name }))}
         value={given}
         onChange={(vaccines_administered) => set({ vaccines_administered })}
-        disabled={disabled}
       />
       <div className={styles.other}>
         <FormField
@@ -322,9 +308,8 @@ export function VaccinesSection({ draft, set, disabled }: SectionProps) {
             e.preventDefault();
             add();
           }}
-          disabled={disabled}
         />
-        <Button type="button" variant="secondary" onClick={add} disabled={disabled || !other.trim()}>
+        <Button type="button" variant="secondary" onClick={add} disabled={!other.trim()}>
           <LuPlus aria-hidden="true" />
           Add
         </Button>
@@ -335,7 +320,7 @@ export function VaccinesSection({ draft, set, disabled }: SectionProps) {
 
 const NO_PRESCRIPTION: Prescription = { medication: '', dosage: '', duration: '', notes: '' };
 
-export function PrescriptionsSection({ draft, set, disabled }: SectionProps) {
+export function PrescriptionsSection({ draft, set }: SectionProps) {
   const list = draft.prescriptions?.length ? draft.prescriptions : [NO_PRESCRIPTION];
   const update = (index: number, patch: Partial<Prescription>) =>
     set({ prescriptions: list.map((rx, i) => (i === index ? { ...rx, ...patch } : rx)) });
@@ -348,13 +333,13 @@ export function PrescriptionsSection({ draft, set, disabled }: SectionProps) {
         return (
           <div key={i} role="group" aria-label={`Prescription${suffix}`} className={styles.prescription}>
             <div className={form.fields}>
-              <FormField label={`Medicine${suffix}`} type="text" placeholder="Amoxicillin" value={rx.medication} onChange={(e) => update(i, { medication: e.target.value })} disabled={disabled} />
-              <FormField label={`Dose${suffix}`} type="text" placeholder="400 mg twice a day" value={rx.dosage} onChange={(e) => update(i, { dosage: e.target.value })} disabled={disabled} />
-              <FormField label={`How long${suffix}`} type="text" placeholder="10 days" value={rx.duration} onChange={(e) => update(i, { duration: e.target.value })} disabled={disabled} />
-              <FormField label={`Instructions${suffix}`} type="text" placeholder="With food" value={rx.notes ?? ''} onChange={(e) => update(i, { notes: e.target.value })} disabled={disabled} />
+              <FormField label={`Medicine${suffix}`} type="text" placeholder="Amoxicillin" value={rx.medication} onChange={(e) => update(i, { medication: e.target.value })} />
+              <FormField label={`Dose${suffix}`} type="text" placeholder="400 mg twice a day" value={rx.dosage} onChange={(e) => update(i, { dosage: e.target.value })} />
+              <FormField label={`How long${suffix}`} type="text" placeholder="10 days" value={rx.duration} onChange={(e) => update(i, { duration: e.target.value })} />
+              <FormField label={`Instructions${suffix}`} type="text" placeholder="With food" value={rx.notes ?? ''} onChange={(e) => update(i, { notes: e.target.value })} />
             </div>
             {list.length > 1 && (
-              <Button type="button" variant="secondary" onClick={() => set({ prescriptions: list.filter((_, j) => j !== i) })} disabled={disabled}>
+              <Button type="button" variant="secondary" onClick={() => set({ prescriptions: list.filter((_, j) => j !== i) })}>
                 <LuX aria-hidden="true" />
                 Remove
               </Button>
@@ -363,7 +348,7 @@ export function PrescriptionsSection({ draft, set, disabled }: SectionProps) {
         );
       })}
       <div>
-        <Button type="button" variant="secondary" onClick={() => set({ prescriptions: [...list, NO_PRESCRIPTION] })} disabled={disabled}>
+        <Button type="button" variant="secondary" onClick={() => set({ prescriptions: [...list, NO_PRESCRIPTION] })}>
           <LuPlus aria-hidden="true" />
           Add another
         </Button>
