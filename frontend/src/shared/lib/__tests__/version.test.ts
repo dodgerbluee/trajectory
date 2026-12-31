@@ -12,7 +12,7 @@ describe('formatVersion', () => {
 
 describe('releaseUrl', () => {
   it('opens the release itself, or the list for other builds', () => {
-    const releases = 'https://github.com/dodgerbluee/trajectory/releases';
+    const releases = 'https://github.com/trajectoryapp/trajectory/releases';
     expect(releaseUrl('v0.2.1')).toBe(`${releases}/tag/v0.2.1`);
     expect(releaseUrl('dev-20261229-5c0eec3')).toBe(releases);
     expect(releaseUrl('local build')).toBe(releases);

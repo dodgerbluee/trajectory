@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Released version to promote, such as 0.2.0'
+        description: 'Released version to promote, such as 0.2.2'
         required: true
         type: string
 
@@ -31,7 +31,7 @@ jobs:
       # Try the published image on an empty database before anyone gets it.
       - run: |
           docker pull "$IMAGE:$TAG"
-          docker tag "$IMAGE:$TAG" "ghcr.io/dodgerbluee/trajectory:$TAG"
+          docker tag "$IMAGE:$TAG" "ghcr.io/trajectoryapp/trajectory:$TAG"
           .github/scripts/install-test.sh "$TAG"
       # Copies the whole multi-architecture image. `docker tag` would keep only one.
       - run: docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$TAG"

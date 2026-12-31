@@ -32,8 +32,8 @@ You need Docker with the Compose plugin, on amd64 or arm64.
 
 ```bash
 mkdir trajectory && cd trajectory
-curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/dodgerbluee/trajectory/main/deploy/docker-compose.yml
-curl -fsSL -o .env https://raw.githubusercontent.com/dodgerbluee/trajectory/main/deploy/.env.example
+curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/trajectoryapp/trajectory/main/deploy/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/trajectoryapp/trajectory/main/deploy/.env.example
 ```
 
 Set `DB_PASSWORD`, `JWT_SECRET` and `JWT_REFRESH_SECRET` in `.env`. Run this once for each, so they are all different:
@@ -51,7 +51,7 @@ docker compose logs trajectory
 
 Open `http://<server>:3007` and enter the code. The first account is the administrator. Nobody else can register unless you invite them or open registration.
 
-Next, read about [HTTPS](https://dodgerbluee.github.io/trajectory-docs/reverse-proxy) and [backups](https://dodgerbluee.github.io/trajectory-docs/operations). If you already run Trajectory from `docker-compose.prod.yml`, read the [upgrade notes](https://dodgerbluee.github.io/trajectory-docs/operations#if-you-installed-with-docker-composeprodyml) first, because the data paths changed.
+Next, read about [HTTPS](https://trajectoryapp.github.io/trajectory-docs/reverse-proxy) and [backups](https://trajectoryapp.github.io/trajectory-docs/operations). If you already run Trajectory from `docker-compose.prod.yml`, read the [upgrade notes](https://trajectoryapp.github.io/trajectory-docs/operations#if-you-installed-with-docker-composeprodyml) first, because the data paths changed.
 
 ## Limitations
 
@@ -66,7 +66,7 @@ Trajectory keeps records. It doesn't give medical advice.
 
 ## Documentation
 
-- [Install](https://dodgerbluee.github.io/trajectory-docs/quick-start), [user guide](https://dodgerbluee.github.io/trajectory-docs/user-guide) and [troubleshooting](https://dodgerbluee.github.io/trajectory-docs/troubleshooting)
+- [Install](https://trajectoryapp.github.io/trajectory-docs/quick-start), [user guide](https://trajectoryapp.github.io/trajectory-docs/user-guide) and [troubleshooting](https://trajectoryapp.github.io/trajectory-docs/troubleshooting)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](.github/SECURITY.md)
 
