@@ -12,6 +12,7 @@ const { logout, toggleTheme, auth, self } = vi.hoisted(() => ({
   self: { list: [] as unknown[] },
 }));
 
+vi.mock('@/contexts/PreferencesContext', () => ({ usePreferences: () => ({ contributor: false }) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { id: 1, username: 'jordan', email: 'jordan@example.com', ...auth },
