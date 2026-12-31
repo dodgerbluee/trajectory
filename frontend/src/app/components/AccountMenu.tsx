@@ -34,7 +34,7 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
 
   if (!user) return null;
 
-  const name = user.displayName || user.username;
+  const name = user.username;
   // Without a photo of its own, the account shows the one on the person's own record
   const self = !user.avatar && people.find((p) => p.user_id === user.id && p.avatar);
   const isDark = effectiveTheme === 'dark';
@@ -72,7 +72,6 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
       <DropdownMenu.Content side={compact ? 'bottom' : 'top'} align={compact ? 'end' : 'start'} variant="soft" color="gray" className={styles.accountMenu}>
         <DropdownMenu.Label className={styles.menuUser}>
           <b>{name}</b>
-          <span>{user.username}</span>
           <ContributorBadge />
         </DropdownMenu.Label>
         <DropdownMenu.Item onSelect={toggleTheme}>
