@@ -25,21 +25,25 @@ export function addressKey(ip: string | undefined): string {
   return `${groups.slice(0, 4).map((group) => group.toString(16)).join(':')}::/64`;
 }
 
+interface Counter {
+  totalHits: number;
+  resetTime: Date;
+}
+
 /**
- * Keeps a limited number of counters. When they are all in use, none is thrown out, because then
- * junk could wipe the count of someone who is guessing. New visitors share a fixed set of spare
- * counters until old ones run out.
+ * Keeps a limited number of counters. When they are all in use, the oldest one still below the limit
+ * makes room, so junk can't push out someone who has reached it. If every counter has reached it, new
+ * ones are not counted at all: junk must never use up the tries of someone else.
  */
 export class BoundedStore implements Store {
   localKeys = true;
-  private windowMs = 60_000;
   // Every counter lasts equally long, so the oldest is always first.
-  private readonly counters = new Map<string, { totalHits: number; resetTime: Date }>();
-  private readonly spare = new Map<string, { totalHits: number; resetTime: Date }>();
+  private readonly counters = new Map<string, Counter>();
 
   constructor(
-    private readonly max = 10_000,
-    private readonly spares = 1024
+    private readonly limit: number,
+    private windowMs = 60_000,
+    private readonly max = 10_000
   ) {}
 
   init(options: Options): void {
@@ -47,7 +51,7 @@ export class BoundedStore implements Store {
   }
 
   get size(): number {
-    return this.counters.size + this.spare.size;
+    return this.counters.size;
   }
 
   private dropExpired(): void {
@@ -58,31 +62,31 @@ export class BoundedStore implements Store {
     }
   }
 
-  private place(key: string): [Map<string, { totalHits: number; resetTime: Date }>, string] {
-    if (this.counters.has(key) || this.counters.size < this.max) return [this.counters, key];
-    return [this.spare, String(crypto.createHash('sha256').update(key).digest().readUInt32BE() % this.spares)];
+  private makeRoom(): boolean {
+    if (this.counters.size < this.max) return true;
+    for (const [key, { totalHits }] of this.counters) {
+      if (totalHits < this.limit) return this.counters.delete(key);
+    }
+    return false;
   }
 
   increment(key: string): ClientRateLimitInfo {
     this.dropExpired();
-    const [counters, name] = this.place(key);
-    let counter = counters.get(name);
-    if (!counter || counter.resetTime.getTime() <= Date.now()) {
+    let counter = this.counters.get(key);
+    if (!counter) {
       counter = { totalHits: 0, resetTime: new Date(Date.now() + this.windowMs) };
-      counters.set(name, counter);
+      if (this.makeRoom()) this.counters.set(key, counter);
     }
     counter.totalHits++;
     return { ...counter };
   }
 
   decrement(key: string): void {
-    const [counters, name] = this.place(key);
-    const counter = counters.get(name);
+    const counter = this.counters.get(key);
     if (counter && counter.totalHits > 0) counter.totalHits--;
   }
 
   resetKey(key: string): void {
-    const [counters, name] = this.place(key);
-    counters.delete(name);
+    this.counters.delete(key);
   }
 }
