@@ -67,7 +67,7 @@ jobs:
         with:
           context: .
           load: true
-          tags: ghcr.io/dodgerbluee/trajectory:ci
+          tags: ghcr.io/trajectoryapp/trajectory:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: .github/scripts/install-test.sh ci

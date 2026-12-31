@@ -1,11 +1,11 @@
-# Trajectory and its database. Setup: https://github.com/dodgerbluee/trajectory#quick-start
+# Trajectory and its database. Setup: https://github.com/trajectoryapp/trajectory#quick-start
 # Everything it stores is in ./data next to this file.
 
 name: trajectory
 
 services:
   trajectory:
-    image: ghcr.io/dodgerbluee/trajectory:${TRAJECTORY_VERSION:-latest}
+    image: ghcr.io/trajectoryapp/trajectory:${TRAJECTORY_VERSION:-latest}
     container_name: trajectory
     restart: unless-stopped
     ports:

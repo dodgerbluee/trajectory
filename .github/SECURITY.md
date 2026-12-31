@@ -2,7 +2,7 @@
 
 ## Report a vulnerability
 
-Use [GitHub's private report form](https://github.com/dodgerbluee/trajectory/security/advisories/new). Please don't open a public issue or pull request.
+Use [GitHub's private report form](https://github.com/trajectoryapp/trajectory/security/advisories/new). Please don't open a public issue or pull request.
 
 Say which version you tested, how to reproduce the problem, and what someone could do with it. You should get a reply within 7 days and a first assessment within 14. The aim is to fix critical problems within 90 days. Please keep the problem private until a fix is out, or until 90 days have passed without one. The advisory credits you, unless you would rather not be named.
 
@@ -41,4 +41,4 @@ Known, and not a vulnerability:
 | Records and files | Family membership and role are checked on the server for each request |
 | Logs | Request method, path and IP address. Never what was sent. |
 
-The [security guide](https://dodgerbluee.github.io/trajectory-docs/security) covers what to do when you run it.
+The [security guide](https://trajectoryapp.github.io/trajectory-docs/security) covers what to do when you run it.

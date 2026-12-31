@@ -6,7 +6,7 @@ export function formatVersion(raw: string | undefined): string {
 
 export const APP_VERSION = formatVersion(import.meta.env.VITE_APP_VERSION);
 
-export const REPO_URL = 'https://github.com/dodgerbluee/trajectory';
+export const REPO_URL = 'https://github.com/trajectoryapp/trajectory';
 
 /** A release has its own page. Dev and local builds get the list of releases. */
 export function releaseUrl(version: string): string {
