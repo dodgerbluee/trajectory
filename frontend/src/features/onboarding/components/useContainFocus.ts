@@ -14,7 +14,7 @@ const hasOwnFocusTrap = (element: Element | null, card: Element) =>
  * Moves focus to the card when it appears and gives it back when it goes. While
  * `contained`, Tab only goes round the card and `target`, the part of the page in the spotlight.
  */
-export function useContainFocus(card: RefObject<HTMLElement>, contained: boolean, target?: Element): void {
+export function useContainFocus(card: RefObject<HTMLElement | null>, contained: boolean, target?: Element): void {
   useEffect(() => {
     const before = document.activeElement;
     if (card.current && !hasOwnFocusTrap(before, card.current)) card.current.focus();

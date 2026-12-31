@@ -15,7 +15,7 @@ const AWAY_MS = 5 * 60_000;
  * offers a Refresh button. "Later" keeps this version until the app is opened again.
  */
 function UpdateToast() {
-  const registration = useRef<ServiceWorkerRegistration>();
+  const registration = useRef<ServiceWorkerRegistration>(undefined);
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,

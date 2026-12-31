@@ -33,7 +33,7 @@ async function convertHeicIfNeeded(file: File): Promise<Blob> {
     return await heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 });
   } catch (err) {
     console.error('[image-crop] HEIC conversion failed', err);
-    throw new Error('Couldn’t convert this HEIC photo. Try a different image.');
+    throw new Error('Couldn’t convert this HEIC photo. Try a different image.', { cause: err });
   }
 }
 
