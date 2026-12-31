@@ -34,7 +34,7 @@ export class NotFoundError extends AppError {
 export class ConflictError extends AppError {
   public details?: Record<string, unknown>;
   
-  constructor(message: string = 'Resource already exists', details?: Record<string, unknown>) {
+  constructor(message: string = 'Resource already exists', details?: Record<string, unknown>, public field?: string) {
     super(409, message);
     this.name = 'ConflictError';
     this.details = details;
@@ -88,7 +88,7 @@ function createErrorResponse(
       message: err.message,
       type: err.name,
       statusCode,
-      ...(err instanceof ValidationError && err.field ? { field: err.field } : {}),
+      ...((err instanceof ValidationError || err instanceof ConflictError) && err.field ? { field: err.field } : {}),
       ...(details ? { details } : {}),
     },
     meta: {

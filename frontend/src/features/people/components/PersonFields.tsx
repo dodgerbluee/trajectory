@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { SegmentedControl } from '@radix-ui/themes';
-import AvatarPicker from '@shared/components/AvatarPicker';
+import { PhotoButton } from '@shared/components/AvatarPicker';
 import FormField, { FormFieldGroup } from '@shared/components/FormField';
+import { usePhotoCrop } from '@shared/hooks/usePhotoCrop';
 import { todayKey } from '@lib/health';
 import type { Gender } from '@shared/types/api';
 import type { usePersonFormState } from '../hooks/usePersonFormState';
@@ -14,12 +15,13 @@ interface PersonFieldsProps {
   avatar?: string | null;
   photo: File | null;
   onPhoto: (file: File) => void;
-  disabled: boolean;
 }
 
 /** Photo, name, gender and birthday: what every profile starts with. */
-function PersonFields({ form, avatar, photo, onPhoto, disabled }: PersonFieldsProps) {
+function PersonFields({ form, avatar, photo, onPhoto }: PersonFieldsProps) {
   const { formData, updateField, errors } = form;
+  // Cropped in place: a window over this form would hide what was typed
+  const cropping = usePhotoCrop(onPhoto);
   const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview);
@@ -27,13 +29,14 @@ function PersonFields({ form, avatar, photo, onPhoto, disabled }: PersonFieldsPr
 
   return (
     <div className={styles.root}>
-      <AvatarPicker label={photo || avatar ? 'Change photo' : 'Add a photo'} onCropped={onPhoto} disabled={disabled}>
+      <PhotoButton label={photo || avatar ? 'Change photo' : 'Add a photo'} onClick={cropping.choose}>
         {preview ? (
           <img src={preview} alt="" className={styles.photo} />
         ) : (
           <PersonAvatar avatar={avatar} gender={formData.gender} alt="" className={styles.photo} />
         )}
-      </AvatarPicker>
+      </PhotoButton>
+      {cropping.input}
       <div className={styles.fields}>
         <div className={styles.name}>
           <FormField
@@ -43,7 +46,6 @@ function PersonFields({ form, avatar, photo, onPhoto, disabled }: PersonFieldsPr
             onChange={(e) => updateField('name', e.target.value)}
             error={errors.name}
             autoComplete="off"
-            disabled={disabled}
           />
         </div>
         <FormField
@@ -53,12 +55,11 @@ function PersonFields({ form, avatar, photo, onPhoto, disabled }: PersonFieldsPr
           onChange={(e) => updateField('date_of_birth', e.target.value)}
           error={errors.date_of_birth}
           max={todayKey()}
-          disabled={disabled}
         />
         <FormFieldGroup label="Gender">
           <SegmentedControl.Root
             value={formData.gender}
-            onValueChange={(g) => !disabled && updateField('gender', g as Gender)}
+            onValueChange={(g) => updateField('gender', g as Gender)}
             style={{ minWidth: 0, width: '100%', height: 40 }}
             aria-label="Gender"
           >
@@ -67,6 +68,16 @@ function PersonFields({ form, avatar, photo, onPhoto, disabled }: PersonFieldsPr
           </SegmentedControl.Root>
         </FormFieldGroup>
       </div>
+      {cropping.picked && (
+        <div className={styles.crop}>
+          {cropping.editor}
+          {cropping.error && (
+            <p role="alert" className={styles.error}>
+              {cropping.error}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

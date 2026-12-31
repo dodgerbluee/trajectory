@@ -3,7 +3,8 @@
  * and provider configuration CRUD.
  */
 
-import { query, type Queryable } from './connection.js';
+import { isSealed, seal } from '../features/auth/service/secret-box.js';
+import { pool, query, type Queryable } from './connection.js';
 
 export interface OAuthStateRow {
   state: string;
@@ -11,7 +12,10 @@ export interface OAuthStateRow {
   nonce: string;
   redirect_uri: string | null;
   provider_name: string | null;
-  created_at: Date;
+  link_user_id: number | null;
+  session_id: number | null;
+  confirms: boolean;
+  started_at: Date;
 }
 
 export interface StoredOAuthState {
@@ -19,6 +23,19 @@ export interface StoredOAuthState {
   nonce: string;
   redirectUri: string | null;
   providerName: string | null;
+  /** The signed-in user who is connecting SSO, or null for a sign-in. */
+  linkUserId: number | null;
+  sessionId: number | null;
+  /** They are not connecting SSO, but showing that the account is theirs. */
+  confirms: boolean;
+  startedAt: Date;
+}
+
+/** The signed-in user a trip to the provider is for. */
+export interface SsoErrand {
+  userId: number;
+  sessionId: number | null;
+  confirms: boolean;
 }
 
 const OAUTH_STATE_TTL_MINUTES = 10;
@@ -28,13 +45,14 @@ export async function createOAuthState(
   codeVerifier: string,
   nonce: string,
   redirectUri: string,
-  providerName: string
+  providerName: string,
+  errand: SsoErrand | null = null
 ): Promise<void> {
   await cleanExpiredOAuthStates();
   await query(
-    `INSERT INTO oauth_states (state, code_verifier, nonce, redirect_uri, provider_name)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [state, codeVerifier, nonce, redirectUri, providerName]
+    `INSERT INTO oauth_states (state, code_verifier, nonce, redirect_uri, provider_name, link_user_id, session_id, confirms)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [state, codeVerifier, nonce, redirectUri, providerName, errand?.userId ?? null, errand?.sessionId ?? null, errand?.confirms ?? false]
   );
 }
 
@@ -46,7 +64,8 @@ export async function consumeOAuthState(state: string): Promise<StoredOAuthState
   const result = await query<OAuthStateRow>(
     `DELETE FROM oauth_states
      WHERE state = $1 AND created_at > NOW() - INTERVAL '${OAUTH_STATE_TTL_MINUTES} minutes'
-     RETURNING state, code_verifier, nonce, redirect_uri, provider_name, created_at`,
+     RETURNING state, code_verifier, nonce, redirect_uri, provider_name, link_user_id, session_id, confirms,
+       clock_timestamp() - (NOW()::timestamp - created_at) AS started_at`,
     [state]
   );
   if (result.rows.length === 0) return null;
@@ -56,6 +75,10 @@ export async function consumeOAuthState(state: string): Promise<StoredOAuthState
     nonce: row.nonce,
     redirectUri: row.redirect_uri,
     providerName: row.provider_name,
+    linkUserId: row.link_user_id,
+    sessionId: row.session_id,
+    confirms: row.confirms,
+    startedAt: row.started_at,
   };
 }
 
@@ -66,7 +89,7 @@ async function cleanExpiredOAuthStates(): Promise<void> {
 }
 
 const USER_COLUMNS = `id, email, username, password_hash, is_instance_admin,
-  oauth_provider, oauth_provider_id, onboarding_completed`;
+  disabled, oauth_provider, oauth_issuer, oauth_provider_id, onboarding_completed`;
 
 export interface OAuthUserRow {
   id: number;
@@ -74,18 +97,28 @@ export interface OAuthUserRow {
   username: string;
   password_hash: string | null;
   is_instance_admin: boolean;
+  disabled: boolean;
   oauth_provider: string | null;
+  oauth_issuer: string | null;
   oauth_provider_id: string | null;
   onboarding_completed: boolean;
 }
 
+/** Who someone is at a provider. The issuer is the server that vouches for them, `provider` only its name here. */
+export interface OAuthIdentity {
+  provider: string;
+  issuer: string;
+  subject: string;
+}
+
 export async function getUserByOAuthId(
-  provider: string,
-  providerId: string
+  { provider, issuer, subject }: OAuthIdentity,
+  db: Queryable = pool
 ): Promise<OAuthUserRow | null> {
-  const result = await query<OAuthUserRow>(
-    `SELECT ${USER_COLUMNS} FROM users WHERE oauth_provider = $1 AND oauth_provider_id = $2`,
-    [provider, providerId]
+  const result = await db.query<OAuthUserRow>(
+    `SELECT ${USER_COLUMNS} FROM users WHERE oauth_issuer = $1 AND oauth_provider_id = $2
+     ORDER BY oauth_provider = $3 DESC, id LIMIT 1`,
+    [issuer, subject, provider]
   );
   return result.rows[0] ?? null;
 }
@@ -106,30 +139,55 @@ export async function getUserByUsernameForOAuth(username: string): Promise<OAuth
   return result.rows[0] ?? null;
 }
 
+/** False when the account was disabled, or got another password than the one that was checked. */
 export async function linkOAuthToUser(
+  db: Queryable,
   userId: number,
-  provider: string,
-  providerId: string
-): Promise<void> {
-  await query(
-    'UPDATE users SET oauth_provider = $1, oauth_provider_id = $2 WHERE id = $3',
-    [provider, providerId, userId]
+  { provider, issuer, subject }: OAuthIdentity,
+  passwordHash?: string
+): Promise<boolean> {
+  const linked = await db.query(
+    `UPDATE users SET oauth_provider = $1, oauth_issuer = $2, oauth_provider_id = $3
+     WHERE id = $4 AND NOT disabled AND ($5::text IS NULL OR password_hash = $5)`,
+    [provider, issuer, subject, userId, passwordHash ?? null]
   );
+  return !!linked.rowCount;
+}
+
+export async function unlinkOAuth(userId: number): Promise<void> {
+  await query('UPDATE users SET oauth_provider = NULL, oauth_issuer = NULL, oauth_provider_id = NULL WHERE id = $1', [userId]);
+}
+
+/** Accounts from before issuers were stored belong to the one their provider has now. */
+export async function fillInIssuer(provider: string, issuer: string): Promise<void> {
+  await query('UPDATE users SET oauth_issuer = $1 WHERE oauth_provider = $2 AND oauth_issuer IS NULL', [issuer, provider]);
+}
+
+/** Encrypt secrets that were saved before they were encrypted. */
+export async function sealSavedSecrets(): Promise<void> {
+  for (const row of await getAllOAuthProviders()) {
+    if (!row.client_secret || isSealed(row.client_secret)) continue;
+    await query('UPDATE oauth_providers SET client_secret = $1 WHERE id = $2 AND client_secret = $3', [
+      seal(row.client_secret),
+      row.id,
+      row.client_secret,
+    ]);
+  }
 }
 
 export async function createOAuthUser(db: Queryable, params: {
   username: string;
   email: string | null;
-  oauthProvider: string;
-  oauthProviderId: string;
+  displayName: string | null;
+  identity: OAuthIdentity;
   isInstanceAdmin: boolean;
 }): Promise<OAuthUserRow> {
-  const { username, email, oauthProvider, oauthProviderId, isInstanceAdmin } = params;
+  const { username, email, displayName, identity, isInstanceAdmin } = params;
   const result = await db.query<OAuthUserRow>(
-    `INSERT INTO users (username, email, oauth_provider, oauth_provider_id, is_instance_admin, email_verified)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO users (username, email, oauth_provider, oauth_issuer, oauth_provider_id, is_instance_admin, email_verified, display_name)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      RETURNING ${USER_COLUMNS}`,
-    [username, email ? email.toLowerCase() : null, oauthProvider, oauthProviderId, isInstanceAdmin, !!email]
+    [username, email?.toLowerCase() ?? null, identity.provider, identity.issuer, identity.subject, isInstanceAdmin, !!email, displayName?.slice(0, 255) ?? null]
   );
   return result.rows[0];
 }
@@ -152,6 +210,7 @@ export interface OAuthProviderRow {
   display_name: string;
   provider_type: string;
   client_id: string;
+  /** Encrypted. Read it with `unseal`. */
   client_secret: string;
   issuer_url: string;
   scopes: string;
@@ -159,13 +218,6 @@ export interface OAuthProviderRow {
   enabled: boolean;
   created_at: Date;
   updated_at: Date;
-}
-
-export async function getEnabledOAuthProviders(): Promise<OAuthProviderRow[]> {
-  const result = await query<OAuthProviderRow>(
-    'SELECT * FROM oauth_providers WHERE enabled = TRUE ORDER BY id'
-  );
-  return result.rows;
 }
 
 export async function getAllOAuthProviders(): Promise<OAuthProviderRow[]> {
@@ -199,7 +251,7 @@ export async function createOAuthProviderRow(input: {
       input.displayName,
       input.providerType,
       input.clientId,
-      input.clientSecret,
+      seal(input.clientSecret),
       input.issuerUrl,
       input.scopes,
       input.autoRegister,
@@ -240,7 +292,7 @@ export async function updateOAuthProviderRow(
       // Skip secret if it's empty (allows updates that don't rotate the secret)
       if (key === 'clientSecret' && value === '') continue;
       fields.push(`${column} = $${fields.length + 1}`);
-      values.push(value);
+      values.push(key === 'clientSecret' ? seal(String(value)) : value);
     }
   }
   if (fields.length === 0) {

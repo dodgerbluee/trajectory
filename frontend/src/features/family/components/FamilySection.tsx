@@ -7,13 +7,13 @@ import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { PersonAvatar } from '@features/people/components';
 import Button from '@shared/components/Button';
 import ConfirmDialog from '@shared/components/ConfirmDialog';
-import Dialog from '@shared/components/Dialog';
+import FormDialog from '@shared/components/FormDialog';
 import FormField from '@shared/components/FormField';
-import InitialAvatar from '@shared/components/InitialAvatar';
+import UserAvatar from '@shared/components/UserAvatar';
 import type { Notify } from '@shared/hooks';
-import { errorMessage, familiesApi, peopleApi } from '@lib/api';
+import { familiesApi, peopleApi } from '@lib/api';
 import { formatAgeLong, formatDay, toDayKey } from '@lib/health';
-import type { FamilyMember, FamilyRole, Person } from '@shared/types/api';
+import type { FamilyInvite, FamilyMember, FamilyRole, Person } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 import { canManage, type FamilyDetails } from '../hooks/useFamilies';
 import { copyInviteLink, forgetInviteToken, inviteToken } from '../inviteLinks';
@@ -26,6 +26,8 @@ type Open =
   | { kind: 'deletePerson'; person: Person }
   | { kind: 'move'; person: Person; to: FamilyDetails }
   | { kind: 'removeMember'; member: FamilyMember }
+  | { kind: 'changeRole'; member: FamilyMember; role: 'parent' | 'read_only' }
+  | { kind: 'cancelInvite'; invite: FamilyInvite }
   | null;
 
 interface FamilySectionProps {
@@ -42,38 +44,17 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
   const { user } = useAuth();
   const { canEditDetails, refreshPermissions } = useFamilyPermissions();
   const [open, setOpen] = useState<Open>(null);
-  const [busy, setBusy] = useState(false);
   const [name, setName] = useState(family.name);
   const isOwner = family.role === 'owner';
   const manages = canManage(family);
   const close = () => setOpen(null);
 
-  const run = async (action: () => Promise<unknown>, done: string, failed: string) => {
-    setBusy(true);
-    try {
-      await action();
-      notify(done);
-      close();
-      await onChanged();
-    } catch (err) {
-      notify(errorMessage(err, failed), 'error');
-    } finally {
-      setBusy(false);
-    }
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    await action();
+    notify(done);
+    close();
+    void onChanged();
   };
-
-  const changeRole = (member: FamilyMember, role: 'parent' | 'read_only') =>
-    run(
-      async () => {
-        await familiesApi.updateMemberRole(family.id, member.user_id, role);
-        if (member.user_id === user?.id) await refreshPermissions();
-      },
-      `${member.username} is now ${ROLES[role].label.toLowerCase()}`,
-      'Could not change the role'
-    );
-
-  const rename = () =>
-    run(() => familiesApi.rename(family.id, name.trim()), 'Family renamed', 'Could not rename the family');
 
   return (
     <section className={styles.root} aria-labelledby={`family-${family.id}`}>
@@ -186,22 +167,24 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
           const role = ROLES[member.role as FamilyRole];
           return (
             <li key={member.user_id} className={ui.row}>
-              <InitialAvatar name={member.username} />
+              <UserAvatar name={member.display_name || member.username} avatar={member.avatar} />
               <span className={ui.rowText}>
                 <span className={ui.rowTitle}>
-                  {member.username}
+                  {member.display_name || member.username}
                   {isYou && <span className={ui.muted}> (you)</span>}
                 </span>
-                {member.email && <span className={ui.rowSub}>{member.email}</span>}
+                <span className={ui.rowSub}>
+                  {[member.display_name && member.username, member.email].filter(Boolean).join(', ')}
+                </span>
                 <span className={ui.rowSub}>{role?.detail}</span>
               </span>
               <span className={ui.badge}>{role?.label ?? member.role}</span>
               {editable && (
-                <Menu label={`Change ${member.username}`} disabled={busy}>
+                <Menu label={`Change ${member.username}`}>
                   {(['parent', 'read_only'] as const)
                     .filter((r) => r !== member.role)
                     .map((r) => (
-                      <DropdownMenu.Item key={r} onSelect={() => void changeRole(member, r)}>
+                      <DropdownMenu.Item key={r} onSelect={() => setOpen({ kind: 'changeRole', member, role: r })}>
                         Make {ROLES[r].label.toLowerCase()}
                       </DropdownMenu.Item>
                     ))}
@@ -218,7 +201,7 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
         {family.invites.map((invite) => {
           const token = inviteToken(invite.id);
           return (
-            <li key={invite.id} className={ui.row}>
+            <li key={invite.id} className={`${ui.row} ${styles.invite}`}>
               <span className={styles.pending} aria-hidden="true" />
               <span className={ui.rowText}>
                 <span className={ui.rowTitle}>Invite not used yet</span>
@@ -232,20 +215,7 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
                   Copy link
                 </Button>
               )}
-              <Button
-                variant="danger"
-                disabled={busy}
-                onClick={() =>
-                  void run(
-                    async () => {
-                      await familiesApi.revokeInvite(family.id, invite.id);
-                      forgetInviteToken(invite.id);
-                    },
-                    'Invite cancelled',
-                    'Could not cancel the invite'
-                  )
-                }
-              >
+              <Button variant="secondary" onClick={() => setOpen({ kind: 'cancelInvite', invite })}>
                 Cancel invite
               </Button>
             </li>
@@ -257,31 +227,17 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
         <InviteDialog family={family} notify={notify} onCreated={() => void onChanged()} onClose={close} />
       )}
       {open?.kind === 'rename' && (
-        <Dialog
+        <FormDialog
           title="Rename family"
+          submitLabel="Rename family"
+          canSubmit={!!name.trim() && name.trim() !== family.name}
+          dirty={name !== family.name}
+          failed="Could not rename the family"
+          onSubmit={() => run(() => familiesApi.rename(family.id, name.trim()), 'Family renamed')}
           onClose={close}
-          busy={busy}
-          actions={
-            <>
-              <Button variant="secondary" onClick={close} disabled={busy}>
-                Cancel
-              </Button>
-              <Button type="submit" form="rename-family" disabled={busy || !name.trim() || name.trim() === family.name}>
-                {busy ? 'Saving…' : 'Rename'}
-              </Button>
-            </>
-          }
         >
-          <form
-            id="rename-family"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void rename();
-            }}
-          >
-            <FormField label="Family name" type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-          </form>
-        </Dialog>
+          <FormField label="Family name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
+        </FormDialog>
       )}
       {open?.kind === 'delete' && (
         <ConfirmDialog
@@ -289,11 +245,10 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
           confirmLabel="Delete family"
           busyLabel="Deleting…"
           danger
-          busy={busy}
           phrase={`delete ${family.name}`}
           onCancel={close}
           onConfirm={() =>
-            void run(() => familiesApi.delete(family.id), 'Family deleted', 'Could not delete the family')
+            run(() => familiesApi.delete(family.id), 'Family deleted')
           }
         >
           Everyone in it loses access to the family and its records. This can’t be undone.
@@ -305,11 +260,9 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
           confirmLabel="Leave family"
           busyLabel="Leaving…"
           danger
-          busy={busy}
           onCancel={close}
           onConfirm={() =>
-            user &&
-            void run(() => familiesApi.removeMember(family.id, user.id), `You left ${family.name}`, 'Could not leave the family')
+            run(() => familiesApi.removeMember(family.id, user!.id), `You left ${family.name}`)
           }
         >
           You lose access to its people and records. To come back, someone has to invite you again.
@@ -318,36 +271,27 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
       {open?.kind === 'removeMember' && (
         <ConfirmDialog
           title={`Remove ${open.member.username}?`}
-          confirmLabel="Remove"
+          confirmLabel="Remove person"
+          busyLabel="Removing…"
           danger
-          busy={busy}
           onCancel={close}
           onConfirm={() =>
-            void run(
-              () => familiesApi.removeMember(family.id, open.member.user_id),
-              `${open.member.username} was removed`,
-              'Could not remove them'
-            )
+            run(() => familiesApi.removeMember(family.id, open.member.user_id), `${open.member.username} was removed`)
           }
         >
-          They can no longer see anything in {family.name}.
+          They can no longer see anything in {family.name}. Its records and their account stay.
         </ConfirmDialog>
       )}
       {open?.kind === 'deletePerson' && (
         <ConfirmDialog
           title={`Delete ${open.person.name}?`}
-          confirmLabel="Delete"
+          confirmLabel="Delete person"
           busyLabel="Deleting…"
           danger
-          busy={busy}
           phrase={`delete ${open.person.name}`}
           onCancel={close}
           onConfirm={() =>
-            void run(
-              () => peopleApi.delete(open.person.id),
-              `${open.person.name} was deleted`,
-              'Could not delete them'
-            )
+            run(() => peopleApi.delete(open.person.id), `${open.person.name} was deleted`)
           }
         >
           All of {open.person.name}’s visits, illnesses and documents are deleted too. This can’t be undone.
@@ -356,15 +300,13 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
       {open?.kind === 'move' && (
         <ConfirmDialog
           title={`Move ${open.person.name} to ${open.to.name}?`}
-          confirmLabel="Move"
+          confirmLabel="Move person"
           busyLabel="Moving…"
-          busy={busy}
           onCancel={close}
           onConfirm={() =>
-            void run(
+            run(
               () => peopleApi.update(open.person.id, { family_id: open.to.id }),
-              `${open.person.name} moved to ${open.to.name}`,
-              'Could not move them'
+              `${open.person.name} moved to ${open.to.name}`
             )
           }
         >
@@ -372,15 +314,49 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
           can see them. You can move them back at any time.
         </ConfirmDialog>
       )}
+      {open?.kind === 'changeRole' && (
+        <ConfirmDialog
+          title={`Make ${open.member.username} ${ROLES[open.role].label.toLowerCase()}?`}
+          confirmLabel="Change role"
+          busyLabel="Changing…"
+          onCancel={close}
+          onConfirm={() =>
+            run(async () => {
+              await familiesApi.updateMemberRole(family.id, open.member.user_id, open.role);
+              if (open.member.user_id === user?.id) await refreshPermissions();
+            }, `${open.member.username} is now ${ROLES[open.role].label.toLowerCase()}`)
+          }
+        >
+          {ROLES[open.role].detail}
+        </ConfirmDialog>
+      )}
+      {open?.kind === 'cancelInvite' && (
+        <ConfirmDialog
+          title="Cancel this invite?"
+          confirmLabel="Cancel invite"
+          cancelLabel="Keep it"
+          busyLabel="Cancelling…"
+          danger
+          onCancel={close}
+          onConfirm={() =>
+            run(async () => {
+              await familiesApi.revokeInvite(family.id, open.invite.id);
+              forgetInviteToken(open.invite.id);
+            }, 'Invite cancelled')
+          }
+        >
+          Its link stops working. You can invite them again at any time.
+        </ConfirmDialog>
+      )}
     </section>
   );
 }
 
-function Menu({ label, disabled, children }: { label: string; disabled?: boolean; children: React.ReactNode }) {
+function Menu({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
-        <IconButton variant="ghost" color="gray" highContrast size="3" aria-label={label} disabled={disabled}>
+        <IconButton variant="ghost" color="gray" highContrast size="3" aria-label={label}>
           <LuEllipsis aria-hidden="true" />
         </IconButton>
       </DropdownMenu.Trigger>

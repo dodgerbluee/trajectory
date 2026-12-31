@@ -12,7 +12,7 @@ interface NotificationProps {
 
 const ICONS = { success: LuCircleCheck, error: LuCircleAlert, info: LuInfo };
 
-function Notification({ message, type, onClose, duration = 5000 }: NotificationProps) {
+function Notification({ message, type, onClose, duration = 6000 }: NotificationProps) {
   useEffect(() => {
     const timer = setTimeout(onClose, duration);
     return () => clearTimeout(timer);

@@ -1,201 +1,146 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSSOProviders } from '@features/auth/hooks/useSSOProviders';
+import { PhotoButton } from '@shared/components/AvatarPicker';
 import Button from '@shared/components/Button';
-import Dialog from '@shared/components/Dialog';
-import FormField from '@shared/components/FormField';
-import PasswordField from '@shared/components/PasswordField';
 import SettingRow from '@shared/components/SettingRow';
-import { useNotify, type Notify } from '@shared/hooks';
-import { ApiClientError, errorMessage, hasStatus } from '@lib/api';
-import { formatDate } from '@lib/date-utils';
-import { PASSWORD_HINT, passwordProblem } from '@lib/validation';
+import UserAvatar from '@shared/components/UserAvatar';
+import { useNotify } from '@shared/hooks';
+import { authApi } from '@lib/api';
+import { formatDateTime } from '@lib/date-utils';
 import ui from '@shared/styles/ui.module.css';
+import { ConnectDialog, DisconnectDialog, PasswordDialog, PhotoDialog, ProfileDialog } from '../../components/AccountDialogs';
+
+type Editing = 'profile' | 'photo' | 'password' | 'connect' | 'disconnect' | null;
+
+/** How connecting ended, as the server puts it in the address. */
+const SSO_RESULTS: Record<string, string> = {
+  connected: 'Single sign-on is connected',
+  used: 'That single sign-on login already belongs to another account here.',
+  cancelled: 'Single sign-on was not connected, because signing in was cancelled.',
+  failed: 'Could not connect single sign-on. Please try again.',
+};
 
 function AccountTab() {
-  const { user, checkAuth } = useAuth();
+  const { user, checkAuth, logout } = useAuth();
+  const { providers, allowLocalLogin } = useSSOProviders();
+  const [params, setParams] = useSearchParams();
   const [notify, notice] = useNotify();
-  const [editing, setEditing] = useState<'username' | 'password' | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const close = () => setEditing(null);
 
   useEffect(() => {
     void checkAuth();
+    authApi.getSession().then(
+      ({ data }) => setExpiresAt(data.expiresAt),
+      () => undefined // The row then leaves the date out
+    );
   }, [checkAuth]);
 
+  const ssoResult = params.get('sso');
+  useEffect(() => {
+    if (!ssoResult) return;
+    notify(SSO_RESULTS[ssoResult] ?? SSO_RESULTS.failed, ssoResult === 'connected' ? 'success' : 'error');
+    setParams({}, { replace: true });
+  }, [ssoResult, notify, setParams]);
+
+  if (!user) return null;
+  const name = user.displayName || user.username;
+  const hasPassword = user.hasPassword !== false;
+  const onlyWayIn = !hasPassword || !allowLocalLogin;
+
   return (
     <>
-      <SettingRow title="Username" detail={user?.username}>
-        <Button variant="secondary" onClick={() => setEditing('username')}>
-          Change
+      <SettingRow
+        media={
+          <PhotoButton label={user.avatar ? 'Change your photo' : 'Add a photo'} onClick={() => setEditing('photo')}>
+            <UserAvatar name={name} avatar={user.avatar} size={56} />
+          </PhotoButton>
+        }
+        title={name}
+        badge={user.isInstanceAdmin && <span className={ui.badge}>Instance admin</span>}
+        detail={
+          <>
+            {user.username}
+            <br />
+            {user.email ?? 'No email'}
+          </>
+        }
+      >
+        <Button variant="secondary" onClick={() => setEditing('profile')}>
+          Edit profile
         </Button>
       </SettingRow>
-      <SettingRow title="Password" detail="Changing it signs out your other devices">
-        <Button variant="secondary" onClick={() => setEditing('password')}>
-          Change
+
+      <SettingRow
+        title="Password"
+        detail={
+          hasPassword
+            ? 'Changing it signs out your other devices'
+            : 'You sign in with single sign-on, so you have no password here. An administrator can set one for you.'
+        }
+      >
+        {hasPassword && (
+          <Button variant="secondary" onClick={() => setEditing('password')}>
+            Change password
+          </Button>
+        )}
+      </SettingRow>
+
+      <SettingRow
+        title="Single sign-on"
+        badge={
+          <span className={`${ui.badge} ${user.sso ? ui.badgeGood : ''}`}>{user.sso ? 'Connected' : 'Not connected'}</span>
+        }
+        detail={
+          user.sso
+            ? onlyWayIn
+              ? `You sign in with ${user.sso.displayName}. It is the only way into your account, so it can’t be disconnected.`
+              : `You can sign in with ${user.sso.displayName}`
+            : providers.length === 0
+              ? 'This server has no sign-in service set up'
+              : hasPassword
+                ? `Sign in with ${providers.map((p) => p.displayName).join(' or ')} as well as your password`
+                : 'To connect it, first have an administrator set a password for you'
+        }
+      >
+        {user.sso
+          ? !onlyWayIn && (
+              <Button variant="secondary" onClick={() => setEditing('disconnect')}>
+                Disconnect
+              </Button>
+            )
+          : providers.length > 0 &&
+            hasPassword && (
+              <Button variant="secondary" onClick={() => setEditing('connect')}>
+                Connect
+              </Button>
+            )}
+      </SettingRow>
+
+      <SettingRow
+        title="This device"
+        detail={
+          expiresAt
+            ? `Signed in until ${formatDateTime(expiresAt)}. Using Trajectory moves that forward.`
+            : 'You are signed in'
+        }
+      >
+        <Button variant="secondary" onClick={() => void logout()}>
+          Sign out
         </Button>
       </SettingRow>
-      <SettingRow title="Email" detail={user?.email ?? 'None'} />
-      {user?.createdAt && <SettingRow title="Member since" detail={formatDate(user.createdAt)} />}
-      {user?.isInstanceAdmin && (
-        <SettingRow title="Administrator" detail="Can manage users, sign-in and logs" />
-      )}
-      {editing === 'username' && <UsernameDialog notify={notify} onClose={close} />}
+
+      {editing === 'photo' && <PhotoDialog user={user} notify={notify} onClose={close} />}
+      {editing === 'profile' && <ProfileDialog user={user} notify={notify} onClose={close} />}
       {editing === 'password' && <PasswordDialog notify={notify} onClose={close} />}
+      {editing === 'connect' && <ConnectDialog providers={providers} onClose={close} />}
+      {editing === 'disconnect' && user.sso && (
+        <DisconnectDialog provider={user.sso.displayName} notify={notify} onClose={close} />
+      )}
       {notice}
-    </>
-  );
-}
-
-const isWrongPassword = (err: unknown) => err instanceof ApiClientError && err.field === 'currentPassword';
-
-interface EditDialogProps {
-  notify: Notify;
-  onClose: () => void;
-}
-
-function UsernameDialog({ notify, onClose }: EditDialogProps) {
-  const { updateUsername } = useAuth();
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [errors, setErrors] = useState<{ username?: string; password?: string }>({});
-  const [saving, setSaving] = useState(false);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const name = username.trim();
-    if (name.length < 2) return setErrors({ username: 'Use at least 2 characters' });
-    if (!password) return setErrors({ password: 'Enter your current password' });
-    setErrors({});
-    setSaving(true);
-    try {
-      await updateUsername(name, password);
-      notify('Username changed');
-      onClose();
-    } catch (err) {
-      setSaving(false);
-      if (isWrongPassword(err)) setErrors({ password: 'That password is not right' });
-      else if (hasStatus(err, 409)) setErrors({ username: 'That username is taken' });
-      else notify(errorMessage(err, 'Could not change it'), 'error');
-    }
-  };
-
-  return (
-    <Dialog
-      title="Change username"
-      onClose={onClose}
-      busy={saving}
-      actions={<FormActions form="username-form" label="Change username" saving={saving} onClose={onClose} />}
-    >
-      <form id="username-form" onSubmit={submit} className={ui.page} noValidate>
-        <FormField
-          label="New username"
-          type="text"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          error={errors.username}
-          autoComplete="username"
-          autoFocus
-          disabled={saving}
-        />
-        <PasswordField
-          label="Current password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          error={errors.password}
-          autoComplete="current-password"
-          disabled={saving}
-        />
-      </form>
-    </Dialog>
-  );
-}
-
-function PasswordDialog({ notify, onClose }: EditDialogProps) {
-  const { updatePassword } = useAuth();
-  const [current, setCurrent] = useState('');
-  const [next, setNext] = useState('');
-  const [repeat, setRepeat] = useState('');
-  const [errors, setErrors] = useState<{ current?: string; next?: string; repeat?: string }>({});
-  const [saving, setSaving] = useState(false);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!current) return setErrors({ current: 'Enter your current password' });
-    const problem = passwordProblem(next);
-    if (problem) return setErrors({ next: problem });
-    if (next !== repeat) return setErrors({ repeat: 'The passwords do not match' });
-    setErrors({});
-    setSaving(true);
-    try {
-      await updatePassword(current, next);
-      notify('Password changed. Other devices were signed out.');
-      onClose();
-    } catch (err) {
-      setSaving(false);
-      const message = errorMessage(err, 'Could not change it');
-      if (isWrongPassword(err)) setErrors({ current: 'That password is not right' });
-      else if (hasStatus(err, 400)) setErrors({ next: message });
-      else notify(message, 'error');
-    }
-  };
-
-  return (
-    <Dialog
-      title="Change password"
-      onClose={onClose}
-      busy={saving}
-      actions={<FormActions form="password-form" label="Change password" saving={saving} onClose={onClose} />}
-    >
-      <form id="password-form" onSubmit={submit} className={ui.page} noValidate>
-        <PasswordField
-          label="Current password"
-          value={current}
-          onChange={(e) => setCurrent(e.target.value)}
-          error={errors.current}
-          autoComplete="current-password"
-          autoFocus
-          disabled={saving}
-        />
-        <PasswordField
-          label="New password"
-          value={next}
-          onChange={(e) => setNext(e.target.value)}
-          error={errors.next}
-          hint={PASSWORD_HINT}
-          autoComplete="new-password"
-          disabled={saving}
-        />
-        <PasswordField
-          label="New password again"
-          value={repeat}
-          onChange={(e) => setRepeat(e.target.value)}
-          error={errors.repeat}
-          autoComplete="new-password"
-          disabled={saving}
-        />
-      </form>
-    </Dialog>
-  );
-}
-
-function FormActions({
-  form,
-  label,
-  saving,
-  onClose,
-}: {
-  form: string;
-  label: string;
-  saving: boolean;
-  onClose: () => void;
-}) {
-  return (
-    <>
-      <Button variant="secondary" onClick={onClose} disabled={saving}>
-        Cancel
-      </Button>
-      <Button type="submit" form={form} disabled={saving}>
-        {saving ? 'Saving…' : label}
-      </Button>
     </>
   );
 }

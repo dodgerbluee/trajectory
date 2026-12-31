@@ -93,9 +93,12 @@ function PersonDetailPage() {
   const person = people.find((p) => p.id === id);
   if (!person) return <NotFoundMessage>We couldn’t find this person.</NotFoundMessage>;
 
-  const openTab = (next: string) => {
+  const onTab = (next: string) => {
     if (step === 'feature_visits' && next === 'illnesses') advance?.();
     if (step === 'feature_illness' && next === 'metrics') advance?.();
+  };
+  const openTab = (next: string) => {
+    onTab(next);
     setParams(next === 'overview' ? {} : { tab: next }, { replace: true });
     window.scrollTo(0, 0);
   };
@@ -222,7 +225,7 @@ function PersonDetailPage() {
       <Tabs
         tabs={tabs}
         activeTab={tabs.some((t) => t.id === tab) ? tab : 'overview'}
-        onTabChange={openTab}
+        onTabChange={onTab}
         getTabButtonProps={(tabId) => ({ 'data-onboarding-tab': tabId })}
       />
       {notice}

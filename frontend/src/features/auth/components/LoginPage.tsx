@@ -28,6 +28,7 @@ function LoginPage() {
   const [isNew, setIsNew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asAdmin, setAsAdmin] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -49,7 +50,7 @@ function LoginPage() {
   // Nobody has an account yet, so there is nothing to sign in to
   if (isNew && allowLocalLogin) return <Navigate to="/register" replace />;
 
-  const withPassword = allowLocalLogin || providers.length === 0;
+  const withPassword = allowLocalLogin || providers.length === 0 || asAdmin;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -96,6 +97,9 @@ function LoginPage() {
               {error}
             </p>
           )}
+          {asAdmin && (
+            <p className={styles.foot}>Only administrators can use a password here. Everyone else uses single sign-on.</p>
+          )}
           <Button type="submit" size="lg" fullWidth disabled={busy}>
             {busy ? 'Signing in…' : 'Sign in'}
           </Button>
@@ -116,6 +120,11 @@ function LoginPage() {
           Continue with {p.displayName}
         </Button>
       ))}
+      {!withPassword && (
+        <Button type="button" variant="secondary" size="lg" fullWidth onClick={() => setAsAdmin(true)}>
+          Administrator password
+        </Button>
+      )}
       {canRegister && (
         <p className={styles.foot}>
           New here? <Link to="/register">Create an account</Link>

@@ -8,7 +8,6 @@ interface PickCardsProps<T extends string | number> {
   onChange: (value: T) => void;
   /** Picture above the name instead of beside it. */
   stacked?: boolean;
-  disabled?: boolean;
 }
 
 /** One choice out of a few, each with a picture. */
@@ -18,17 +17,15 @@ function PickCards<T extends string | number>({
   value,
   onChange,
   stacked,
-  disabled,
 }: PickCardsProps<T>) {
   return (
-    <div role="group" aria-label={label} className={styles.root} data-stacked={stacked || undefined}>
+    <div role="group" aria-label={label} className={styles.root} data-first-field data-stacked={stacked || undefined}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           aria-pressed={o.value === value}
           className={styles.card}
-          disabled={disabled}
           onClick={() => onChange(o.value)}
         >
           {o.media}

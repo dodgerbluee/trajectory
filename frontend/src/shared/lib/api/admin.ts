@@ -3,6 +3,8 @@ import type {
   AdminLogsResponse,
   AdminUser,
   AdminUserDetail,
+  AdminUserInput,
+  Deletion,
   OAuthProviderConfig,
   OAuthProviderInput,
 } from '../../types/api';
@@ -20,13 +22,10 @@ export const adminApi = {
 export const adminUsersApi = {
   getAll: () => request<AdminUser[]>('/api/users'),
   getById: (id: number) => request<AdminUserDetail>(`/api/users/${id}`),
-  setInstanceAdmin: (id: number, is_instance_admin: boolean) =>
-    request<{ is_instance_admin: boolean }>(
-      `/api/users/${id}/instance-admin`,
-      json('PUT', { is_instance_admin })
-    ),
-  changePassword: (id: number, newPassword: string) =>
-    request<void>(`/api/users/${id}/change-password`, json('POST', { newPassword })),
+  create: (input: AdminUserInput) => request<AdminUser>('/api/users', json('POST', input)),
+  update: (id: number, input: AdminUserInput) => request<AdminUser>(`/api/users/${id}`, json('PUT', input)),
+  getDeletion: (id: number) => request<Deletion>(`/api/users/${id}/deletion`),
+  remove: (id: number) => request<void>(`/api/users/${id}`, { method: 'DELETE' }),
 };
 
 export const oauthProvidersApi = {
@@ -35,5 +34,8 @@ export const oauthProvidersApi = {
     request<OAuthProviderConfig>('/api/admin/oauth-providers', json('POST', input)),
   update: (id: number, input: OAuthProviderInput) =>
     request<OAuthProviderConfig>(`/api/admin/oauth-providers/${id}`, json('PUT', input)),
+  /** Tries settings before they are saved. `works` is null when the client ID and secret could not be checked. With an `id`, a blank secret means the saved one. */
+  test: (input: Pick<OAuthProviderInput, 'providerType' | 'issuerUrl' | 'clientId' | 'clientSecret'> & { id?: number }) =>
+    request<{ works: boolean | null; reason: string | null }>('/api/admin/oauth-providers/test', json('POST', input)),
   remove: (id: number) => request<void>(`/api/admin/oauth-providers/${id}`, { method: 'DELETE' }),
 };

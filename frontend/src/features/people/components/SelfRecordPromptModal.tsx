@@ -1,10 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { accountApi, errorMessage, peopleApi } from '@lib/api';
-import Button from '@shared/components/Button';
-import Dialog from '@shared/components/Dialog';
+import FormDialog from '@shared/components/FormDialog';
 import FormField from '@shared/components/FormField';
-import ui from '@shared/styles/ui.module.css';
 import { usePersonFormState } from '../hooks/usePersonFormState';
 import PersonFields from './PersonFields';
 
@@ -28,29 +26,18 @@ function SelfRecordPromptModal({ onResolved }: SelfRecordPromptModalProps) {
     editableFamilies.find((f) => f.role === 'owner') ??
     editableFamilies[0];
   const [photo, setPhoto] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!form.validate()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const { name, date_of_birth, gender } = form.toPayload();
-      const { data } = await accountApi.createSelfRecord({ name, date_of_birth, gender, family_id: family?.id });
-      const photoProblem =
-        photo === null
-          ? undefined
-          : await peopleApi.uploadAvatar(data.personId, photo).then(
-              () => undefined,
-              (err) => errorMessage(err, 'Upload failed')
-            );
-      onResolved({ added: true, photoProblem });
-    } catch (err) {
-      setError(errorMessage(err, 'Could not add you. Please try again.'));
-      setBusy(false);
-    }
+  const add = async () => {
+    const { name, date_of_birth, gender } = form.toPayload();
+    const { data } = await accountApi.createSelfRecord({ name, date_of_birth, gender, family_id: family?.id });
+    const photoProblem =
+      photo === null
+        ? undefined
+        : await peopleApi.uploadAvatar(data.personId, photo).then(
+            () => undefined,
+            (err) => errorMessage(err, 'Upload failed')
+          );
+    onResolved({ added: true, photoProblem });
   };
 
   const skip = () => {
@@ -60,29 +47,22 @@ function SelfRecordPromptModal({ onResolved }: SelfRecordPromptModalProps) {
   };
 
   return (
-    <Dialog
+    <FormDialog
       title="Track your own health too?"
-      width="560px"
-      busy={busy}
+      description="You can add yourself later in Settings."
+      size="regular"
+      cancelLabel="Not now"
+      submitLabel="Add me"
+      busyLabel="Adding…"
+      failed="Could not add you. Please try again."
+      onSubmit={() => form.validate() && add()}
       onClose={skip}
-      actions={
-        <>
-          <Button type="button" variant="secondary" onClick={skip} disabled={busy}>
-            Not now
-          </Button>
-          <Button type="submit" form="self-record" disabled={busy}>
-            {busy ? 'Adding…' : 'Add me'}
-          </Button>
-        </>
-      }
     >
       <p>
         {canEdit
           ? 'Your visits and illnesses sit next to the rest of the family’s, and everyone in it can see them.'
-          : 'You can only view the family you are in, so this starts a family of your own. Only you can see it.'}{' '}
-        You can add yourself later in Settings.
+          : 'You can only view the family you are in, so this starts a family of your own. Only you can see it.'}
       </p>
-      <form id="self-record" className={ui.page} onSubmit={(e) => void add(e)} noValidate>
         {editableFamilies.length > 1 && (
           <FormField
             label="Family"
@@ -90,17 +70,10 @@ function SelfRecordPromptModal({ onResolved }: SelfRecordPromptModalProps) {
             value={family.id}
             onChange={(e) => setFamilyId(Number(e.target.value))}
             options={editableFamilies.map((f) => ({ value: String(f.id), label: f.name }))}
-            disabled={busy}
           />
         )}
-        <PersonFields form={form} photo={photo} onPhoto={setPhoto} disabled={busy} />
-      </form>
-      {error && (
-        <p role="alert" style={{ color: 'var(--color-danger)' }}>
-          {error}
-        </p>
-      )}
-    </Dialog>
+        <PersonFields form={form} photo={photo} onPhoto={setPhoto} />
+    </FormDialog>
   );
 }
 

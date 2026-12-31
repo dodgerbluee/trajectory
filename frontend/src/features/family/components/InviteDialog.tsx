@@ -3,8 +3,9 @@ import { RadioCards } from '@radix-ui/themes';
 import { LuCopy } from 'react-icons/lu';
 import Button from '@shared/components/Button';
 import Dialog from '@shared/components/Dialog';
+import FormDialog from '@shared/components/FormDialog';
 import type { Notify } from '@shared/hooks';
-import { errorMessage, familiesApi } from '@lib/api';
+import { familiesApi } from '@lib/api';
 import type { Family } from '@shared/types/api';
 import { ROLES } from '../roles';
 import { copyInviteLink, inviteLink, rememberInviteToken } from '../inviteLinks';
@@ -21,30 +22,23 @@ interface InviteDialogProps {
 function InviteDialog({ family, notify, onCreated, onClose }: InviteDialogProps) {
   const [role, setRole] = useState<'parent' | 'read_only'>('parent');
   const [token, setToken] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
 
   const create = async () => {
-    setCreating(true);
-    try {
-      const { data } = await familiesApi.createInvite(family.id, role);
-      rememberInviteToken(data.id, data.token);
-      setToken(data.token);
-      onCreated();
-    } catch (err) {
-      notify(errorMessage(err, 'Could not create the invite'), 'error');
-    } finally {
-      setCreating(false);
-    }
+    const { data } = await familiesApi.createInvite(family.id, role);
+    rememberInviteToken(data.id, data.token);
+    setToken(data.token);
+    onCreated();
   };
 
   if (token) {
     return (
       <Dialog
         title="Send them this link"
+        description={`They sign in or create an account, and then they can join ${family.name}.`}
         onClose={onClose}
-        actions={
+        actions={(close) => (
           <>
-            <Button variant="secondary" onClick={onClose}>
+            <Button variant="secondary" onClick={close}>
               Done
             </Button>
             <Button onClick={() => void copyInviteLink(token, notify)}>
@@ -52,9 +46,8 @@ function InviteDialog({ family, notify, onCreated, onClose }: InviteDialogProps)
               Copy link
             </Button>
           </>
-        }
+        )}
       >
-        <p>They sign in or create an account, and then they can join {family.name}.</p>
         <input
           className="form-input"
           readOnly
@@ -67,20 +60,14 @@ function InviteDialog({ family, notify, onCreated, onClose }: InviteDialogProps)
   }
 
   return (
-    <Dialog
+    <FormDialog
       title={`Invite someone to ${family.name}`}
+      description="The link works once and expires after 7 days."
+      submitLabel="Create link"
+      busyLabel="Creating…"
+      failed="Could not create the invite"
+      onSubmit={create}
       onClose={onClose}
-      busy={creating}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={creating}>
-            Cancel
-          </Button>
-          <Button onClick={create} disabled={creating}>
-            {creating ? 'Creating…' : 'Create link'}
-          </Button>
-        </>
-      }
     >
       <RadioCards.Root
         value={role}
@@ -97,7 +84,7 @@ function InviteDialog({ family, notify, onCreated, onClose }: InviteDialogProps)
           </RadioCards.Item>
         ))}
       </RadioCards.Root>
-    </Dialog>
+    </FormDialog>
   );
 }
 

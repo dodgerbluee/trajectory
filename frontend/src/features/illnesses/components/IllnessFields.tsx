@@ -24,13 +24,12 @@ interface IllnessFieldsProps {
   onChange: (patch: Partial<IllnessValues>) => void;
   /** The illness can't start after this. */
   maxStart?: string;
-  disabled?: boolean;
   /** Below the shared fields. */
   children?: ReactNode;
 }
 
 /** What someone had and how it went. Shared by sick visits and illnesses. */
-function IllnessFields({ value, onChange, maxStart, disabled, children }: IllnessFieldsProps) {
+function IllnessFields({ value, onChange, maxStart, children }: IllnessFieldsProps) {
   return (
     <>
       <ChipSelect
@@ -38,7 +37,6 @@ function IllnessFields({ value, onChange, maxStart, disabled, children }: Illnes
         options={OPTIONS}
         value={value.types}
         onChange={(types) => onChange({ types })}
-        disabled={disabled}
       />
       <div className={`${styles.fields} ${styles.three}`}>
         <FormField
@@ -47,7 +45,6 @@ function IllnessFields({ value, onChange, maxStart, disabled, children }: Illnes
           value={value.start ?? ''}
           max={maxStart}
           onChange={(e) => onChange({ start: e.target.value || null })}
-          disabled={disabled}
         />
         <FormField
           label="Ended"
@@ -55,7 +52,6 @@ function IllnessFields({ value, onChange, maxStart, disabled, children }: Illnes
           value={value.end ?? ''}
           min={value.start ?? undefined}
           onChange={(e) => onChange({ end: e.target.value || null })}
-          disabled={disabled}
         />
         <MeasureField
           label="Temperature"
@@ -64,7 +60,6 @@ function IllnessFields({ value, onChange, maxStart, disabled, children }: Illnes
           onChange={(temperature) => onChange({ temperature })}
           min={95}
           max={110}
-          disabled={disabled}
         />
       </div>
       <FormField
@@ -74,7 +69,6 @@ function IllnessFields({ value, onChange, maxStart, disabled, children }: Illnes
         value={value.symptoms ?? ''}
         placeholder="Sore throat, fever"
         onChange={(e) => onChange({ symptoms: e.target.value || null })}
-        disabled={disabled}
       />
       {children}
     </>

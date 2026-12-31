@@ -114,27 +114,6 @@
   color: var(--color-link);
 }
 
-.checks {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px var(--spacing-md);
-  margin: calc(-1 * var(--spacing-sm-plus)) 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-}
-
-.checks li {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-6);
-}
-
-.checks li[data-met] {
-  color: var(--color-success);
-}
-
 @media (max-width: 899.98px) {
   .root {
     grid-template-columns: minmax(0, 1fr);

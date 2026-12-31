@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { SegmentedControl } from '@radix-ui/themes';
-import { LuPause, LuPlay, LuRefreshCw } from 'react-icons/lu';
+import { LuPause, LuPlay } from 'react-icons/lu';
 import Button from '@shared/components/Button';
 import Card from '@shared/components/Card';
-import ChipSelect from '@shared/components/ChipSelect';
+import Dialog from '@shared/components/Dialog';
 import ErrorMessage from '@shared/components/ErrorMessage';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import SettingRow from '@shared/components/SettingRow';
@@ -17,14 +17,14 @@ import styles from './AdminLogs.module.css';
 const LIMIT = 500;
 const REFRESH_MS = 4000;
 
-type Level = 'error' | 'warn' | 'info' | 'debug';
+/** Warnings are shown with the errors, which are worse. */
+const FILTERS = {
+  everything: { label: 'Everything', levels: [] },
+  warnings: { label: 'Warnings', levels: ['warn', 'error'] },
+  errors: { label: 'Errors', levels: ['error'] },
+} satisfies Record<string, { label: string; levels: string[] }>;
 
-const FILTERS: { value: Level; label: string }[] = [
-  { value: 'error', label: 'Errors' },
-  { value: 'warn', label: 'Warnings' },
-  { value: 'info', label: 'Info' },
-  { value: 'debug', label: 'Debug' },
-];
+type Filter = keyof typeof FILTERS;
 
 const LEVELS: Record<string, { label: string; className?: string }> = {
   ERROR: { label: 'Error', className: styles.error },
@@ -43,18 +43,18 @@ function formatTime(timestamp: string): string {
 
 /** Recent server messages, newest first, refreshed while the page is open unless paused. */
 function AdminLogs() {
-  const [filter, setFilter] = useState<Level[]>([]);
+  const [filter, setFilter] = useState<Filter>('everything');
   const [logs, setLogs] = useState<AdminLogsResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const [opened, setOpened] = useState<AdminLogEntry | null>(null);
   const [detail, setDetail] = useState<AdminLogLevel | null>(null);
   const [notify, notice] = useNotify();
 
   const load = useCallback(async () => {
     try {
       const { data } = await adminApi.getLogs({
-        level: filter,
+        level: FILTERS[filter].levels,
         limit: LIMIT,
       });
       setLogs(data);
@@ -75,12 +75,6 @@ function AdminLogs() {
     }, REFRESH_MS);
     return () => clearInterval(timer);
   }, [load, paused]);
-
-  const refresh = async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  };
 
   const togglePaused = () => {
     if (paused) void load();
@@ -109,7 +103,13 @@ function AdminLogs() {
   return (
     <div className={ui.page}>
       <div className={styles.bar}>
-        <ChipSelect label="Show only" options={FILTERS} value={filter} onChange={setFilter} />
+        <SegmentedControl.Root value={filter} onValueChange={(v) => setFilter(v as Filter)} aria-label="Show">
+          {Object.entries(FILTERS).map(([value, { label }]) => (
+            <SegmentedControl.Item key={value} value={value}>
+              {label}
+            </SegmentedControl.Item>
+          ))}
+        </SegmentedControl.Root>
         <div className={styles.controls}>
           <span className={`${ui.muted} ${ui.small}`}>
             {failed
@@ -119,10 +119,6 @@ function AdminLogs() {
           <Button variant="secondary" onClick={togglePaused}>
             {paused ? <LuPlay aria-hidden="true" /> : <LuPause aria-hidden="true" />}
             {paused ? 'Resume' : 'Pause'}
-          </Button>
-          <Button variant="secondary" onClick={() => void refresh()} disabled={refreshing}>
-            <LuRefreshCw aria-hidden="true" />
-            Refresh
           </Button>
         </div>
       </div>
@@ -136,11 +132,13 @@ function AdminLogs() {
       ) : (
         <Card>
           {logs.entries.length === 0 ? (
-            <p className={ui.empty}>Nothing here.</p>
+            <p className={ui.empty}>
+              {filter === 'everything' ? 'Nothing has been logged since the server started.' : 'No problems since the server started.'}
+            </p>
           ) : (
             <ol className={`${ui.rows} ${styles.list}`} aria-label="Log entries" tabIndex={0}>
               {logs.entries.map((entry, i) => (
-                <LogRow key={`${entry.timestamp}-${i}`} entry={entry} />
+                <LogRow key={`${entry.timestamp}-${i}`} entry={entry} onOpen={() => setOpened(entry)} />
               ))}
             </ol>
           )}
@@ -159,27 +157,50 @@ function AdminLogs() {
           </SegmentedControl.Root>
         </SettingRow>
       )}
+      {opened && <LogDialog entry={opened} onClose={() => setOpened(null)} />}
       {notice}
     </div>
   );
 }
 
-function LogRow({ entry }: { entry: AdminLogEntry }) {
+function LogRow({ entry, onOpen }: { entry: AdminLogEntry; onOpen: () => void }) {
   const level = LEVELS[entry.level] ?? { label: entry.level };
-  const { request, error } = entry;
-  const requestLine = request && [request.method, request.path, request.ip].filter(Boolean).join(' ');
-
   return (
-    <li className={styles.entry}>
-      <time dateTime={entry.timestamp}>{formatTime(entry.timestamp)}</time>
-      <span className={level.className ?? styles.level}>{level.label}</span>
-      <span className={styles.message}>{entry.message}</span>
-      {(requestLine || error) && (
-        <pre className={styles.details}>
-          {[requestLine, error?.message].filter(Boolean).join('\n')}
-        </pre>
-      )}
+    <li>
+      <button type="button" className={styles.entry} onClick={onOpen}>
+        <time dateTime={entry.timestamp}>{formatTime(entry.timestamp)}</time>
+        <span className={level.className ?? styles.level}>{level.label}</span>
+        <span className={styles.message}>{entry.error?.message ?? entry.message}</span>
+      </button>
     </li>
+  );
+}
+
+function LogDialog({ entry, onClose }: { entry: AdminLogEntry; onClose: () => void }) {
+  const { request, error } = entry;
+  const facts = [
+    ['Message', entry.message],
+    ['Request', request && `${request.method} ${request.path}`],
+    ['From', request?.ip],
+    ['Error', error && `${error.name}: ${error.message}`],
+  ].filter((fact): fact is [string, string] => !!fact[1]);
+  return (
+    <Dialog
+      title={LEVELS[entry.level]?.label ?? entry.level}
+      description={formatTime(entry.timestamp)}
+      size="regular"
+      onClose={onClose}
+    >
+      <dl className={ui.facts}>
+        {facts.map(([name, value]) => (
+          <Fragment key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      {error?.stack && <pre className={styles.details}>{error.stack}</pre>}
+    </Dialog>
   );
 }
 

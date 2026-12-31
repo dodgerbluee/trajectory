@@ -19,7 +19,7 @@
   justify-content: center;
   gap: 3px;
   min-height: 48px;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm-tight);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-secondary);
   text-decoration: none;

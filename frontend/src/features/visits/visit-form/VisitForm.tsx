@@ -1,11 +1,12 @@
-import { useMemo, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
+import { useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { LuCheck, LuPlus } from 'react-icons/lu';
+import FormDialog from '@shared/components/FormDialog';
 import FormField, { FormFieldGroup } from '@shared/components/FormField';
-import SavePanel from '@shared/components/SavePanel';
 import TagInput from '@shared/components/TagInput';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { isFutureDate } from '@lib/date-utils';
 import { isAdult } from '@lib/health';
+import { FormProblem } from '@lib/problems';
 import type { Person } from '@shared/types/api';
 import {
   findProblem,
@@ -41,12 +42,14 @@ const SECTIONS: Record<SectionId, ComponentType<SectionProps>> = {
 };
 
 interface VisitFormProps {
+  title: string;
+  description?: string;
   person: Person | null;
   draft: VisitDraft;
   onChange: (update: (draft: VisitDraft) => VisitDraft) => void;
   saveLabel: string;
-  saving: boolean;
-  onSave: (payload: ReturnType<typeof toPayload>, upcoming: boolean) => void;
+  /** Saves and leaves. What it throws is shown in the form. */
+  onSave: (payload: ReturnType<typeof toPayload>, upcoming: boolean) => Promise<void>;
   onCancel: () => void;
   /** First, above the date: who and what kind. */
   intro?: ReactNode;
@@ -61,11 +64,12 @@ interface VisitFormProps {
 const unique = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => !!v?.trim()))];
 
 function VisitForm({
+  title,
+  description,
   person,
   draft,
   onChange,
   saveLabel,
-  saving,
   onSave,
   onCancel,
   intro,
@@ -80,7 +84,6 @@ function VisitForm({
   const main = MAIN_SECTION[type];
   const [extra, setExtra] = useState<SectionId[]>(() => openSections(type, draft).slice(1));
   const [showAll, setShowAll] = useState(() => hasResults(draft));
-  const [problem, setProblem] = useState<string | null>(null);
 
   const future = !draft.visit_date || isFutureDate(draft.visit_date);
   const upcoming = future && !showAll;
@@ -92,35 +95,41 @@ function VisitForm({
     return [unique(own.map((v) => v.location)), unique(own.map((v) => v.doctor_name))];
   }, [visits, person?.id]);
 
-  const set = (patch: Partial<VisitDraft>) => {
-    setProblem(null);
-    onChange((d) => ({ ...d, ...patch }));
-  };
+  const set = (patch: Partial<VisitDraft>) => onChange((d) => ({ ...d, ...patch }));
 
   const adult = person !== null && isAdult(person.date_of_birth, draft.visit_date || undefined);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const found = findProblem(draft, sections, upcoming);
-    setProblem(found);
-    if (!found) onSave(toPayload(draft, sections, upcoming), upcoming);
+  const submit = async () => {
+    const problem = findProblem(draft, sections, upcoming);
+    if (problem) throw new FormProblem(problem);
+    await onSave(toPayload(draft, sections, upcoming), upcoming);
   };
 
   const toggle = (id: SectionId) =>
     setExtra((open) => (open.includes(id) ? open.filter((s) => s !== id) : [...open, id]));
 
   return (
-    <form onSubmit={submit} className={styles.layout} noValidate>
+    <FormDialog
+      title={title}
+      description={description}
+      size="wide"
+      dirty={changed}
+      submitLabel={saveLabel}
+      failed="Could not save the visit"
+      onSubmit={submit}
+      onClose={onCancel}
+    >
+    <div className={styles.layout}>
       <div className={styles.main}>
         {intro}
 
         <section className={`${styles.section} ${intro ? styles.divided : ''}`}>
           <h2>When and where</h2>
           <div className={styles.fields}>
-            <FormField label="Date" type="date" value={draft.visit_date} onChange={(e) => set({ visit_date: e.target.value })} disabled={saving} />
-            <FormField label="Time" type="time" value={draft.visit_time ?? ''} onChange={(e) => set({ visit_time: e.target.value || null })} disabled={saving} />
-            <FormField label="Location" type="text" list="visit-places" value={draft.location ?? ''} onChange={(e) => set({ location: e.target.value || null })} disabled={saving} />
-            <FormField label="Doctor" type="text" list="visit-doctors" value={draft.doctor_name ?? ''} onChange={(e) => set({ doctor_name: e.target.value || null })} disabled={saving} />
+            <FormField label="Date" type="date" value={draft.visit_date} onChange={(e) => set({ visit_date: e.target.value })} />
+            <FormField label="Time" type="time" value={draft.visit_time ?? ''} onChange={(e) => set({ visit_time: e.target.value || null })} />
+            <FormField label="Location" type="text" list="visit-places" value={draft.location ?? ''} onChange={(e) => set({ location: e.target.value || null })} />
+            <FormField label="Doctor" type="text" list="visit-doctors" value={draft.doctor_name ?? ''} onChange={(e) => set({ doctor_name: e.target.value || null })} />
             {(type === 'wellness' || draft.title) && (
               <div className={styles.wide}>
                 <FormField
@@ -129,7 +138,6 @@ function VisitForm({
                   placeholder="9 year checkup"
                   value={draft.title ?? ''}
                   onChange={(e) => set({ title: e.target.value || null })}
-                  disabled={saving}
                 />
               </div>
             )}
@@ -152,7 +160,7 @@ function VisitForm({
             return (
               <section key={id} className={`${styles.section} ${styles.divided}`}>
                 <h2>{SECTION_LABELS[id]}</h2>
-                <Section person={person} draft={draft} set={set} disabled={saving} adult={adult} />
+                <Section person={person} draft={draft} set={set} adult={adult} />
                 {id === 'illness' && illnessExtra}
               </section>
             );
@@ -167,17 +175,16 @@ function VisitForm({
             placeholder={upcoming ? 'Questions to ask' : 'What the doctor said'}
             value={draft.notes ?? ''}
             onChange={(e) => set({ notes: e.target.value || null })}
-            disabled={saving}
           />
           <FormFieldGroup label="Tags" labelFor="visit-tags">
-            <TagInput id="visit-tags" tags={draft.tags ?? []} onChange={(tags) => set({ tags })} disabled={saving} placeholder="Follow-up" />
+            <TagInput id="visit-tags" tags={draft.tags ?? []} onChange={(tags) => set({ tags })} placeholder="Follow-up" />
           </FormFieldGroup>
         </section>
 
         {!upcoming && children}
       </div>
 
-      <SavePanel label={saveLabel} changed={changed} saving={saving} onCancel={onCancel} problem={problem}>
+      <aside className={styles.toggles}>
         {upcoming ? (
           <>
             <h2>Upcoming visit</h2>
@@ -199,7 +206,6 @@ function VisitForm({
                   aria-pressed={on}
                   className={styles.toggle}
                   onClick={() => toggle(id)}
-                  disabled={saving}
                 >
                   {on ? <LuCheck aria-hidden="true" /> : <LuPlus aria-hidden="true" />}
                   {SECTION_LABELS[id]}
@@ -208,8 +214,9 @@ function VisitForm({
             })}
           </>
         )}
-      </SavePanel>
-    </form>
+      </aside>
+    </div>
+    </FormDialog>
   );
 }
 

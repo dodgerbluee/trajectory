@@ -18,7 +18,7 @@ export interface TestUser {
   post: (url: string, body?: object) => request.Test;
   put: (url: string, body?: object) => request.Test;
   patch: (url: string, body?: object) => request.Test;
-  del: (url: string) => request.Test;
+  del: (url: string, body?: object) => request.Test;
   upload: (url: string, field: string, body: Buffer, filename: string, type: string) => request.Test;
 }
 
@@ -34,7 +34,7 @@ export function as(id: number, username: string, target: Application = app): Tes
     post: send('post'),
     put: send('put'),
     patch: send('patch'),
-    del: (url) => agent.delete(url).set('Authorization', token),
+    del: (url, body) => agent.delete(url).set('Authorization', token).send(body),
     upload: (url, field, body, filename, type) =>
       agent.post(url).set('Authorization', token).attach(field, body, { filename, contentType: type }),
   };

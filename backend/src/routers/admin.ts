@@ -6,6 +6,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { authenticate, requireInstanceAdmin, type AuthRequest } from '../middleware/auth.js';
 import { getAdminConfig, updateAdminConfig } from '../features/admin/service/admin-config.js';
 import { isRegistrationOpen, setRegistrationOpen } from '../features/auth/service/registration.js';
+import { callbackUrl } from '../features/auth/service/oauth/addresses.js';
 import { setInstanceSetting } from '../features/shared/service/instance-settings.js';
 import { getLogBuffer, LogLevel } from '../middleware/error-logger.js';
 import { createResponse } from '../types/api.js';
@@ -16,15 +17,15 @@ export const adminRouter = Router();
 adminRouter.use(authenticate);
 adminRouter.use(requireInstanceAdmin);
 
-async function currentConfig() {
-  return { ...getAdminConfig(), registration_open: await isRegistrationOpen() };
+async function currentConfig(req: Request) {
+  return { ...getAdminConfig(), registration_open: await isRegistrationOpen(), sso_callback_url: callbackUrl(req) };
 }
 
 /** GET /api/admin/config */
 adminRouter.get(
   '/config',
-  asyncHandler(async (_req: AuthRequest, res: Response) => {
-    res.json(createResponse(await currentConfig()));
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    res.json(createResponse(await currentConfig(req)));
   })
 );
 
@@ -44,7 +45,7 @@ adminRouter.put(
       updateAdminConfig({ log_level });
     }
     if (registration_open !== undefined) await setRegistrationOpen(registration_open);
-    res.json(createResponse(await currentConfig()));
+    res.json(createResponse(await currentConfig(req)));
   })
 );
 

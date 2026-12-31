@@ -24,7 +24,6 @@ export function useNotify(): [Notify, JSX.Element | null] {
         message={notice.message}
         type={notice.type}
         onClose={close}
-        duration={notice.type === 'error' ? 6000 : 3000}
       />
     ),
   ];

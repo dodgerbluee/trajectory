@@ -17,7 +17,7 @@ const TABS = [
 function SettingsPage() {
   const { tab } = useParams();
   const current = TABS.find((t) => t.id === tab);
-  if (!current) return <Navigate to="/settings/family" replace />;
+  if (!current) return <Navigate to={`/settings/${TABS[0].id}`} replace />;
 
   return (
     <div className={ui.page}>

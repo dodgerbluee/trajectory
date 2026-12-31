@@ -2,27 +2,51 @@
  * User management routes
  * - GET/PATCH /api/users/me/preferences: current user preferences (authenticated)
  * - POST/DELETE /api/users/me/contributor: the contributor badge (authenticated)
- * - GET /api/users, PUT /api/users/:id/instance-admin: instance admin only
+ * - everything else: accounts, for instance admins only
  */
 
 import { Router, Response, NextFunction } from 'express';
-import { query, transaction } from '../db/connection.js';
+import { pool, query, transaction } from '../db/connection.js';
 import { authenticate, requireInstanceAdmin, type AuthRequest } from '../middleware/auth.js';
+import { requireAdminPassword, requireCurrentPassword, requireOwner } from '../features/auth/service/reauth.js';
 import { endUserSessions } from '../features/auth/service/sessions.js';
-import { hashPassword, validatePasswordStrength } from '../features/auth/service/auth.js';
+import { revokeInvitesBy } from '../features/families/service/membership.js';
+import { limitAdminPasswords } from '../middleware/rate-limit.js';
+import { getIsInstanceAdmin } from '../features/admin/service/instance-admin.js';
+import { hashPassword } from '../features/auth/service/auth.js';
 import { isContributorCode } from '../features/shared/service/contributor-code.js';
-import { NotFoundError, BadRequestError } from '../middleware/error-handler.js';
+import {
+  deleteAccount,
+  deleteStoredFiles,
+  parseDisplayName,
+  parseEmail,
+  parseUsername,
+  planDeletion,
+  requireOtherAdmin,
+  requireStrongPassword,
+  requireUnused,
+} from '../features/auth/service/accounts.js';
+import { asyncHandler, ConflictError, NotFoundError, BadRequestError, ValidationError } from '../middleware/error-handler.js';
 import { validatePositiveInteger } from '../middleware/validation.js';
 import { createResponse } from '../types/api.js';
 
 interface UserListRow {
   id: number;
-  email: string;
+  email: string | null;
   username: string;
+  display_name: string | null;
+  avatar: string | null;
   is_instance_admin: boolean;
+  disabled: boolean;
+  has_password: boolean;
+  /** The SSO provider they sign in with, if they connected one. */
+  sso: string | null;
   created_at: Date;
   last_login_at: Date | null;
 }
+
+const USER_LIST_COLUMNS = `id, email, username, display_name, avatar, is_instance_admin, disabled,
+  password_hash IS NOT NULL AS has_password, oauth_provider AS sso, created_at, last_login_at`;
 
 interface PreferencesRow {
   theme: string | null;
@@ -197,22 +221,12 @@ usersRouter.use(requireInstanceAdmin);
 
 /**
  * GET /api/users
- * List all users with created_at, last_login_at. Instance admin only.
+ * List all users. Instance admin only.
  */
 usersRouter.get('/', async (_req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const result = await query<UserListRow>(
-      'SELECT id, email, username, is_instance_admin, created_at, last_login_at FROM users ORDER BY id'
-    );
-    const users = result.rows.map((row) => ({
-      id: row.id,
-      email: row.email,
-      username: row.username,
-      is_instance_admin: row.is_instance_admin,
-      created_at: row.created_at,
-      last_login_at: row.last_login_at,
-    }));
-    res.json(createResponse(users));
+    const result = await query<UserListRow>(`SELECT ${USER_LIST_COLUMNS} FROM users ORDER BY id`);
+    res.json(createResponse(result.rows));
   } catch (error) {
     next(error);
   }
@@ -225,17 +239,7 @@ usersRouter.get('/', async (_req: AuthRequest, res: Response, next: NextFunction
 usersRouter.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const id = validatePositiveInteger(req.params.id, 'id');
-    const userResult = await query<{
-      id: number;
-      email: string;
-      username: string;
-      is_instance_admin: boolean;
-      created_at: Date;
-      last_login_at: Date | null;
-    }>(
-      'SELECT id, email, username, is_instance_admin, created_at, last_login_at FROM users WHERE id = $1',
-      [id]
-    );
+    const userResult = await query<UserListRow>(`SELECT ${USER_LIST_COLUMNS} FROM users WHERE id = $1`, [id]);
     if (userResult.rows.length === 0) {
       throw new NotFoundError('User');
     }
@@ -276,12 +280,7 @@ usersRouter.get('/:id', async (req: AuthRequest, res: Response, next: NextFuncti
 
     res.json(
       createResponse({
-        id: user.id,
-        email: user.email,
-        username: user.username,
-        is_instance_admin: user.is_instance_admin,
-        created_at: user.created_at,
-        last_login_at: user.last_login_at,
+        ...user,
         total_kids: totalKids,
         total_visits: totalVisits,
         total_illnesses: totalIllnesses,
@@ -292,86 +291,184 @@ usersRouter.get('/:id', async (req: AuthRequest, res: Response, next: NextFuncti
   }
 });
 
+interface UserChanges {
+  username?: string;
+  displayName?: string | null;
+  email?: string | null;
+  password?: string;
+  admin?: boolean;
+  disabled?: boolean;
+}
+
+/** Reads what is sent and leaves out what is not. */
+function parseUserChanges(body: Record<string, unknown>): UserChanges {
+  const flag = (name: string) => {
+    const value = body[name];
+    if (value !== undefined && typeof value !== 'boolean') throw new ValidationError(`${name} must be a boolean`, name);
+    return value;
+  };
+  const password = typeof body.password === 'string' ? body.password.trim() : '';
+  if (password) requireStrongPassword(password, 'password');
+  return {
+    username: body.username === undefined ? undefined : parseUsername(body.username),
+    displayName: body.display_name === undefined ? undefined : parseDisplayName(body.display_name),
+    email: body.email === undefined ? undefined : parseEmail(body.email),
+    password: password || undefined,
+    admin: flag('is_instance_admin'),
+    disabled: flag('disabled'),
+  };
+}
+
+/** Your own username, email and password ask for the same proof here as in Settings. */
+async function requireOwnerFor(req: AuthRequest, { username, email, password }: UserChanges): Promise<void> {
+  if (password) return requireOwner(req);
+  const { rows } = await query<{ username: string; email: string | null; has_password: boolean }>(
+    'SELECT username, email, password_hash IS NOT NULL AS has_password FROM users WHERE id = $1',
+    [req.userId]
+  );
+  const me = rows[0];
+  const newSignIn = (username !== undefined && username !== me?.username) || (email !== undefined && email !== me?.email);
+  if (newSignIn && me?.has_password) await requireCurrentPassword(req);
+}
+
+/**
+ * Change an account. Someone else's password, or making them an administrator, takes the password of
+ * whoever is asking. A new password, a disable or a change of rights signs its owner
+ * out, except from the session making the change.
+ */
+async function changeUser(req: AuthRequest, id: number, changes: UserChanges): Promise<UserListRow> {
+  const self = id === req.userId;
+  if (self && changes.disabled) throw new BadRequestError('You cannot disable your own account.');
+  if (self) await requireOwnerFor(req, changes);
+  const confirmed = !self && (!!changes.password || (changes.admin === true && !(await getIsInstanceAdmin(id))));
+  if (confirmed) await requireAdminPassword(req);
+  const passwordHash = changes.password && (await hashPassword(changes.password));
+
+  return transaction(async (db) => {
+    if (changes.admin === false || changes.disabled) {
+      await requireOtherAdmin(db, id, 'This is the only administrator. Make someone else an administrator first.');
+    }
+    const found = await db.query<UserListRow>(`SELECT ${USER_LIST_COLUMNS} FROM users WHERE id = $1 FOR UPDATE`, [id]);
+    const before = found.rows[0];
+    if (!before) throw new NotFoundError('User');
+    if (changes.admin && !before.is_instance_admin && !confirmed) {
+      throw new ConflictError('Someone else changed this account meanwhile. Please try again.');
+    }
+    await requireUnused(db, changes, id);
+
+    const columns: Record<string, unknown> = {
+      username: changes.username,
+      display_name: changes.displayName,
+      email: changes.email,
+      is_instance_admin: changes.admin,
+      disabled: changes.disabled,
+      ...(passwordHash ? { password_hash: passwordHash, failed_login_attempts: 0, locked_until: null } : {}),
+    };
+    const sent = Object.entries(columns).filter(([, value]) => value !== undefined);
+    if (sent.length > 0) {
+      await db.query(`UPDATE users SET ${sent.map(([name], i) => `${name} = $${i + 2}`).join(', ')} WHERE id = $1`, [
+        id,
+        ...sent.map(([, value]) => value),
+      ]);
+    }
+    const after = (await db.query<UserListRow>(`SELECT ${USER_LIST_COLUMNS} FROM users WHERE id = $1`, [id])).rows[0];
+    if (passwordHash || after.disabled !== before.disabled || after.is_instance_admin !== before.is_instance_admin) {
+      await endUserSessions(db, id, self ? req.sessionId : undefined);
+    }
+    if (after.disabled) await revokeInvitesBy(db, id);
+    return after;
+  });
+}
+
+/**
+ * POST /api/users
+ * Body: username, password, display_name?, email?, is_instance_admin?. Instance admin only.
+ * Adding an administrator also takes your own currentPassword.
+ */
+usersRouter.post(
+  '/',
+  limitAdminPasswords,
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { username, displayName, email, password, admin } = parseUserChanges(req.body);
+    if (!username) throw new ValidationError('username is required', 'username');
+    if (!password) throw new ValidationError('password is required', 'password');
+    if (admin) await requireAdminPassword(req);
+    const passwordHash = await hashPassword(password);
+    const created = await transaction(async (db) => {
+      await requireUnused(db, { username, email });
+      return db.query<UserListRow>(
+        `INSERT INTO users (username, display_name, email, password_hash, is_instance_admin)
+         VALUES ($1, $2, $3, $4, $5) RETURNING ${USER_LIST_COLUMNS}`,
+        [username, displayName ?? null, email ?? null, passwordHash, admin ?? false]
+      );
+    });
+    res.status(201).json(createResponse(created.rows[0]));
+  })
+);
+
+/**
+ * PUT /api/users/:id
+ * Body: any of username, display_name, email, password, is_instance_admin, disabled. Instance admin only.
+ * Changing your own username, email or password, setting someone else's password and making someone an
+ * administrator also take your own currentPassword.
+ */
+usersRouter.put(
+  '/:id',
+  limitAdminPasswords,
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = validatePositiveInteger(req.params.id, 'id');
+    res.json(createResponse(await changeUser(req, id, parseUserChanges(req.body))));
+  })
+);
+
+/** GET /api/users/:id/deletion: what deleting the account would take along. Instance admin only. */
+usersRouter.get(
+  '/:id/deletion',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    res.json(createResponse(await planDeletion(pool, validatePositiveInteger(req.params.id, 'id'))));
+  })
+);
+
+/** DELETE /api/users/:id. Instance admin only. Your own account goes through DELETE /api/me, which asks for the password. */
+usersRouter.delete(
+  '/:id',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = validatePositiveInteger(req.params.id, 'id');
+    if (id === req.userId) throw new BadRequestError('Delete your own account in Settings, under Your data.');
+    await deleteStoredFiles(await transaction((db) => deleteAccount(db, id)));
+    res.status(204).send();
+  })
+);
+
 /**
  * POST /api/users/:id/change-password
- * Admin sets a new password for a user, which signs them out everywhere. Instance admin only.
+ * Admin sets a new password for a user, which signs them out everywhere. Takes your own currentPassword. Instance admin only.
  */
 usersRouter.post(
   '/:id/change-password',
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    try {
-      const id = validatePositiveInteger(req.params.id, 'id');
-      const { newPassword } = req.body as { newPassword?: string };
-      if (typeof newPassword !== 'string' || !newPassword.trim()) {
-        throw new BadRequestError('newPassword is required');
-      }
-      const passwordValidation = validatePasswordStrength(newPassword);
-      if (!passwordValidation.valid) {
-        throw new BadRequestError(passwordValidation.errors.join(' '));
-      }
-      const existing = await query<{ id: number }>('SELECT id FROM users WHERE id = $1', [id]);
-      if (existing.rows.length === 0) {
-        throw new NotFoundError('User');
-      }
-      const passwordHash = await hashPassword(newPassword.trim());
-      await transaction(async (db) => {
-        await db.query(
-          'UPDATE users SET password_hash = $1, failed_login_attempts = 0, locked_until = NULL WHERE id = $2',
-          [passwordHash, id]
-        );
-        await endUserSessions(db, id);
-      });
-      res.json(createResponse({ success: true }));
-    } catch (error) {
-      next(error);
-    }
-  }
+  limitAdminPasswords,
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = validatePositiveInteger(req.params.id, 'id');
+    const { password } = parseUserChanges({ password: req.body.newPassword });
+    if (!password) throw new BadRequestError('newPassword is required');
+    await changeUser(req, id, { password });
+    res.json(createResponse({ success: true }));
+  })
 );
 
 /**
  * PUT /api/users/:id/instance-admin
- * Set is_instance_admin for a user. Instance admin only.
+ * Set is_instance_admin for a user. Turning it on takes your own currentPassword. Instance admin only.
  * Prevents revoking the last instance admin.
  */
 usersRouter.put(
   '/:id/instance-admin',
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    try {
-      const id = validatePositiveInteger(req.params.id, 'id');
-      const value = req.body.is_instance_admin;
-      if (typeof value !== 'boolean') {
-        throw new BadRequestError('is_instance_admin must be a boolean');
-      }
-
-      const existing = await query<{ id: number; is_instance_admin: boolean }>(
-        'SELECT id, is_instance_admin FROM users WHERE id = $1',
-        [id]
-      );
-      if (existing.rows.length === 0) {
-        throw new NotFoundError('User');
-      }
-
-      if (value === false && existing.rows[0].is_instance_admin) {
-        const adminCount = await query<{ count: string }>(
-          'SELECT COUNT(*)::text as count FROM users WHERE is_instance_admin = true',
-          []
-        );
-        const count = parseInt(adminCount.rows[0]?.count ?? '0', 10);
-        if (count <= 1) {
-          throw new BadRequestError(
-            'Cannot revoke the last instance admin. Grant another user first.'
-          );
-        }
-      }
-
-      await query(
-        'UPDATE users SET is_instance_admin = $1 WHERE id = $2',
-        [value, id]
-      );
-
-      res.json(createResponse({ success: true, is_instance_admin: value }));
-    } catch (error) {
-      next(error);
-    }
-  }
+  limitAdminPasswords,
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = validatePositiveInteger(req.params.id, 'id');
+    const admin: unknown = req.body.is_instance_admin;
+    if (typeof admin !== 'boolean') throw new BadRequestError('is_instance_admin must be a boolean');
+    await changeUser(req, id, { admin });
+    res.json(createResponse({ success: true, is_instance_admin: admin }));
+  })
 );

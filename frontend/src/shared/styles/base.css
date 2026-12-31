@@ -72,6 +72,10 @@ p {
   outline-offset: 2px; /* a11y: keep 2px for visibility */
 }
 
+html {
+  color-scheme: light;
+}
+
 [data-theme="dark"] {
   color-scheme: dark;
 }
@@ -149,5 +153,18 @@ select.form-input option {
   textarea.form-textarea {
     min-height: 46px;
     font-size: 16px;
+  }
+}
+
+/* 44px touch targets on phones, for the Radix controls that have no component of ours around them */
+@media (max-width: 767.98px) {
+  .radix-themes .rt-IconButton {
+    min-width: var(--size-touch-min);
+    min-height: var(--size-touch-min);
+  }
+
+  .radix-themes .rt-SegmentedControlRoot,
+  .radix-themes .rt-BaseMenuItem {
+    min-height: var(--size-touch-min);
   }
 }

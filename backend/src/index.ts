@@ -12,12 +12,13 @@ import { setRuntimeLogLevel } from './features/admin/service/admin-config.js';
 import { initializeOAuthProviders, isLocalLoginAllowed } from './features/auth/service/oauth/index.js';
 import { announceSetupCode, hasAnyUsers } from './features/auth/service/registration.js';
 import { loadSecrets } from './features/auth/service/secrets.js';
+import { VERSION } from './version.js';
 
 const PORT = parseInt(process.env.APP_PORT || '5017', 10);
 const HOST = process.env.HOST || '0.0.0.0'; // All interfaces, so Docker can reach it
 
 async function main() {
-  console.log('Trajectory Backend\n');
+  console.log(`Trajectory ${VERSION}\n`);
 
   try {
     loadSecrets(process.env);

@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { createApp } from '../../app.js';
 import { pool } from '../../db/connection.js';
 import { announceSetupCode, clearSetupCode, setRegistrationOpen } from '../../features/auth/service/registration.js';
+import { resetPassword } from '../../features/auth/service/reset-password.js';
 import { as, createFamily, createUser, PASSWORD } from '../../test/helpers.js';
 
 // The real code is only in the thank-you message
@@ -183,9 +185,70 @@ describe('sessions', () => {
   it('all end when an admin sets a new password', async () => {
     const [admin, user] = [await createUser({ admin: true }), await createUser()];
     const { refreshToken } = (await login(user.username)).body.data;
-    await admin.post(`/api/users/${user.id}/change-password`, { newPassword: 'Another-horse-2' }).expect(200);
+    await admin.post(`/api/users/${user.id}/change-password`, { newPassword: 'Another-horse-2', currentPassword: PASSWORD }).expect(200);
     await refresh(refreshToken).expect(401);
     await login(user.username, 'Another-horse-2').expect(200);
+  });
+});
+
+describe('passwords', () => {
+  const hashOf = async (id: number) =>
+    (await pool.query('SELECT password_hash FROM users WHERE id = $1', [id])).rows[0].password_hash as string;
+
+  it('need ten characters, of any kind', async () => {
+    await createUser();
+    await setRegistrationOpen(true);
+    await signup({ password: 'Ab1!Ab1!x' }).expect(400);
+    const { user } = (await signup({ password: 'correct horse' }).expect(201)).body.data;
+    expect(await hashOf(user.id)).toMatch(/^\$argon2id\$/);
+    await login('greta', 'correct horse').expect(200);
+    await login('greta', 'correct horsf').expect(401);
+  });
+
+  it('from before keep working, and are hashed again at the next sign-in', async () => {
+    const user = await createUser();
+    const old = await bcrypt.hash('Old-one1', 4);
+    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [old, user.id]);
+    await login(user.username, 'nope').expect(401);
+    expect(await hashOf(user.id)).toBe(old);
+    await login(user.username, 'Old-one1').expect(200);
+    expect(await hashOf(user.id)).toMatch(/^\$argon2id\$/);
+    await login(user.username, 'Old-one1').expect(200);
+  });
+
+  it('can be reset from the command line, which ends sessions and lifts a lock', async () => {
+    const user = await createUser({ admin: true });
+    const { refreshToken } = (await login(user.username)).body.data;
+    await pool.query("UPDATE users SET locked_until = NOW() + INTERVAL '1 hour' WHERE id = $1", [user.id]);
+    const { password } = await resetPassword(user.username.toUpperCase());
+    await api.post('/api/auth/refresh').send({ refreshToken }).expect(401);
+    await login(user.username).expect(401);
+    await login(user.username, password).expect(200);
+    await expect(resetPassword('nobody')).rejects.toThrow('no account called nobody');
+  });
+});
+
+describe('an access token', () => {
+  const me = (accessToken: string) => api.get('/api/auth/me').set('Authorization', `Bearer ${accessToken}`);
+
+  it('stops working at once when its session ends', async () => {
+    const user = await createUser();
+    const { accessToken, refreshToken } = (await login(user.username)).body.data;
+    await me(accessToken).expect(200);
+    await api.post('/api/auth/logout').send({ refreshToken }).expect(204);
+    await me(accessToken).expect(401);
+  });
+
+  it('keeps working after a refresh, and stops for a disabled or deleted account', async () => {
+    const user = await createUser();
+    const { accessToken, refreshToken } = (await login(user.username)).body.data;
+    await api.post('/api/auth/refresh').send({ refreshToken }).expect(200);
+    await me(accessToken).expect(200);
+    await pool.query('UPDATE users SET disabled = TRUE WHERE id = $1', [user.id]);
+    await me(accessToken).expect(401);
+    await user.get('/api/people').expect(401);
+    await pool.query('DELETE FROM users WHERE id = $1', [user.id]);
+    await user.get('/api/people').expect(401);
   });
 });
 
@@ -194,7 +257,7 @@ describe('instance admins', () => {
     const [admin, user] = [await createUser({ admin: true }), await createUser()];
     await admin.put(`/api/users/${admin.id}/instance-admin`, { is_instance_admin: false }).expect(400);
     await admin.put(`/api/users/${user.id}/instance-admin`, { is_instance_admin: false }).expect(200);
-    await admin.put(`/api/users/${user.id}/instance-admin`, { is_instance_admin: true }).expect(200);
+    await admin.put(`/api/users/${user.id}/instance-admin`, { is_instance_admin: true, currentPassword: PASSWORD }).expect(200);
     await admin.put(`/api/users/${admin.id}/instance-admin`, { is_instance_admin: false }).expect(200);
   });
 });

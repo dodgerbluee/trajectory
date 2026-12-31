@@ -9,13 +9,29 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* Radix pulls these out of line with the buttons beside them */
+.ghost.ghost {
+  height: 2.2rem;
+  margin: 0;
+  padding: 0 var(--spacing-sm-plus);
+}
+
 .fullWidth {
   width: 100%;
 }
 
 /* 44px touch targets on phones */
-@media (max-width: 767px) {
-  .root {
+@media (max-width: 767.98px) {
+  .root.root {
     min-height: 44px;
   }
+}
+
+/* The library's red is too light for white text */
+.danger.danger:not(:disabled) {
+  background-color: var(--color-danger-solid);
+}
+
+.danger.danger:not(:disabled):hover {
+  background-color: var(--color-danger-solid-hover);
 }

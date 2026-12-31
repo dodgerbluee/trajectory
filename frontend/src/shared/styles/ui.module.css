@@ -241,7 +241,7 @@ a.row:hover .rowTitle {
   .link {
     display: inline-flex;
     align-items: center;
-    min-height: 32px;
+    min-height: var(--size-touch-min);
   }
 }
 
