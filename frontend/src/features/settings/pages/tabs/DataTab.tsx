@@ -6,7 +6,6 @@ import SettingRow from '@shared/components/SettingRow';
 import { useNotify } from '@shared/hooks';
 import { downloadExport, errorMessage } from '@lib/api';
 import { saveFile } from '@lib/save-file';
-import { APP_VERSION } from '@lib/version';
 
 function DataTab() {
   const { canEdit } = useFamilyPermissions();
@@ -43,7 +42,6 @@ function DataTab() {
           </Button>
         )}
       </SettingRow>
-      <SettingRow title="Version" detail={`Trajectory ${APP_VERSION}`} />
       <SettingRow title="Support Trajectory" detail="If you find it useful, you can buy me a coffee.">
         <a href="https://www.buymeacoffee.com/dodgerbluel" target="_blank" rel="noopener noreferrer">
           <img src="/buy-me-a-coffee.png" alt="Buy me a coffee" height={40} style={{ display: 'block' }} />

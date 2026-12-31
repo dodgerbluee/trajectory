@@ -51,6 +51,7 @@ const PUBLIC = [
 
 /** Routes that only touch the signed-in user's own account, or list what they can already see. */
 const OWN = [
+  'GET /api/version',
   'GET /api/auth/me',
   'PUT /api/auth/update-username',
   'PUT /api/auth/update-password',

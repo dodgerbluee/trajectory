@@ -17,7 +17,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { APP_VERSION, releaseUrl } from '@lib/version';
+import { releaseUrl, useVersion } from '@lib/version';
 import { PersonAvatar } from '@features/people/components';
 import styles from './Sidebar.module.css';
 
@@ -26,6 +26,7 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
   const { user, logout } = useAuth();
   const { people } = useHealthData();
   const { effectiveTheme, toggleTheme } = useTheme();
+  const version = useVersion();
 
   if (!user) return null;
 
@@ -82,17 +83,13 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
           <LuLogOut aria-hidden="true" />
           Sign out
         </DropdownMenu.Item>
-        <DropdownMenu.Item asChild>
-          <a
-            href={releaseUrl(APP_VERSION)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.menuVersion}
-            aria-label={`Version ${APP_VERSION}, release notes`}
-          >
-            <span>{APP_VERSION}</span>
-          </a>
-        </DropdownMenu.Item>
+        {version && (
+          <DropdownMenu.Item asChild>
+            <a href={releaseUrl(version)} target="_blank" rel="noopener noreferrer" className={styles.menuVersion}>
+              Version {version}
+            </a>
+          </DropdownMenu.Item>
+        )}
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   );

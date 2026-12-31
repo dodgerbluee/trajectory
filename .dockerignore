@@ -3,6 +3,8 @@
 !backend
 !frontend
 !docker-entrypoint.sh
+!LICENSE
+!NOTICE
 **/node_modules
 **/dist
 **/coverage
