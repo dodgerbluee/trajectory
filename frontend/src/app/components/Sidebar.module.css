@@ -162,8 +162,8 @@
   height: 18px;
   border-radius: 50%;
   font-size: 11px;
-  color: var(--accent-contrast);
-  background-color: var(--accent-9);
+  color: #0b1015;
+  background-color: var(--amber-9);
   box-shadow: 0 0 0 2px var(--behind-account);
 }
 

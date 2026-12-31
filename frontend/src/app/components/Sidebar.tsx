@@ -5,6 +5,7 @@
 
 import { Link, useLocation } from 'react-router-dom';
 import { useHealthData } from '@/contexts/HealthDataContext';
+import { usePreferences } from '@/contexts/PreferencesContext';
 import LogoMark from '@shared/components/LogoMark';
 import { PersonAvatar } from '@features/people/components';
 import AccountMenu from './AccountMenu';
@@ -14,6 +15,7 @@ import styles from './Sidebar.module.css';
 function Sidebar() {
   const { pathname } = useLocation();
   const { people, sickIds } = useHealthData();
+  const { contributor } = usePreferences();
 
   const active = activeView(pathname);
   const activePersonId = Number(/^\/people\/(\d+)/.exec(pathname)?.[1]);
@@ -21,7 +23,7 @@ function Sidebar() {
   return (
     <aside className={styles.root}>
       <Link to="/" className={styles.brand}>
-        <LogoMark />
+        <LogoMark gold={contributor} />
         Trajectory
       </Link>
 

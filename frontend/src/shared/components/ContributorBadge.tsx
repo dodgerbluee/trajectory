@@ -5,11 +5,10 @@ import styles from './ContributorBadge.module.css';
 
 /** For people who entered the thank-you code. Shows nothing for anyone else. */
 function ContributorBadge() {
-  const { contributor, accent } = usePreferences();
+  const { contributor } = usePreferences();
   if (!contributor) return null;
   return (
-    // Menus turn everything in them gray, so it asks for the accent itself
-    <span className={`${ui.badge} ${styles.badge}`} data-accent-color={accent}>
+    <span className={`${ui.badge} ${styles.badge}`}>
       <LuCoffee aria-hidden="true" />
       Contributor
     </span>
