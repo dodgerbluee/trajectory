@@ -31,7 +31,7 @@ function look({ variant = 'primary', size = 'md', fullWidth, className }: Omit<B
   return {
     ...VARIANTS[variant],
     size: SIZES[size],
-    className: [styles.root, variant === 'ghost' && styles.ghost, fullWidth && styles.fullWidth, className].filter(Boolean).join(' '),
+    className: [styles.root, variant === 'ghost' && styles.ghost, variant === 'danger' && styles.danger, fullWidth && styles.fullWidth, className].filter(Boolean).join(' '),
   };
 }
 
