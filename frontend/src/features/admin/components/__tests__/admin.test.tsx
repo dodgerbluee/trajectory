@@ -2,14 +2,18 @@ import type { ReactNode } from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Theme } from '@radix-ui/themes';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { openFormPage } from '@/test/form-page';
 import { fail, fakeServer, ok, sentTo } from '@/test/server';
 import AdminLogs from '../AdminLogs';
 import AdminSignIn from '../AdminSignIn';
 import AdminUsers from '../AdminUsers';
 
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 1 }, checkAuth: vi.fn() }) }));
+const me = vi.hoisted(() => ({ id: 1, hasPassword: true }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: me, checkAuth: vi.fn() }) }));
+afterEach(() => {
+  me.hasPassword = true;
+});
 
 const open = (page: ReactNode) => openFormPage('/admin', '/admin', <Theme>{page}</Theme>);
 const account = {
@@ -130,12 +134,12 @@ it('asks for your own password before changing your own sign-in', async () => {
   });
   open(<AdminUsers />);
   await user.click(await screen.findByRole('button', { name: /demo/ }));
-  expect(screen.queryByLabelText('Current password')).toBeNull();
+  expect(screen.queryByLabelText('Your current password')).toBeNull();
   await user.type(screen.getByLabelText('New password'), 'plain long words');
   await user.click(screen.getByRole('button', { name: 'Save user' }));
   expect(screen.getByText('Enter your current password')).toBeInTheDocument();
   expect(sentTo(calls, 'PUT /api/users/1')).toEqual([]);
-  await user.type(screen.getByLabelText('Current password'), 'nope');
+  await user.type(screen.getByLabelText('Your current password'), 'nope');
   await user.click(screen.getByRole('button', { name: 'Save user' }));
   expect(await screen.findByText('Current password is incorrect')).toBeInTheDocument();
   expect(sentTo(calls, 'PUT /api/users/1')[0]).toMatchObject({ password: 'plain long words', currentPassword: 'nope' });
@@ -176,4 +180,51 @@ it('says that a client could not be checked, and what a new address means for pe
   await user.click(screen.getByRole('button', { name: 'Test' }));
   expect(await screen.findByText('Not checked')).toBeInTheDocument();
   expect(screen.queryByText('It works')).toBeNull();
+});
+
+it('asks for your own password before adding an administrator, and not for anyone else', async () => {
+  const user = userEvent.setup();
+  const calls = fakeServer({ 'GET /api/users': () => ok(users), 'POST /api/users': () => ok(users[1]) });
+  open(<AdminUsers />);
+  await user.click(await screen.findByRole('button', { name: 'Add user' }));
+  await user.type(screen.getByLabelText('Username'), 'nora');
+  await user.type(screen.getByLabelText('Password'), 'plain long words');
+  expect(screen.queryByLabelText('Your current password')).toBeNull();
+  await user.click(screen.getByRole('switch', { name: 'Instance admin' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add user' }));
+  expect(screen.getByText('Enter your current password')).toBeInTheDocument();
+  expect(sentTo(calls, 'POST /api/users')).toEqual([]);
+  await user.type(screen.getByLabelText('Your current password'), 'my own words');
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add user' }));
+  await waitFor(() => expect(sentTo(calls, 'POST /api/users')).toHaveLength(1));
+  expect(sentTo(calls, 'POST /api/users')[0]).toMatchObject({ is_instance_admin: true, currentPassword: 'my own words' });
+});
+
+it('asks for your own password to set someone else’s, and says when it is wrong', async () => {
+  const user = userEvent.setup();
+  fakeServer({
+    'GET /api/users': () => ok(users),
+    'PUT /api/users/2': () => fail(400, 'Current password is incorrect', 'currentPassword'),
+  });
+  open(<AdminUsers />);
+  await user.click(await screen.findByRole('button', { name: /Robin/ }));
+  await user.type(screen.getByLabelText('New password'), 'plain long words');
+  expect(screen.getByText('Needed to set someone’s password')).toBeInTheDocument();
+  await user.type(screen.getByLabelText('Your current password'), 'nope');
+  await user.click(screen.getByRole('button', { name: 'Save user' }));
+  expect(await screen.findByText('Current password is incorrect')).toBeInTheDocument();
+});
+
+it('tells an administrator without a password what to do first', async () => {
+  me.hasPassword = false;
+  const user = userEvent.setup();
+  fakeServer({ 'GET /api/users': () => ok(users) });
+  open(<AdminUsers />);
+  await user.click(await screen.findByRole('button', { name: /Robin/ }));
+  await user.click(screen.getByRole('switch', { name: 'Instance admin' }));
+  expect(screen.getByRole('alert')).toHaveTextContent(/you have none.*reset-password/);
+  expect(screen.queryByLabelText('Your current password')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Save user' })).toBeDisabled();
+  await user.click(screen.getByRole('switch', { name: 'Instance admin' }));
+  expect(screen.getByRole('button', { name: 'Save user' })).toBeEnabled();
 });
