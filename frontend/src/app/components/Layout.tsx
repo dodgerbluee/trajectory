@@ -4,7 +4,6 @@ import { LuSearch } from 'react-icons/lu';
 import { HealthDataProvider, useHealthData } from '@/contexts/HealthDataContext';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { useIsMobile, useScrollRestoration } from '@shared/hooks';
-import { VersionFooter } from '@features/theme';
 import OnboardingOverlay from '@features/onboarding/components/OnboardingOverlay';
 import LogoMark from '@shared/components/LogoMark';
 import OfflineIndicator from '@shared/components/OfflineIndicator';
@@ -100,11 +99,6 @@ function Shell({ children }: LayoutProps) {
             {children}
           </PullToRefresh>
         </main>
-        {!isMobile && (
-          <div className={styles.footerWrapper}>
-            <VersionFooter />
-          </div>
-        )}
       </div>
 
       {isMobile && <BottomTabBar />}
