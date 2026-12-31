@@ -5,13 +5,11 @@
 
 import express from 'express';
 import type { Request, Response } from 'express';
-import { query, transaction } from '../db/connection.js';
+import { pool, query, transaction } from '../db/connection.js';
 import {
   hashPassword,
   verifyPassword,
   verifyToken,
-  validatePasswordStrength,
-  validateEmail,
 } from '../features/auth/service/auth.js';
 import {
   announceSetupCode,
@@ -22,14 +20,20 @@ import {
   isUsableInvite,
   lockFirstUser,
 } from '../features/auth/service/registration.js';
+import {
+  parseDisplayName,
+  parseEmail,
+  parseUsername,
+  requireStrongPassword,
+  requireUnused,
+} from '../features/auth/service/accounts.js';
 import { acceptsPassword } from '../features/auth/service/account-lock.js';
 import { joinWithInvite } from '../features/families/service/membership.js';
-import { createSession, endSession, endUserSessions, rotateSession } from '../features/auth/service/sessions.js';
-import { isLocalLoginAllowed } from '../features/auth/service/oauth/index.js';
+import { createSession, endSession, endUserSessions, rotateSession, sessionExpiry } from '../features/auth/service/sessions.js';
+import { getConfiguredProviders, isLocalLoginAllowed } from '../features/auth/service/oauth/index.js';
 import {
   asyncHandler,
   BadRequestError,
-  ConflictError,
   ForbiddenError,
   NotFoundError,
   UnauthorizedError,
@@ -46,6 +50,9 @@ interface UserRow {
   id: number;
   email: string | null;
   username: string;
+  display_name: string | null;
+  avatar: string | null;
+  oauth_provider: string | null;
   password_hash: string | null;
   email_verified: boolean;
   is_instance_admin: boolean;
@@ -57,15 +64,24 @@ interface UserRow {
 }
 
 const USER_COLUMNS = `
-  u.id, u.email, u.username, u.password_hash, u.email_verified, u.is_instance_admin,
+  u.id, u.email, u.username, u.display_name, u.avatar, u.oauth_provider, u.password_hash, u.email_verified, u.is_instance_admin,
   u.onboarding_completed, u.self_record_prompt_dismissed, u.created_at, u.last_login_at,
   EXISTS (SELECT 1 FROM people p WHERE p.user_id = u.id) AS has_self_record`;
+
+/** What the provider is called on the sign-in page. */
+function ssoName(provider: string): string {
+  return getConfiguredProviders().find((p) => p.name === provider)?.displayName ?? provider;
+}
 
 function formatUser(user: UserRow) {
   return {
     id: user.id,
     email: user.email,
     username: user.username,
+    displayName: user.display_name,
+    avatar: user.avatar,
+    hasPassword: user.password_hash !== null,
+    sso: user.oauth_provider && { name: user.oauth_provider, displayName: ssoName(user.oauth_provider) },
     emailVerified: user.email_verified,
     isInstanceAdmin: user.is_instance_admin,
     onboardingCompleted: user.onboarding_completed,
@@ -84,11 +100,6 @@ async function getUser(id: number): Promise<UserRow> {
 
 function registrationClosed(): ForbiddenError {
   return new ForbiddenError('Registration is closed. Ask a family member for an invite link.');
-}
-
-function requireStrongPassword(password: string, field: string): void {
-  const { valid, errors } = validatePasswordStrength(password);
-  if (!valid) throw new ValidationError(errors.join(', '), field);
 }
 
 export function createAuthRouter(): express.Router {
@@ -141,8 +152,7 @@ export function createAuthRouter(): express.Router {
     asyncHandler(async (req: Request, res: Response) => {
       const username = validateRequired(req.body.username, 'username');
       const password = validateRequired(req.body.password, 'password');
-      const email = validateOptionalString(req.body.email)?.toLowerCase() ?? null;
-      if (email && !validateEmail(email)) throw new ValidationError('Invalid email format', 'email');
+      const email = parseEmail(req.body.email);
       requireStrongPassword(password, 'password');
 
       const inviteToken = validateOptionalString(req.body.inviteToken);
@@ -159,15 +169,7 @@ export function createAuthRouter(): express.Router {
         }
         if (!isFirstUser && !localLogin) throw registrationClosed();
 
-        const taken = await db.query<{ username: string }>(
-          'SELECT username FROM users WHERE LOWER(username) = LOWER($1) OR email = $2',
-          [username, email]
-        );
-        if (taken.rows.length > 0) {
-          const sameName = taken.rows.some((row) => row.username.toLowerCase() === username.toLowerCase());
-          throw new ConflictError(sameName ? 'Username is already taken' : 'User with this email already exists');
-        }
-
+        await requireUnused(db, { username, email });
         const created = await db.query<{ id: number }>(
           `INSERT INTO users (email, password_hash, username, is_instance_admin)
            VALUES ($1, $2, $3, $4) RETURNING id`,
@@ -202,7 +204,7 @@ export function createAuthRouter(): express.Router {
       const password = validateRequired(req.body.password, 'password');
 
       const result = await query<UserRow>(
-        `SELECT ${USER_COLUMNS} FROM users u WHERE LOWER(u.username) = $1`,
+        `SELECT ${USER_COLUMNS} FROM users u WHERE LOWER(u.username) = $1 AND NOT u.disabled`,
         [username]
       );
       const user = result.rows[0];
@@ -253,24 +255,53 @@ export function createAuthRouter(): express.Router {
     })
   );
 
+  /** GET /api/auth/session: when this device is signed out if nobody uses it. */
+  router.get(
+    '/session',
+    authenticate,
+    asyncHandler(async (req: AuthRequest, res: Response) => {
+      res.json(createResponse({ expiresAt: (await sessionExpiry(req.sessionId))?.toISOString() ?? null }));
+    })
+  );
+
+  /**
+   * PUT /api/auth/profile: { username, displayName, email, currentPassword? }
+   * The password is needed to change the username or email, which decide who can get into the account.
+   */
+  router.put(
+    '/profile',
+    authenticate,
+    limitAttempts,
+    asyncHandler(async (req: AuthRequest, res: Response) => {
+      const username = parseUsername(req.body.username);
+      const displayName = parseDisplayName(req.body.displayName);
+      const email = parseEmail(req.body.email);
+      const user = await getUser(req.userId!);
+      const newSignIn = username !== user.username || email !== user.email;
+      if (newSignIn && user.password_hash !== null) await requireCurrentPassword(req);
+
+      await transaction(async (db) => {
+        await requireUnused(db, { username, email }, user.id);
+        await db.query(
+          `UPDATE users SET username = $1, display_name = $2, email = $3::varchar,
+             email_verified = email_verified AND email IS NOT DISTINCT FROM $3::varchar
+           WHERE id = $4`,
+          [username, displayName, email, user.id]
+        );
+      });
+      res.json(createResponse(formatUser(await getUser(user.id))));
+    })
+  );
+
   /** PUT /api/auth/update-username */
   router.put(
     '/update-username',
     authenticate,
     limitAttempts,
     asyncHandler(async (req: AuthRequest, res: Response) => {
-      const newUsername = validateRequired(req.body.newUsername, 'newUsername');
-      if (newUsername.length < 2) {
-        throw new ValidationError('Username must be at least 2 characters', 'newUsername');
-      }
+      const newUsername = parseUsername(req.body.newUsername, 'newUsername');
       await requireCurrentPassword(req);
-
-      const taken = await query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1) AND id <> $2', [
-        newUsername,
-        req.userId,
-      ]);
-      if (taken.rows.length > 0) throw new ConflictError('Username is already taken');
-
+      await requireUnused(pool, { username: newUsername }, req.userId);
       await query('UPDATE users SET username = $1 WHERE id = $2', [newUsername, req.userId]);
       res.json(createResponse({ message: 'Username updated successfully' }));
     })
@@ -302,7 +333,7 @@ export function createAuthRouter(): express.Router {
   return router;
 }
 
-async function requireCurrentPassword(req: AuthRequest): Promise<void> {
+export async function requireCurrentPassword(req: AuthRequest): Promise<void> {
   const currentPassword = validateRequired(req.body.currentPassword, 'currentPassword');
   const user = await getUser(req.userId!);
   if (!(await verifyPassword(currentPassword, user.password_hash))) {
