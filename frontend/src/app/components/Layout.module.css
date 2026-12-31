@@ -56,6 +56,7 @@
   width: 100%;
   max-width: 420px;
   height: 38px;
+  margin-left: auto;
   padding: 0 var(--spacing-sm-plus);
   border: 0;
   border-radius: var(--radius-md);
