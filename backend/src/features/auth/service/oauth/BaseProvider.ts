@@ -62,9 +62,8 @@ export abstract class BaseProvider {
     this.clientId = config.clientId;
     this.clientSecret = config.clientSecret;
     this.issuerUrl = config.issuerUrl;
-    this.scopes = config.scopes && config.scopes.length > 0
-      ? config.scopes
-      : ['openid', 'profile', 'email'];
+    // Without `openid` the provider sends no ID token, and there is no sign-in without one.
+    this.scopes = config.scopes?.length ? [...new Set(['openid', ...config.scopes])] : ['openid', 'profile', 'email'];
   }
 
   static generatePKCE(): { codeVerifier: string; codeChallenge: string } {
@@ -230,7 +229,24 @@ export abstract class BaseProvider {
     }
   }
 
-  abstract normalizeUserInfo(
+  /**
+   * Who signed in. The ID token is signed and tied to this sign-in, so it decides.
+   * The user info only adds to it, and only when it is about the same person
+   * (OpenID Connect Core, section 5.3.2).
+   */
+  async identify(tokens: TokenResponse, expectedNonce: string): Promise<NormalizedOAuthUser> {
+    if (!tokens.id_token) {
+      throw new Error('ID token validation failed: the provider sent no ID token');
+    }
+    const claims = await this.validateIdToken(tokens.id_token, expectedNonce);
+    const userInfo = tokens.access_token ? await this.getUserInfo(tokens.access_token) : {};
+    if (userInfo.sub !== undefined && userInfo.sub !== claims.sub) {
+      throw new Error('ID token validation failed: the user info is about someone else');
+    }
+    return this.normalizeUserInfo(userInfo.sub === undefined ? {} : userInfo, claims);
+  }
+
+  protected abstract normalizeUserInfo(
     userInfo: Record<string, unknown>,
     idTokenClaims: JWTPayload
   ): NormalizedOAuthUser;

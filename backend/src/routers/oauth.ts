@@ -176,12 +176,7 @@ oauthRouter.get(
         return;
       }
 
-      let idTokenClaims = {};
-      if (tokenResponse.id_token) {
-        idTokenClaims = await provider.validateIdToken(tokenResponse.id_token, stored.nonce);
-      }
-      const rawUserInfo = await provider.getUserInfo(tokenResponse.access_token);
-      const normalizedUser = provider.normalizeUserInfo(rawUserInfo, idTokenClaims);
+      const normalizedUser = await provider.identify(tokenResponse, stored.nonce);
 
       const result = await resolveOAuthUser(providerName, normalizedUser);
 
