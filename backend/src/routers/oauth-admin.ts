@@ -6,6 +6,7 @@
 import { Router, Response, NextFunction } from 'express';
 import { authenticate, requireInstanceAdmin, type AuthRequest } from '../middleware/auth.js';
 import { asyncHandler, BadRequestError, NotFoundError, ValidationError } from '../middleware/error-handler.js';
+import { validatePositiveInteger } from '../middleware/validation.js';
 import { createResponse } from '../types/api.js';
 import {
   getAllOAuthProviders,
@@ -68,15 +69,19 @@ oauthAdminRouter.get(
 /**
  * POST /api/admin/oauth-providers/test: { id?, providerType, issuerUrl, clientId, clientSecret? }
  * Tries settings that need not be saved. The saved secret is used for a blank one, but only at the
- * address it was saved for, so it never goes to another server.
+ * address it was saved for, so it never goes to another server. `works` is null when the client ID
+ * and secret could not be checked.
  */
 oauthAdminRouter.post(
   '/test',
   asyncHandler(async (req: AuthRequest, res: Response) => {
-    const body = req.body as ProviderInput & { id?: number };
+    const body = parseInput(req.body);
     const issuerUrl = parseIssuer(body.issuerUrl);
-    const saved = body.id === undefined ? null : await getOAuthProviderById(Number(body.id));
-    const savedSecret = saved && issuerOf(saved.issuer_url) === issuerOf(issuerUrl) ? unseal(saved.client_secret) : null;
+    const id = req.body.id == null ? null : validatePositiveInteger(req.body.id, 'id');
+    const saved = id === null ? null : await getOAuthProviderById(id);
+    if (id !== null && !saved) throw new NotFoundError('OAuth provider');
+    const sameAddress = saved !== null && issuerOf(saved.issuer_url) === issuerOf(issuerUrl);
+    const savedSecret = sameAddress ? unseal(saved.client_secret) : null;
     const provider = createProvider({
       type: body.providerType ?? 'generic_oidc',
       name: 'test',
@@ -85,15 +90,28 @@ oauthAdminRouter.post(
       issuerUrl,
     });
     if (!provider) throw new BadRequestError('providerType must be one of: authentik, generic_oidc');
-    try {
-      await provider.check(callbackUrl(req));
-      res.json(createResponse({ works: true, reason: null }));
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      res.json(createResponse({ works: false, reason: reason.replace(/^SSO provider unavailable: /, 'The address did not answer: ') }));
+    if (sameAddress && savedSecret === null && !body.clientSecret) {
+      res.json(createResponse({ works: false, reason: 'The saved client secret can’t be read any more. Enter it again.' }));
+      return;
     }
+    res.json(createResponse(await provider.check(callbackUrl(req))));
   })
 );
+
+/** Refuses anything of the wrong type, and leaves out what is not sent. */
+function parseInput(body: Record<string, unknown>): ProviderInput {
+  const sent = (names: readonly (keyof ProviderInput)[], type: 'string' | 'boolean') =>
+    names
+      .filter((name) => body[name] != null)
+      .map((name) => {
+        if (typeof body[name] !== type) throw new ValidationError(`${name} must be a ${type}`, name);
+        return [name, body[name]];
+      });
+  return Object.fromEntries([
+    ...sent(['name', 'displayName', 'providerType', 'clientId', 'clientSecret', 'issuerUrl', 'scopes'], 'string'),
+    ...sent(['autoRegister', 'enabled'], 'boolean'),
+  ]) as ProviderInput;
+}
 
 function parseIssuer(value: unknown): string {
   const issuerUrl = typeof value === 'string' ? value.trim() : '';
@@ -114,7 +132,7 @@ async function requireOwnWayIn(req: AuthRequest, provider: OAuthProviderRow): Pr
 oauthAdminRouter.post(
   '/',
   asyncHandler(async (req: AuthRequest, res: Response) => {
-    const body = req.body as ProviderInput;
+    const body = parseInput(req.body);
     const name = (body.name ?? '').trim();
     const displayName = (body.displayName ?? '').trim();
     const providerType = (body.providerType ?? '').trim().toLowerCase();
@@ -155,10 +173,11 @@ oauthAdminRouter.put(
     const existing = await getOAuthProviderById(id);
     if (!existing) throw new NotFoundError('OAuth provider');
 
-    const body = req.body as ProviderInput;
+    const body = parseInput(req.body);
     if (body.providerType && !SUPPORTED_TYPES.has(body.providerType.toLowerCase())) {
       throw new BadRequestError('providerType must be one of: authentik, generic_oidc');
     }
+    if (body.clientId?.trim() === '') throw new ValidationError('clientId is required', 'clientId');
     const issuerUrl = body.issuerUrl ? parseIssuer(body.issuerUrl) : undefined;
     const moved = issuerUrl !== undefined && issuerOf(issuerUrl) !== issuerOf(existing.issuer_url);
     if (moved && !body.clientSecret) {

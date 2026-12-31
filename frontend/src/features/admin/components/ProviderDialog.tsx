@@ -33,7 +33,7 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
   const [initial] = useState(() => ({ ...EMPTY, ...provider, clientSecret: '' }));
   const [form, setForm] = useState(initial);
   const [secretError, setSecretError] = useState<string>();
-  const [test, setTest] = useState<{ works?: boolean; text: string } | null>(null);
+  const [test, setTest] = useState<{ works?: boolean | null; text: string } | null>(null);
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
     setTest(null);
@@ -119,7 +119,7 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
         placeholder="https://auth.example.com/application/o/trajectory/"
         hint={
           provider
-            ? 'The issuer URL. Changing it needs the client secret again, and people have to connect again.'
+            ? 'The issuer URL. Changing it needs the client secret again, and disconnects everyone. They connect again with their password. Set one in Users for people who have none, or they can’t get in.'
             : 'The issuer URL from your provider'
         }
         {...text('issuerUrl')}
