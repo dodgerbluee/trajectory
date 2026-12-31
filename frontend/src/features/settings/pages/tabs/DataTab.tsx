@@ -5,6 +5,7 @@ import Button from '@shared/components/Button';
 import SettingRow from '@shared/components/SettingRow';
 import { useNotify } from '@shared/hooks';
 import { downloadExport, errorMessage } from '@lib/api';
+import ContributorRow from '@features/settings/components/ContributorRow';
 import { saveFile } from '@lib/save-file';
 import { APP_VERSION } from '@lib/version';
 
@@ -49,6 +50,7 @@ function DataTab() {
           <img src="/buy-me-a-coffee.png" alt="Buy me a coffee" height={40} style={{ display: 'block' }} />
         </a>
       </SettingRow>
+      <ContributorRow notify={notify} />
       {notice}
     </>
   );
