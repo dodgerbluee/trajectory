@@ -10,7 +10,6 @@ vi.mock('@/contexts/HealthDataContext', () => ({
   useHealthData: () => ({ reload: async () => {} }),
 }));
 vi.mock('@features/onboarding/components/OnboardingOverlay', () => ({ default: () => null }));
-vi.mock('@features/theme', () => ({ VersionFooter: () => null }));
 vi.mock('@shared/components/OfflineIndicator', () => ({ default: () => null }));
 vi.mock('@shared/components/UpdateToast', () => ({ default: () => null }));
 vi.mock('../AccountMenu', () => ({ default: () => null }));

@@ -30,14 +30,6 @@
   padding: var(--spacing-lg) var(--page-gutter);
 }
 
-.footerWrapper {
-  display: flex;
-  justify-content: flex-end;
-  width: 100%;
-  max-width: var(--page-width);
-  padding: 0 var(--page-gutter) var(--spacing-md);
-}
-
 /* Desktop header */
 .topBar {
   position: sticky;
