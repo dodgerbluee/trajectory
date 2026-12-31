@@ -30,14 +30,7 @@ Trajectory keeps your family's medical records on your own server. You log docto
 
 You need Docker with the Compose plugin, on amd64 or arm64.
 
-```bash
-mkdir trajectory && cd trajectory
-curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/trajectoryapp/trajectory/main/deploy/docker-compose.yml
-curl -fsSL -o .env https://raw.githubusercontent.com/trajectoryapp/trajectory/main/deploy/.env.example
-```
-
-<details>
-<summary>Show <code>docker-compose.yml</code>, to read it or paste it into Portainer or Dockge</summary>
+**1. Save this as `docker-compose.yml`** in a new folder. You don't need to change it.
 
 ```yaml
 # Trajectory and its database. Setup: https://github.com/trajectoryapp/trajectory#quick-start
@@ -89,22 +82,25 @@ services:
       retries: 20
 ```
 
-In Portainer, change the `./data` paths to full paths on your server. The [install page](https://trajectoryapp.github.io/trajectory-docs/quick-start) has the details, and the `.env` file too.
-
-</details>
-
-Set `DB_PASSWORD`, `JWT_SECRET` and `JWT_REFRESH_SECRET` in `.env`. Run this once for each, so they are all different:
+**2. Save this as `.env`** next to it, and fill in the three secrets. Run `openssl rand -hex 32` once for each, so they are all different.
 
 ```bash
-openssl rand -hex 32
+DB_PASSWORD=
+JWT_SECRET=
+JWT_REFRESH_SECRET=
+TZ=America/Chicago
 ```
 
-Start it, and find the setup code for the first account in the log:
+[`.env.example`](deploy/.env.example) lists the optional settings.
+
+**3. Start it**, and find the setup code for the first account in the log:
 
 ```bash
 docker compose up -d
 docker compose logs trajectory
 ```
+
+Using Portainer or Dockge? Paste in the same file. Portainer needs full paths instead of `./data`, and the [install page](https://trajectoryapp.github.io/trajectory-docs/quick-start) shows how.
 
 Open `http://<server>:3007` and enter the code. The first account is the administrator. Nobody else can register unless you invite them or open registration.
 
@@ -127,6 +123,16 @@ Trajectory keeps records. It doesn't give medical advice.
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](.github/SECURITY.md)
 
+## Support
+
+If Trajectory is useful to you, you can buy me a coffee.
+
+<a href="https://www.buymeacoffee.com/dodgerbluel"><img alt="Buy me a coffee" src="frontend/public/buy-me-a-coffee.png" height="45"></a>
+
 ## Licence
 
 Source-available, and free for noncommercial use, under the [PolyForm Noncommercial License 1.0.0](LICENSE). You can run it, change it and share it, but not sell it or offer it as a paid service.
+
+## Star history
+
+<a href="https://star-history.com/#trajectoryapp/trajectory&Date"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=trajectoryapp/trajectory&type=Date&theme=dark"><img alt="Star history chart" src="https://api.star-history.com/svg?repos=trajectoryapp/trajectory&type=Date"></picture></a>
