@@ -8,6 +8,8 @@
 .radix-themes {
   --sidebar-width: 228px;
   --top-bar-height: 60px;
+  --page-width: 1440px;
+  --page-gutter: clamp(1rem, 2.6vw, 2.125rem);
   --color-wellness-light: #e0f2ea;
   --color-wellness: #0a7050;
   --color-sick-light: #fbe7e2;
