@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS family_invites (
     family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
     role VARCHAR(20) NOT NULL CHECK (role IN ('parent', 'read_only')),
     token_hash VARCHAR(255) NOT NULL UNIQUE,
-    created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE SET NULL,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     used_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
