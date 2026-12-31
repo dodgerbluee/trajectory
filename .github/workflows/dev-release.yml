@@ -49,9 +49,7 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
-            ${{ env.IMAGE }}:dev
+          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
@@ -66,6 +64,19 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
+
+      # `dev` only moves to an image that installed and ran.
+      - name: Try the published image on an empty database
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          docker pull "$IMAGE@$DIGEST"
+          docker tag "$IMAGE@$DIGEST" ghcr.io/trajectoryapp/trajectory:tested
+          .github/scripts/install-test.sh tested
+      - name: Move dev
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: docker buildx imagetools create --tag "$IMAGE:dev" "$IMAGE@$DIGEST"
 
       # Reports to the Security tab and never blocks. Only flaws with a fix are listed.
       - id: scan

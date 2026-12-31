@@ -35,6 +35,9 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Only released versions
+        run: |
+          [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Give a released version, such as 0.2.2"; exit 1; }
       # Try the published image on an empty database before anyone gets it.
       - run: |
           docker pull "$IMAGE:$TAG"

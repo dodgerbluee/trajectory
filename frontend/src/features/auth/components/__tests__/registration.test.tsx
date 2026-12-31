@@ -80,7 +80,7 @@ describe('when registration is open', () => {
     });
     open('/login');
     expect(await screen.findByRole('heading', { name: 'Set up Trajectory' })).toBeInTheDocument();
-    expect(document.title).toBe('Set up Trajectory - Trajectory');
+    await waitFor(() => expect(document.title).toBe('Set up Trajectory - Trajectory'));
   });
 
   it('a new server that only takes single sign-on stays on signing in', async () => {
