@@ -55,7 +55,7 @@ a.tabButton {
 
 /* Nothing in there yet; still opens, to say how to add something */
 .tabButtonEmpty:not(.tabButtonActive) {
-  opacity: 0.65;
+  font-weight: var(--font-weight-normal);
 }
 
 .content {

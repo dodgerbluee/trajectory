@@ -5,6 +5,7 @@
 import { pool, type Queryable } from '../../../db/connection.js';
 import { NotFoundError } from '../../../middleware/error-handler.js';
 import { visitRowToVisit, type IllnessType, type Visit, type VisitRow } from '../../../types/database.js';
+import { requireBorn } from '../../shared/service/records.js';
 import { checkVisit, toColumn, type VisitFields } from './visit-fields.js';
 
 const SELECT = `
@@ -58,6 +59,7 @@ export async function saveVisit(
   existing?: Visit
 ): Promise<Visit> {
   checkVisit({ ...existing, ...fields });
+  await requireBorn(db, personId, fields.visit_date, 'visit_date');
 
   const names = Object.keys(fields);
   const values = Object.values(fields).map(toColumn);

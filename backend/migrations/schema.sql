@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS people (
 CREATE INDEX IF NOT EXISTS idx_people_family ON people(family_id);
 CREATE INDEX IF NOT EXISTS idx_people_user_id ON people(user_id) WHERE user_id IS NOT NULL;
 
--- Measurements
+-- Measurements and medical events: from an early version. Nothing adds to them now, but exports still include what is there.
 CREATE TABLE IF NOT EXISTS measurements (
     id SERIAL PRIMARY KEY,
     person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
@@ -121,7 +121,6 @@ CREATE TABLE IF NOT EXISTS measurements (
     CONSTRAINT check_weight_ounces_range CHECK (weight_ounces IS NULL OR (weight_ounces >= 0 AND weight_ounces < 16))
 );
 
--- Medical events
 CREATE TABLE IF NOT EXISTS medical_events (
     id SERIAL PRIMARY KEY,
     person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
@@ -280,14 +279,6 @@ CREATE TABLE IF NOT EXISTS user_sessions (
     ip_address VARCHAR(45)
 );
 
-CREATE TABLE IF NOT EXISTS login_attempts (
-    id SERIAL PRIMARY KEY,
-    email VARCHAR(255) NOT NULL,
-    ip_address VARCHAR(45) NOT NULL,
-    success BOOLEAN NOT NULL,
-    attempted_at TIMESTAMP NOT NULL DEFAULT NOW()
-);
-
 -- Global instance settings (e.g. log_level for admin)
 CREATE TABLE IF NOT EXISTS instance_settings (
     key VARCHAR(255) PRIMARY KEY,
@@ -296,13 +287,13 @@ CREATE TABLE IF NOT EXISTS instance_settings (
 INSERT INTO instance_settings (key, value) VALUES ('log_level', 'info')
 ON CONFLICT (key) DO NOTHING;
 
--- Audit (change history for visits/illnesses)
+-- Audit (change history for visits and illnesses, and people moved between families)
 CREATE TABLE IF NOT EXISTS audit_events (
     id BIGSERIAL PRIMARY KEY,
-    entity_type VARCHAR(50) NOT NULL CHECK (entity_type IN ('visit', 'illness')),
+    entity_type VARCHAR(50) NOT NULL CHECK (entity_type IN ('visit', 'illness', 'person')),
     entity_id INTEGER NOT NULL,
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    action VARCHAR(20) NOT NULL CHECK (action IN ('created', 'updated', 'deleted')),
+    action VARCHAR(20) NOT NULL CHECK (action IN ('created', 'updated', 'deleted', 'moved')),
     changed_at TIMESTAMP NOT NULL DEFAULT NOW(),
     request_id UUID,
     changes JSONB NOT NULL,
@@ -325,8 +316,6 @@ CREATE INDEX IF NOT EXISTS idx_person_attachments_person ON person_attachments(p
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON user_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_token ON user_sessions(token_hash);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON user_sessions(expires_at);
-CREATE INDEX IF NOT EXISTS idx_login_attempts_email_ip ON login_attempts(email, ip_address);
-CREATE INDEX IF NOT EXISTS idx_login_attempts_attempted ON login_attempts(attempted_at);
 CREATE INDEX IF NOT EXISTS idx_audit_events_entity ON audit_events (entity_type, entity_id, changed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_events_user ON audit_events (user_id, changed_at DESC) WHERE user_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_audit_events_changed_at ON audit_events (changed_at DESC);

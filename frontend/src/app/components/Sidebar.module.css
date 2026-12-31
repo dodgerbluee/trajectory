@@ -5,6 +5,7 @@
   top: 0;
   z-index: 100;
   flex: 0 0 var(--sidebar-width);
+  min-width: 0;
   height: 100vh;
   height: 100dvh;
   padding: var(--spacing-md-plus) var(--spacing-md);
@@ -166,7 +167,13 @@
   width: 220px;
 }
 
-.accountEmail {
+/* The menu grows to its longest line and then scrolls sideways, so these lines take what width there is */
+.menuText {
+  width: 0;
+  min-width: 100%;
+}
+
+.menuText > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -184,8 +191,4 @@
   background: none;
   font: inherit;
   cursor: pointer;
-}
-
-.version {
-  font-size: var(--font-size-xs);
 }

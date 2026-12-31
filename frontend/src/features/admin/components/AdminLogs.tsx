@@ -138,7 +138,7 @@ function AdminLogs() {
           {logs.entries.length === 0 ? (
             <p className={ui.empty}>Nothing here.</p>
           ) : (
-            <ol className={`${ui.rows} ${styles.list}`}>
+            <ol className={`${ui.rows} ${styles.list}`} aria-label="Log entries" tabIndex={0}>
               {logs.entries.map((entry, i) => (
                 <LogRow key={`${entry.timestamp}-${i}`} entry={entry} />
               ))}

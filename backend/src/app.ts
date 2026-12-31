@@ -2,8 +2,6 @@ import express from 'express';
 import helmet from 'helmet';
 import path from 'path';
 import { peopleRouter } from './routers/people.js';
-import { measurementsRouter } from './routers/measurements.js';
-import { medicalEventsRouter } from './routers/medical-events.js';
 import { attachmentsRouter } from './routers/attachments.js';
 import { avatarFilesRouter, personAvatarRouter } from './routers/avatars.js';
 import visitsRouter from './routers/visits.js';
@@ -92,8 +90,6 @@ export function createApp(): express.Application {
   app.use('/api/people', peopleRouter);
   app.use('/api/visits', visitsRouter);
   app.use('/api/illnesses', illnessesRouter);
-  app.use('/api/measurements', measurementsRouter);
-  app.use('/api/medical-events', medicalEventsRouter);
   app.use('/api', attachmentsRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: { message: 'Not found', type: 'NotFoundError', statusCode: 404 } });

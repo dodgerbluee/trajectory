@@ -59,7 +59,9 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content side={compact ? 'bottom' : 'top'} align={compact ? 'end' : 'start'} variant="soft" color="gray" className={styles.accountMenu}>
-        <DropdownMenu.Label className={styles.accountEmail}>{user.email ?? user.username}</DropdownMenu.Label>
+        <DropdownMenu.Label className={styles.menuText}>
+          <span>{user.email ?? user.username}</span>
+        </DropdownMenu.Label>
         <DropdownMenu.Item onSelect={toggleTheme}>
           {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
           {isDark ? 'Light mode' : 'Dark mode'}
@@ -84,7 +86,9 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
           Sign out
         </DropdownMenu.Item>
         {compact && (
-          <DropdownMenu.Label className={styles.version}>Trajectory {APP_VERSION}</DropdownMenu.Label>
+          <DropdownMenu.Label className={styles.menuText}>
+            <span>{APP_VERSION}</span>
+          </DropdownMenu.Label>
         )}
       </DropdownMenu.Content>
     </DropdownMenu.Root>

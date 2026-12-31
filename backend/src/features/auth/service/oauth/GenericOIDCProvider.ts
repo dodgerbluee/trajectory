@@ -15,7 +15,7 @@ export class GenericOIDCProvider extends BaseProvider {
     });
   }
 
-  normalizeUserInfo(
+  protected normalizeUserInfo(
     userInfo: Record<string, unknown>,
     idTokenClaims: JWTPayload
   ): NormalizedOAuthUser {

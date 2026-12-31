@@ -133,17 +133,22 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
                     <DropdownMenu.Item asChild>
                       <Link to={`/people/${person.id}/edit`}>Edit</Link>
                     </DropdownMenu.Item>
-                    {/* A user's own record follows their family membership, so it can't be moved */}
-                    {person.user_id == null &&
+                    {/* Only the owner can move people out. A user's own record follows their family membership, so it can't be moved. */}
+                    {isOwner &&
+                      person.user_id == null &&
                       moveTargets.map((to) => (
                         <DropdownMenu.Item key={to.id} onSelect={() => setOpen({ kind: 'move', person, to })}>
                           Move to {to.name}
                         </DropdownMenu.Item>
                       ))}
-                    <DropdownMenu.Separator />
-                    <DropdownMenu.Item color="red" onSelect={() => setOpen({ kind: 'deletePerson', person })}>
-                      Delete
-                    </DropdownMenu.Item>
+                    {(person.user_id == null ? isOwner : person.user_id === user?.id) && (
+                      <>
+                        <DropdownMenu.Separator />
+                        <DropdownMenu.Item color="red" onSelect={() => setOpen({ kind: 'deletePerson', person })}>
+                          Delete
+                        </DropdownMenu.Item>
+                      </>
+                    )}
                   </DropdownMenu.Content>
                 </DropdownMenu.Root>
               ) : (

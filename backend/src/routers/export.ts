@@ -6,6 +6,7 @@ import { Router } from 'express';
 import type { Response } from 'express';
 import { ZipArchive } from 'archiver';
 import { query } from '../db/connection.js';
+import { buildExportPage, type ExportRow } from '../features/export/service/export-page.js';
 import { getExportablePersonIds } from '../features/families/service/family-access.js';
 import { existingPath, type FileKind } from '../features/files/service/files.js';
 import { today } from '../features/shared/service/records.js';
@@ -14,8 +15,6 @@ import { asyncHandler, ForbiddenError } from '../middleware/error-handler.js';
 
 const router = Router();
 router.use(authenticate);
-
-type ExportRow = Record<string, unknown>;
 
 async function rowsFor(sql: string, personIds: number[]): Promise<ExportRow[]> {
   return (await query<ExportRow>(sql, [personIds])).rows;
@@ -73,7 +72,7 @@ router.get(
     res.setHeader('Content-Disposition', `attachment; filename="trajectory-export-${today()}.zip"`);
     zip.pipe(res);
     zip.append(JSON.stringify(data, null, 2), { name: 'data.json' });
-    zip.append(buildExportHtml(data), { name: 'export.html' });
+    zip.append(buildExportPage(data), { name: 'export.html' });
 
     const addFile = async (kind: FileKind, name: unknown) => {
       const file = typeof name === 'string' ? await existingPath(kind, name) : null;
@@ -84,23 +83,5 @@ router.get(
     await zip.finalize();
   })
 );
-
-function buildExportHtml(data: { people: ExportRow[]; visits: ExportRow[]; illnesses: ExportRow[]; exported_at: string }): string {
-  const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const rows = (arr: ExportRow[], keys: string[]) =>
-    arr.map((r) => '<tr>' + keys.map((k) => `<td>${esc(r[k])}</td>`).join('') + '</tr>').join('');
-
-  let body = `<h1>Trajectory export</h1><p>Exported at ${esc(data.exported_at)}</p>`;
-  body += `<h2>People (${data.people.length})</h2><table border="1"><tr><th>id</th><th>name</th><th>date_of_birth</th><th>gender</th></tr>`;
-  body += rows(data.people, ['id', 'name', 'date_of_birth', 'gender']);
-  body += '</table>';
-  body += `<h2>Visits (${data.visits.length})</h2><table border="1"><tr><th>id</th><th>person_id</th><th>visit_date</th><th>visit_type</th><th>notes</th></tr>`;
-  body += rows(data.visits, ['id', 'person_id', 'visit_date', 'visit_type', 'notes']);
-  body += '</table>';
-  body += `<h2>Illnesses (${data.illnesses.length})</h2><table border="1"><tr><th>id</th><th>person_id</th><th>illness_types</th><th>start_date</th><th>notes</th></tr>`;
-  body += rows(data.illnesses, ['id', 'person_id', 'illness_types', 'start_date', 'notes']);
-  body += '</table>';
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Trajectory export</title></head><body>${body}</body></html>`;
-}
 
 export default router;
