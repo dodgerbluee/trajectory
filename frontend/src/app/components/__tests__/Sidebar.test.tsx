@@ -147,15 +147,22 @@ describe('Sidebar', () => {
     expect(within(button()).getByText('J')).toBeInTheDocument();
   });
 
-  it('ends the account menu with the release number, linked to its notes', async () => {
+  it('ends the account menu with GitHub and the release number, both reachable by keyboard', async () => {
     renderSidebar();
-    await openMenu();
-    await screen.findByText('Version 1.4.2');
-    expect(screen.getAllByRole('menuitem').at(-1)).toHaveTextContent('Version 1.4.2');
-    expect(screen.getByText('Version 1.4.2')).toHaveAttribute(
-      'href',
-      'https://github.com/trajectoryapp/trajectory/releases/tag/v1.4.2'
-    );
+    const user = await openMenu();
+    const version = await screen.findByRole('menuitem', { name: 'Version 1.4.2, release notes' });
+    const github = screen.getByRole('menuitem', { name: 'Trajectory on GitHub' });
+    expect(screen.getAllByRole('menuitem').slice(-2)).toEqual([github, version]);
+    expect(github).toHaveAttribute('href', 'https://github.com/trajectoryapp/trajectory');
+    expect(version).toHaveTextContent(/^1\.4\.2$/);
+    expect(version).toHaveAttribute('href', 'https://github.com/trajectoryapp/trajectory/releases');
+
+    await user.keyboard('{End}');
+    expect(version).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(github).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(version).toHaveFocus();
   });
 
   it('shows Admin only to instance admins', async () => {
