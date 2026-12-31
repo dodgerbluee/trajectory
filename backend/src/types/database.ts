@@ -21,37 +21,6 @@ export interface CreatePersonInput {
 }
 
 // ============================================================================
-// Measurements
-// ============================================================================
-
-export interface CreateMeasurementInput {
-  person_id: number;
-  measurement_date: string; // ISO date string from API
-  label?: string | null;
-  weight_value?: number | null;
-  weight_ounces?: number | null;
-  weight_percentile?: number | null;
-  height_value?: number | null;
-  height_percentile?: number | null;
-  head_circumference_value?: number | null;
-  head_circumference_percentile?: number | null;
-}
-
-// ============================================================================
-// Medical Events
-// ============================================================================
-
-export type EventType = 'doctor_visit' | 'illness';
-
-export interface CreateMedicalEventInput {
-  person_id: number;
-  event_type: EventType;
-  start_date: string; // ISO date string from API
-  end_date?: string | null; // ISO date string from API
-  description: string;
-}
-
-// ============================================================================
 // Database query result types
 // ============================================================================
 
@@ -73,33 +42,6 @@ export interface PersonRow {
   birth_weight: string | null; // Decimal comes as string
   birth_weight_ounces: number | null;
   birth_height: string | null; // Decimal comes as string
-  created_at: Date;
-  updated_at: Date;
-}
-
-export interface MeasurementRow {
-  id: number;
-  person_id: number;
-  measurement_date: string;
-  label: string | null;
-  weight_value: string | null; // Decimal comes as string
-  weight_ounces: number | null; // Integer comes as number
-  weight_percentile: string | null; // Decimal comes as string
-  height_value: string | null; // Decimal comes as string
-  height_percentile: string | null; // Decimal comes as string
-  head_circumference_value: string | null; // Decimal comes as string
-  head_circumference_percentile: string | null; // Decimal comes as string
-  created_at: Date;
-  updated_at: Date;
-}
-
-export interface MedicalEventRow {
-  id: number;
-  person_id: number;
-  event_type: EventType;
-  start_date: string;
-  end_date: string | null;
-  description: string;
   created_at: Date;
   updated_at: Date;
 }

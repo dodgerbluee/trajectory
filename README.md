@@ -15,7 +15,7 @@ Trajectory keeps your family's medical records on your own server. You log docto
 - Upcoming appointments, which you can add to your calendar as an `.ics` file
 - Records for children and adults
 - Several users per family as owner, parent or read-only, added with an invite link
-- Single sign-on with Authentik or any other OpenID Connect provider
+- Single sign-on with Authentik, Pocket ID or any other OpenID Connect provider
 - Search, change history on visits, and a ZIP export of records and files
 - Works on phones, installs to the home screen, and shows recently loaded records offline
 - Admin pages for users, sign-in and logs
@@ -58,6 +58,7 @@ Next, read about [HTTPS](https://dodgerbluee.github.io/trajectory-docs/reverse-p
 - Percentiles don't adjust for premature birth. You can type in the doctor's number instead.
 - No reminders, no vaccine schedule, and no email of any kind. An administrator resets forgotten passwords.
 - Data isn't encrypted at rest. Use an encrypted disk if you need that.
+- Ten common illnesses to pick from. Anything else is "Other", with its name in the notes.
 - No import, and no connection to hospital systems.
 - No built-in two-factor sign-in. Your single sign-on provider can add it.
 

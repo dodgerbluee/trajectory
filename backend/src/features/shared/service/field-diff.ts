@@ -203,7 +203,7 @@ export function buildFieldDiff(
  * @param changes - The audit changes object
  * @param _entityType - Optional entity type ('visit' or 'illness'); reserved for future fallback when no keys
  */
-export function auditChangesSummary(changes: AuditChanges, _entityType?: 'visit' | 'illness'): string {
+export function auditChangesSummary(changes: AuditChanges, _entityType?: 'visit' | 'illness' | 'person'): string {
   // Filter out effectively empty changes before generating summary
   const filteredKeys = Object.keys(changes).filter(key => {
     const change = changes[key];

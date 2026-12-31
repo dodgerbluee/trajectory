@@ -1,8 +1,8 @@
 /**
- * Files attached to a person, a visit or a measurement.
+ * Files attached to a person or a visit.
  *
- * The three kinds have a table each but share one id sequence, so an attachment
- * id is unique across all of them.
+ * The two kinds have a table each but share one id sequence, so an attachment
+ * id is unique across both.
  */
 
 import { Router } from 'express';
@@ -18,7 +18,7 @@ import { createResponse } from '../types/api.js';
 
 interface Owner {
   /** Path segment: /api/<path>/:ownerId/attachments */
-  path: 'people' | 'visits' | 'measurements';
+  path: 'people' | 'visits';
   label: string;
   table: string;
   column: string;
@@ -39,13 +39,6 @@ const OWNERS: Owner[] = [
     table: 'visit_attachments',
     column: 'visit_id',
     personSql: 'SELECT person_id FROM visits WHERE id = $1',
-  },
-  {
-    path: 'measurements',
-    label: 'Measurement',
-    table: 'measurement_attachments',
-    column: 'measurement_id',
-    personSql: 'SELECT person_id FROM measurements WHERE id = $1',
   },
 ];
 
@@ -68,15 +61,11 @@ const FIND_ATTACHMENT = `
     UNION ALL
     SELECT id, original_filename, stored_filename, file_type, visit_id, 'visit_attachments'
       FROM visit_attachments WHERE id = $1
-    UNION ALL
-    SELECT id, original_filename, stored_filename, file_type, measurement_id, 'measurement_attachments'
-      FROM measurement_attachments WHERE id = $1
   ) a
   CROSS JOIN LATERAL (
     SELECT CASE a.source
       WHEN 'person_attachments' THEN a.owner_id
-      WHEN 'visit_attachments' THEN (SELECT person_id FROM visits WHERE id = a.owner_id)
-      ELSE (SELECT person_id FROM measurements WHERE id = a.owner_id)
+      ELSE (SELECT person_id FROM visits WHERE id = a.owner_id)
     END AS person_id
   ) p`;
 
@@ -109,7 +98,7 @@ for (const owner of OWNERS) {
       next();
     });
 
-  /** GET /api/{people,visits,measurements}/:ownerId/attachments */
+  /** GET /api/{people,visits}/:ownerId/attachments */
   attachmentsRouter.get(
     `/${owner.path}/:ownerId/attachments`,
     authorize(requirePersonAccess),
@@ -123,7 +112,7 @@ for (const owner of OWNERS) {
     })
   );
 
-  /** POST /api/{people,visits,measurements}/:ownerId/attachments: form field `file`. */
+  /** POST /api/{people,visits}/:ownerId/attachments: form field `file`. */
   attachmentsRouter.post(
     `/${owner.path}/:ownerId/attachments`,
     authorize(requirePersonEdit),

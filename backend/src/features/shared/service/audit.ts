@@ -8,9 +8,9 @@ import type { AuditChanges } from './field-diff.js';
 import { auditChangesSummary } from './field-diff.js';
 import { createPaginatedResponse, parsePaginationParams, type ApiResponse, type AuditHistoryEvent } from '../../../types/api.js';
 
-export type AuditEntityType = 'visit' | 'illness';
+export type AuditEntityType = 'visit' | 'illness' | 'person';
 
-export type AuditAction = 'created' | 'updated' | 'deleted';
+export type AuditAction = 'created' | 'updated' | 'deleted' | 'moved';
 
 export interface RecordAuditEventParams {
   entityType: AuditEntityType;

@@ -415,12 +415,12 @@ export type UpdateIllnessInput = Partial<Omit<CreateIllnessInput, 'person_id'>>;
 
 export interface AuditHistoryEvent {
   id: number;
-  entity_type: 'visit' | 'illness';
+  entity_type: 'visit' | 'illness' | 'person';
   entity_id: number;
   user_id: number | null;
   user_name: string | null;
   user_email: string | null;
-  action: 'created' | 'updated' | 'deleted';
+  action: 'created' | 'updated' | 'deleted' | 'moved';
   changed_at: string;
   changes: Record<string, { before: unknown; after: unknown }>;
   summary: string | null;

@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { pool } from '../../db/connection.js';
 import { createFamily, createPerson, createScene, createUser } from '../../test/helpers.js';
 
@@ -45,5 +45,31 @@ describe('values the database cannot hold', () => {
     await owner.post('/api/visits', { ...visit, notes: 'a\u0000b' }).expect(400);
     await owner.post('/api/visits', { ...visit, visit_date: '0000-01-01' }).expect(400);
     await owner.get('/api/illnesses?start_date=2024-02-30').expect(400);
+  });
+});
+
+describe('moving someone to another family', () => {
+  it('is for the owner of the family they leave, and is kept in their history', async () => {
+    const { owner, parent, familyId } = await parentWithInvite();
+    const child = await createPerson(familyId, 'Child');
+    const [owners, parents] = [await createFamily([[owner, 'owner']]), await createFamily([[parent, 'owner']])];
+    await pool.query("UPDATE families SET name = 'Second home' WHERE id = $1", [owners]);
+
+    await parent.put(`/api/people/${child}`, { family_id: parents }).expect(403);
+    await owner.put(`/api/people/${child}`, { family_id: parents }).expect(403);
+    // Sending the family they are already in is not a move
+    await parent.put(`/api/people/${child}`, { family_id: familyId, name: 'Kid' }).expect(200);
+    expect((await owner.get(`/api/people/${child}/history`).expect(200)).body.data).toEqual([]);
+
+    await owner.put(`/api/people/${child}`, { family_id: owners }).expect(200);
+    await parent.get(`/api/people/${child}`).expect(404);
+    const history = await owner.get(`/api/people/${child}/history`).expect(200);
+    expect(history.body.data).toMatchObject([
+      { action: 'moved', user_name: owner.username, changes: { family: { before: 'Test family', after: 'Second home' } } },
+    ]);
+
+    await owner.del(`/api/people/${child}`).expect(204);
+    const { rows } = await pool.query("SELECT 1 FROM audit_events WHERE entity_type = 'person' AND entity_id = $1", [child]);
+    expect(rows).toEqual([]);
   });
 });

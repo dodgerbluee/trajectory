@@ -16,6 +16,18 @@
   font-weight: var(--font-weight-semibold);
 }
 
+.other {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-md);
+}
+
+.other > :first-child {
+  flex: 0 1 320px;
+  min-width: 0;
+}
+
 .prescription {
   display: flex;
   flex-direction: column;

@@ -6,7 +6,8 @@
 import express from 'express';
 import type { Response, NextFunction } from 'express';
 import { pool, query, transaction } from '../db/connection.js';
-import { deleteAuditHistory } from '../features/shared/service/audit.js';
+import { deleteAuditHistory, getAuditHistory, recordAuditEvent } from '../features/shared/service/audit.js';
+import { validateBirthDate } from '../features/shared/service/records.js';
 import { attachmentFilesOf, deleteFiles } from '../features/files/service/files.js';
 import type { PersonRow, CreatePersonInput, Gender } from '../types/database.js';
 import { NotFoundError, ValidationError, ForbiddenError } from '../middleware/error-handler.js';
@@ -26,18 +27,14 @@ import {
   getOrCreateDefaultFamilyForUser,
   requirePersonAccess,
   canEditFamily,
+  getFamilyRole,
   canEditPersonIdentity,
   canDeletePerson,
 } from '../features/families/service/family-access.js';
-import { measurementsRouter } from './measurements.js';
-import { medicalEventsRouter } from './medical-events.js';
 
 export const peopleRouter = express.Router();
 
 peopleRouter.use(authenticate);
-
-peopleRouter.use('/:personId/measurements', measurementsRouter);
-peopleRouter.use('/:personId/medical-events', medicalEventsRouter);
 
 /**
  * GET /api/people
@@ -95,6 +92,17 @@ peopleRouter.get('/:id', async (req: AuthRequest, res: Response, next: NextFunct
   }
 });
 
+/** GET /api/people/:id/history?page&limit: moves between families. */
+peopleRouter.get('/:id/history', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const id = validatePositiveInteger(req.params.id, 'id');
+    await requirePersonAccess(req.userId!, id, 'Person');
+    res.json(await getAuditHistory('person', id, req.query));
+  } catch (error) {
+    next(error);
+  }
+});
+
 /**
  * POST /api/people
  * Create a new person. Optional body.family_id: create in that family (user must be owner/parent).
@@ -123,7 +131,7 @@ peopleRouter.post('/', async (req: AuthRequest, res: Response, next: NextFunctio
 
     const input: CreatePersonInput = {
       name: validateRequired(req.body.name, 'name'),
-      date_of_birth: validateDate(req.body.date_of_birth, 'date_of_birth'),
+      date_of_birth: validateBirthDate(req.body.date_of_birth),
       gender: gender,
       notes: validateOptionalString(req.body.notes),
       due_date: req.body.due_date ? validateDate(req.body.due_date, 'due_date') : null,
@@ -162,9 +170,9 @@ peopleRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunct
     const values: unknown[] = [];
     let paramCount = 1;
 
-    // Move the person to another family. Requires owner/parent rights in the
-    // destination family (source rights already enforced above). The person's
-    // records travel automatically since they're keyed by person_id, not family.
+    // Move the person to another family. This can take someone's access away, so only
+    // the owner of the family they leave may do it. Their records go with them.
+    let move: { from: number; to: number } | null = null;
     if (req.body.family_id !== undefined && req.body.family_id !== null) {
       const destFamilyId = validatePositiveInteger(req.body.family_id, 'family_id');
       if (!(await canEditFamily(req.userId!, destFamilyId))) {
@@ -174,12 +182,20 @@ peopleRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunct
       // family_members membership, which does not travel with the person row —
       // moving it would strand the owner from their own data. Disallow for now;
       // moving one's own self-record between one's families is a follow-up.
-      const selfCheck = await query<{ user_id: number | null }>(
-        'SELECT user_id FROM people WHERE id = $1',
+      const current = await query<{ user_id: number | null; family_id: number }>(
+        'SELECT user_id, family_id FROM people WHERE id = $1',
         [id]
       );
-      if (selfCheck.rows[0]?.user_id != null) {
+      if (current.rows.length === 0) throw new NotFoundError('Person');
+      const { user_id: selfOf, family_id: from } = current.rows[0];
+      if (selfOf != null) {
         throw new ValidationError('A personal (self) record cannot be moved to another family.');
+      }
+      if (from !== destFamilyId) {
+        if ((await getFamilyRole(req.userId!, from)) !== 'owner') {
+          throw new ForbiddenError('Only the owner of a family can move people out of it.');
+        }
+        move = { from, to: destFamilyId };
       }
       updates.push(`family_id = $${paramCount++}`);
       values.push(destFamilyId);
@@ -192,7 +208,18 @@ peopleRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunct
 
     if (req.body.date_of_birth !== undefined) {
       updates.push(`date_of_birth = $${paramCount++}`);
-      values.push(validateDate(req.body.date_of_birth, 'date_of_birth'));
+      const born = validateBirthDate(req.body.date_of_birth);
+      // Only a later birthday can leave records dated before it.
+      const stranded = await query(
+        `SELECT 1 FROM people p WHERE p.id = $1 AND p.date_of_birth < $2::date AND (
+           EXISTS (SELECT 1 FROM visits WHERE person_id = p.id AND visit_date < $2::date)
+           OR EXISTS (SELECT 1 FROM illnesses WHERE person_id = p.id AND start_date < $2::date))`,
+        [id, born]
+      );
+      if (stranded.rows.length > 0) {
+        throw new ValidationError('They have a visit or illness from before that birth date', 'date_of_birth');
+      }
+      values.push(born);
     }
 
     if (req.body.gender !== undefined) {
@@ -235,17 +262,35 @@ peopleRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunct
 
     values.push(id);
 
-    const result = await query<PersonRow>(
-      `UPDATE people
-       SET ${updates.join(', ')}
-       WHERE id = $${paramCount}
-       RETURNING *`,
-      values
-    );
-
-    if (result.rows.length === 0) {
-      throw new NotFoundError('Person');
-    }
+    const result = await transaction(async (db) => {
+      const updated = await db.query<PersonRow>(
+        `UPDATE people
+         SET ${updates.join(', ')}
+         WHERE id = $${paramCount}
+         RETURNING *`,
+        values
+      );
+      if (updated.rows.length === 0) {
+        throw new NotFoundError('Person');
+      }
+      if (move) {
+        const { rows } = await db.query<{ id: number; name: string }>('SELECT id, name FROM families WHERE id = ANY($1::int[])', [
+          [move.from, move.to],
+        ]);
+        const nameOf = (familyId: number) => rows.find((family) => family.id === familyId)?.name ?? null;
+        await recordAuditEvent(
+          {
+            entityType: 'person',
+            entityId: id,
+            userId: req.userId!,
+            action: 'moved',
+            changes: { family: { before: nameOf(move.from), after: nameOf(move.to) } },
+          },
+          db
+        );
+      }
+      return updated;
+    });
 
     res.json(createResponse(formatPersonForResponse(result.rows[0])));
   } catch (error) {
@@ -269,6 +314,7 @@ peopleRouter.delete('/:id', async (req: AuthRequest, res: Response, next: NextFu
     const result = await transaction(async (db) => {
       const visits = await db.query<{ id: number }>('SELECT id FROM visits WHERE person_id = $1', [id]);
       const illnesses = await db.query<{ id: number }>('SELECT id FROM illnesses WHERE person_id = $1', [id]);
+      await deleteAuditHistory(db, 'person', [id]);
       await deleteAuditHistory(db, 'visit', visits.rows.map((row) => row.id));
       await deleteAuditHistory(db, 'illness', illnesses.rows.map((row) => row.id));
       return db.query<{ avatar: string | null }>('DELETE FROM people WHERE id = $1 RETURNING avatar', [id]);
