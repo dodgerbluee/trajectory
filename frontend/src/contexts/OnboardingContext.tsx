@@ -78,7 +78,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
 
   // Getting where a step points to finishes it. Only on arrival: going back changes
   // the step a moment before the page, and must not be undone.
-  const lastPath = useRef<string>();
+  const lastPath = useRef<string>(undefined);
   useEffect(() => {
     if (!isActive || lastPath.current === pathname) return;
     lastPath.current = pathname;
