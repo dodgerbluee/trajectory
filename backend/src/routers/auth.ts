@@ -26,7 +26,7 @@ import {
   requireStrongPassword,
   requireUnused,
 } from '../features/auth/service/accounts.js';
-import { checkPassword } from '../features/auth/service/account-lock.js';
+import { checkSignIn, rememberDevice } from '../features/auth/service/known-device.js';
 import { requireCurrentPassword } from '../features/auth/service/reauth.js';
 import { joinWithInvite } from '../features/families/service/membership.js';
 import { createSession, endSession, endUserSessions, rotateSession, sessionExpiry } from '../features/auth/service/sessions.js';
@@ -186,6 +186,7 @@ export function createAuthRouter(): express.Router {
 
       const user = await getUser(userId);
       const tokens = await createSession(user, req, { passwordHash });
+      rememberDevice(req, res, user.id, passwordHash);
       res.status(201).json(createResponse({ user: formatUser(user), family, ...tokens }));
     })
   );
@@ -194,6 +195,7 @@ export function createAuthRouter(): express.Router {
    * POST /api/auth/login
    * Every failure gives the same answer, so it does not reveal which usernames exist.
    * With password sign-in off it still works for administrators, so that a broken SSO provider can be repaired.
+   * Anyone else is then treated as unknown, so that the answer does not tell whether a password was right.
    */
   router.post(
     '/login',
@@ -206,14 +208,12 @@ export function createAuthRouter(): express.Router {
         `SELECT ${USER_COLUMNS} FROM users u WHERE LOWER(u.username) = $1 AND NOT u.disabled`,
         [username]
       );
-      const user = result.rows[0];
-      const { hash } = await checkPassword(user, password);
-      if (hash === null) throw new UnauthorizedError(BAD_LOGIN);
-      if (!user.is_instance_admin && !isLocalLoginAllowed()) {
-        throw new ForbiddenError('Only administrators can sign in with a password here. Use single sign-on.');
-      }
+      const user = result.rows.find((found) => found.is_instance_admin || isLocalLoginAllowed());
+      const hash = await checkSignIn(req, user, password);
+      if (!user || hash === null) throw new UnauthorizedError(BAD_LOGIN);
 
       const tokens = await createSession(user, req, { passwordHash: hash });
+      rememberDevice(req, res, user.id, hash);
       await query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
       res.json(createResponse({ user: formatUser(user), ...tokens }));
     })
@@ -329,6 +329,7 @@ export function createAuthRouter(): express.Router {
         if (!changed.rowCount) throw new ConflictError('Your password was changed somewhere else meanwhile.');
         await endUserSessions(db, req.userId!, keep);
       });
+      rememberDevice(req, res, req.userId!, passwordHash);
       res.json(createResponse({ message: 'Password updated successfully' }));
     })
   );

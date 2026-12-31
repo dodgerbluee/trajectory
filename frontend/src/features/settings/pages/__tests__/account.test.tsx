@@ -161,6 +161,8 @@ it('goes on with deleting after that, and says when it was someone else', async 
   await screen.findByRole('dialog', { name: 'Delete your account?' });
   await actor.click(await screen.findByRole('button', { name: 'Delete account' }));
   await waitFor(() => expect(logout).toHaveBeenCalled());
+  await router.navigate('/settings/data?sso=untimed');
+  expect(await screen.findByText(/doesn’t say when you signed in/)).toBeInTheDocument();
   await router.navigate('/settings/data?sso=used');
   expect(await screen.findByText(/not the login this account belongs to/)).toBeInTheDocument();
 });

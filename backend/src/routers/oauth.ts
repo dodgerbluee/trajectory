@@ -10,12 +10,12 @@ import { createAuthLimiters, createPasswordLimiter } from '../middleware/rate-li
 import { createResponse } from '../types/api.js';
 import { pool, transaction } from '../db/connection.js';
 import { signLinkToken, verifyLinkToken, type LinkToken } from '../features/auth/service/auth.js';
-import { checkPassword } from '../features/auth/service/account-lock.js';
+import { readCookie } from '../features/auth/service/cookies.js';
+import { checkSignIn, rememberDevice } from '../features/auth/service/known-device.js';
 import { baseUrl, callbackUrl, issuerOf } from '../features/auth/service/oauth/addresses.js';
 import { authenticate, type AuthRequest } from '../middleware/auth.js';
 import {
   forgetConfirmation,
-  readCookie,
   rememberConfirmation,
   requireCurrentPassword,
   requireOwner,
@@ -24,6 +24,7 @@ import { hasAnyUsers, lockFirstUser } from '../features/auth/service/registratio
 import { createSession } from '../features/auth/service/sessions.js';
 import {
   BaseProvider,
+  NoSignInTime,
   type NormalizedOAuthUser,
 } from '../features/auth/service/oauth/BaseProvider.js';
 import {
@@ -332,6 +333,7 @@ oauthRouter.get(
         redirectError(error.message, 'used');
         return;
       }
+      if (error instanceof NoSignInTime) return redirectError(error.message, 'untimed');
       const raw = error instanceof Error ? error.message : String(error);
       console.error('OAuth callback failed:', raw);
       let userMessage = 'Authentication failed. Please try again or contact your administrator.';
@@ -372,11 +374,12 @@ oauthRouter.post(
 
     const user = await getUserById(link.targetUserId);
     // Passwords are saved without surrounding spaces, so compare the same way.
-    const { hash } = await checkPassword(user?.disabled ? null : user, password.trim());
+    const hash = await checkSignIn(req, user?.disabled ? null : user, password.trim());
     if (!user || hash === null) throw new UnauthorizedError('Incorrect password');
     const identity = { provider: link.providerName, issuer: link.issuer, subject: link.oauthId };
     if (!(await linkOAuthToUser(pool, user.id, identity, hash))) throw new UnauthorizedError('Incorrect password');
     const tokens = await createSession(user, req, { passwordHash: hash });
+    rememberDevice(req, res, user.id, hash);
     await updateLastLogin(user.id);
 
     res.json(createResponse({ user: toResolved(user), ...tokens }));

@@ -17,5 +17,6 @@ it('keeps a way in with a password for administrators when only single sign-on i
   openFormPage('/login', '/login', <Theme><LoginPage /></Theme>);
   await user.click(await screen.findByRole('button', { name: 'Administrator password' }));
   expect(screen.getByLabelText('Password')).toBeInTheDocument();
+  expect(screen.getByText(/Only administrators can use a password here/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Continue with Home login' })).toBeInTheDocument();
 });

@@ -90,5 +90,5 @@ describe('signing in with SSO', () => {
 it('turns password sign-in off on the server, not just in the page', async () => {
   const user = await createUser();
   vi.stubEnv('OAUTH_ALLOW_LOCAL_LOGIN', 'false');
-  await request(app).post('/api/auth/login').send({ username: user.username, password: PASSWORD }).expect(403);
+  await request(app).post('/api/auth/login').send({ username: user.username, password: PASSWORD }).expect(401);
 });

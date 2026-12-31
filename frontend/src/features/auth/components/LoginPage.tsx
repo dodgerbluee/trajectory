@@ -97,6 +97,9 @@ function LoginPage() {
               {error}
             </p>
           )}
+          {asAdmin && (
+            <p className={styles.foot}>Only administrators can use a password here. Everyone else uses single sign-on.</p>
+          )}
           <Button type="submit" size="lg" fullWidth disabled={busy}>
             {busy ? 'Signing in…' : 'Sign in'}
           </Button>

@@ -11,6 +11,7 @@ import { NotFoundError, ValidationError } from '../../../middleware/error-handle
 import { validateRequired } from '../../../middleware/validation.js';
 import { checkPassword } from './account-lock.js';
 import { accessSecret } from './auth.js';
+import { readCookie } from './cookies.js';
 
 const COOKIE = 'trajectory_confirmed';
 const COOKIE_PATH = '/api';
@@ -20,27 +21,22 @@ const MINUTES = 5;
 /** Tells the rate limit that this request was a guess, not just a form with a mistake. */
 export const WRONG_PASSWORD = 'wrongPassword';
 
-export function readCookie(req: Request, name: string): string | null {
-  const pair = (req.headers.cookie ?? '').split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
-  return pair ? pair.slice(name.length + 1) : null;
-}
-
 async function ownAccount(req: AuthRequest): Promise<OAuthUserRow> {
   const user = await getUserById(req.userId!);
   if (!user) throw new NotFoundError('User');
   return user;
 }
 
-/** Returns the hash it was checked against. Wrong ones count towards the account's lock. */
+/**
+ * Returns the hash it was checked against. Wrong ones count towards the account's lock, but the lock
+ * does not apply: they are signed in already, and have a limit of their own.
+ */
 export async function requireCurrentPassword(req: AuthRequest): Promise<string> {
   const password = validateRequired(req.body.currentPassword, 'currentPassword');
-  const { hash, locked } = await checkPassword(await ownAccount(req), password);
+  const hash = await checkPassword(await ownAccount(req), password, { ignoreLock: true });
   if (hash !== null) return hash;
   req.res!.locals[WRONG_PASSWORD] = true;
-  throw new ValidationError(
-    locked ? 'Too many wrong passwords. Try again in 15 minutes.' : 'Current password is incorrect',
-    'currentPassword'
-  );
+  throw new ValidationError('Current password is incorrect', 'currentPassword');
 }
 
 /** The current password, or a sign-in at the provider in the last few minutes for an account without one. */
