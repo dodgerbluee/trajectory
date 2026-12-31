@@ -1,6 +1,7 @@
 /**
  * User management routes
  * - GET/PATCH /api/users/me/preferences: current user preferences (authenticated)
+ * - POST/DELETE /api/users/me/contributor: the contributor badge (authenticated)
  * - GET /api/users, PUT /api/users/:id/instance-admin: instance admin only
  */
 
@@ -9,6 +10,7 @@ import { query, transaction } from '../db/connection.js';
 import { authenticate, requireInstanceAdmin, type AuthRequest } from '../middleware/auth.js';
 import { endUserSessions } from '../features/auth/service/sessions.js';
 import { hashPassword, validatePasswordStrength } from '../features/auth/service/auth.js';
+import { isContributorCode } from '../features/shared/service/contributor-code.js';
 import { NotFoundError, BadRequestError } from '../middleware/error-handler.js';
 import { validatePositiveInteger } from '../middleware/validation.js';
 import { createResponse } from '../types/api.js';
@@ -26,6 +28,7 @@ interface PreferencesRow {
   theme: string | null;
   date_format: string | null;
   accent: string | null;
+  contributor: boolean;
   units: string | null;
 }
 
@@ -40,6 +43,7 @@ function toPreferences(row: PreferencesRow) {
     theme: row.theme ?? 'system',
     date_format: row.date_format ?? 'MM/DD/YYYY',
     accent: row.accent,
+    contributor: row.contributor,
     units: row.units,
   };
 }
@@ -50,13 +54,13 @@ usersRouter.use(authenticate);
 
 /**
  * GET /api/users/me/preferences
- * Current user's theme, date_format, accent and units (the last two null if never picked). Authenticated only.
+ * Current user's theme, date_format, accent and units (the last two null if never picked), and whether they have the contributor badge. Authenticated only.
  */
 usersRouter.get('/me/preferences', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const userId = req.userId!;
     const result = await query<PreferencesRow>(
-      'SELECT theme, date_format, accent, units FROM users WHERE id = $1',
+      'SELECT theme, date_format, accent, units, contributor FROM users WHERE id = $1',
       [userId]
     );
     if (result.rows.length === 0) {
@@ -120,7 +124,7 @@ usersRouter.patch('/me/preferences', async (req: AuthRequest, res: Response, nex
 
     if (updates.length === 0) {
       const result = await query<PreferencesRow>(
-        'SELECT theme, date_format, accent, units FROM users WHERE id = $1',
+        'SELECT theme, date_format, accent, units, contributor FROM users WHERE id = $1',
         [userId]
       );
       if (result.rows.length === 0) throw new NotFoundError('User');
@@ -135,13 +139,39 @@ usersRouter.patch('/me/preferences', async (req: AuthRequest, res: Response, nex
     );
 
     const result = await query<PreferencesRow>(
-      'SELECT theme, date_format, accent, units FROM users WHERE id = $1',
+      'SELECT theme, date_format, accent, units, contributor FROM users WHERE id = $1',
       [userId]
     );
     const row = result.rows[0];
     return res.json(createResponse(toPreferences(row)));
   } catch (error) {
     return next(error);
+  }
+});
+
+/**
+ * POST /api/users/me/contributor
+ * Turns on the contributor badge, given the code from the thank-you message. Everyone gets the same
+ * code, so the badge is only a label and must never grant anything.
+ */
+usersRouter.post('/me/contributor', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const { code } = req.body as { code?: unknown };
+    if (typeof code !== 'string' || !isContributorCode(code)) throw new BadRequestError('That code is not right');
+    await query('UPDATE users SET contributor = TRUE WHERE id = $1', [req.userId]);
+    res.json(createResponse({ contributor: true }));
+  } catch (error) {
+    next(error);
+  }
+});
+
+/** DELETE /api/users/me/contributor: takes the badge off again. */
+usersRouter.delete('/me/contributor', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    await query('UPDATE users SET contributor = FALSE WHERE id = $1', [req.userId]);
+    res.json(createResponse({ contributor: false }));
+  } catch (error) {
+    next(error);
   }
 });
 

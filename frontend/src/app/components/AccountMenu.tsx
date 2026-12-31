@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { DropdownMenu } from '@radix-ui/themes';
 import {
   LuChevronsUpDown,
+  LuCoffee,
   LuLogOut,
   LuMoon,
   LuSettings,
@@ -16,6 +17,7 @@ import {
 } from 'react-icons/lu';
 import { useAuth } from '@/contexts/AuthContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
+import { usePreferences } from '@/contexts/PreferencesContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { APP_VERSION, releaseUrl } from '@lib/version';
 import { PersonAvatar } from '@features/people/components';
@@ -25,6 +27,7 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { people } = useHealthData();
+  const { contributor } = usePreferences();
   const { effectiveTheme, toggleTheme } = useTheme();
 
   if (!user) return null;
@@ -33,6 +36,13 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
   const self = people.find((p) => p.user_id === user.id && p.avatar);
   const isDark = effectiveTheme === 'dark';
 
+  const badge = contributor && (
+    <span className={styles.contributor}>
+      <LuCoffee aria-hidden="true" />
+      Contributor
+    </span>
+  );
+
   return (
     // Non-modal so the onboarding spotlight can sit above the open menu.
     <DropdownMenu.Root modal={false}>
@@ -40,7 +50,7 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
         <button
           type="button"
           className={compact ? styles.accountButton : styles.account}
-          aria-label={`Account menu, signed in as ${user.username}`}
+          aria-label={`Account menu, signed in as ${user.username}${contributor ? ', contributor' : ''}`}
           data-onboarding="settings-menu"
         >
           {self ? (
@@ -52,13 +62,17 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
           )}
           {!compact && (
             <>
-              <span className={styles.accountName}>{user.username}</span>
+              <span className={styles.accountText}>
+                <span className={styles.accountName}>{user.username}</span>
+                {badge}
+              </span>
               <LuChevronsUpDown className={styles.accountChevron} aria-hidden="true" />
             </>
           )}
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content side={compact ? 'bottom' : 'top'} align={compact ? 'end' : 'start'} variant="soft" color="gray" className={styles.accountMenu}>
+        {compact && badge && <DropdownMenu.Label>{badge}</DropdownMenu.Label>}
         <DropdownMenu.Item onSelect={toggleTheme}>
           {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
           {isDark ? 'Light mode' : 'Dark mode'}
