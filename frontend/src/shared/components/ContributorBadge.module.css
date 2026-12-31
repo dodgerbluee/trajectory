@@ -1,0 +1,9 @@
+/* As dark as links are in the light theme, so every accent is readable */
+.badge {
+  color: color-mix(in srgb, var(--accent-11) 84%, black);
+  background-color: var(--accent-3);
+}
+
+:global(.dark) .badge {
+  color: var(--accent-11);
+}

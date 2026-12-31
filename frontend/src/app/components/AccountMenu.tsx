@@ -20,6 +20,7 @@ import { usePreferences } from '@/contexts/PreferencesContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { releaseUrl, useVersion } from '@lib/version';
 import { PersonAvatar } from '@features/people/components';
+import ContributorBadge from '@shared/components/ContributorBadge';
 import UserAvatar from '@shared/components/UserAvatar';
 import styles from './Sidebar.module.css';
 
@@ -38,13 +39,6 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
   const self = !user.avatar && people.find((p) => p.user_id === user.id && p.avatar);
   const isDark = effectiveTheme === 'dark';
 
-  const badge = contributor && (
-    <span className={styles.contributor}>
-      <LuCoffee aria-hidden="true" />
-      Contributor
-    </span>
-  );
-
   return (
     // Non-modal so the onboarding spotlight can sit above the open menu.
     <DropdownMenu.Root modal={false}>
@@ -55,17 +49,21 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
           aria-label={`Account menu, signed in as ${name}${contributor ? ', contributor' : ''}`}
           data-onboarding="settings-menu"
         >
-          {self ? (
-            <PersonAvatar avatar={self.avatar} gender={self.gender} alt="" className={styles.accountPhoto} />
-          ) : (
-            <UserAvatar name={name} avatar={user.avatar} size={32} />
-          )}
+          <span className={styles.accountAvatar}>
+            {self ? (
+              <PersonAvatar avatar={self.avatar} gender={self.gender} alt="" className={styles.accountPhoto} />
+            ) : (
+              <UserAvatar name={name} avatar={user.avatar} size={32} />
+            )}
+            {contributor && (
+              <span className={styles.contributor}>
+                <LuCoffee aria-hidden="true" />
+              </span>
+            )}
+          </span>
           {!compact && (
             <>
-              <span className={styles.accountText}>
-                <span className={styles.accountName}>{name}</span>
-                {badge}
-              </span>
+              <span className={styles.accountName}>{name}</span>
               <LuChevronsUpDown className={styles.accountChevron} aria-hidden="true" />
             </>
           )}
@@ -75,7 +73,7 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
         <DropdownMenu.Label className={styles.menuUser}>
           <b>{name}</b>
           <span>{user.username}</span>
-          {compact && badge}
+          <ContributorBadge />
         </DropdownMenu.Label>
         <DropdownMenu.Item onSelect={toggleTheme}>
           {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
