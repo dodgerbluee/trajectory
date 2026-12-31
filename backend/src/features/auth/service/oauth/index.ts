@@ -8,7 +8,9 @@
 import { BaseProvider, type OAuthProviderConfig } from './BaseProvider.js';
 import { AuthentikProvider } from './AuthentikProvider.js';
 import { GenericOIDCProvider } from './GenericOIDCProvider.js';
-import { getEnabledOAuthProviders, type OAuthProviderRow } from '../../../../db/oauth.js';
+import { fillInIssuer, getAllOAuthProviders, sealSavedSecrets, type OAuthProviderRow } from '../../../../db/oauth.js';
+import { unseal } from '../secret-box.js';
+import { issuerOf } from './addresses.js';
 
 const providers = new Map<BaseProvider['name'], BaseProvider>();
 const providerSettings = new Map<string, { autoRegister: boolean }>();
@@ -24,6 +26,12 @@ function resolveProviderClass(providerType: string): (new (cfg: OAuthProviderCon
     default:
       return null;
   }
+}
+
+/** One that is not registered, for trying settings out. Null for an unknown type. */
+export function createProvider({ type, ...config }: OAuthProviderConfig & { type: string }): BaseProvider | null {
+  const ProviderClass = resolveProviderClass(type);
+  return ProviderClass && new ProviderClass(config);
 }
 
 function registerProvider(provider: BaseProvider, settings: { autoRegister: boolean }): void {
@@ -59,8 +67,10 @@ function parseBool(raw: string | undefined, fallback: boolean): boolean {
   return !['false', '0', 'no', 'off'].includes(raw.trim().toLowerCase());
 }
 
-function initializeFromDB(rows: OAuthProviderRow[]): void {
+async function initializeFromDB(rows: OAuthProviderRow[]): Promise<void> {
   for (const row of rows) {
+    await fillInIssuer(row.name, issuerOf(row.issuer_url));
+    if (!row.enabled) continue;
     if (!row.client_id || !row.client_secret || !row.issuer_url) {
       console.warn(`OAuth provider '${row.name}' is missing required fields, skipping`);
       continue;
@@ -69,6 +79,12 @@ function initializeFromDB(rows: OAuthProviderRow[]): void {
       new URL(row.issuer_url);
     } catch {
       console.warn(`OAuth provider '${row.name}' has invalid issuer URL, skipping`);
+      continue;
+    }
+
+    const clientSecret = unseal(row.client_secret);
+    if (clientSecret === null) {
+      console.warn(`The client secret of '${row.name}' cannot be read, because JWT_SECRET changed. Enter it again in Admin > Sign-in.`);
       continue;
     }
 
@@ -87,7 +103,7 @@ function initializeFromDB(rows: OAuthProviderRow[]): void {
       name: row.name,
       displayName: row.display_name,
       clientId: row.client_id,
-      clientSecret: row.client_secret,
+      clientSecret,
       issuerUrl: row.issuer_url,
       scopes,
     });
@@ -97,7 +113,7 @@ function initializeFromDB(rows: OAuthProviderRow[]): void {
   }
 }
 
-function initializeFromEnv(): void {
+async function initializeFromEnv(): Promise<void> {
   const providerType = (process.env.OAUTH_PROVIDER || '').trim().toLowerCase();
   if (!providerType) return;
 
@@ -119,6 +135,7 @@ function initializeFromEnv(): void {
   if (providers.has(providerType)) {
     return;
   }
+  await fillInIssuer(providerType, issuerOf(issuerUrl));
 
   const ProviderClass = resolveProviderClass(providerType);
   if (!ProviderClass) {
@@ -145,16 +162,14 @@ function initializeFromEnv(): void {
 
 export async function initializeOAuthProviders(): Promise<void> {
   try {
-    const rows = await getEnabledOAuthProviders();
-    if (rows.length > 0) {
-      initializeFromDB(rows);
-    }
+    await sealSavedSecrets();
+    await initializeFromDB(await getAllOAuthProviders());
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     console.warn(`Could not load OAuth providers from DB, falling back to env: ${msg}`);
   }
 
-  initializeFromEnv();
+  await initializeFromEnv();
 
   if (providers.size === 0) {
     console.log('No OAuth providers configured');

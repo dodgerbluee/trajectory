@@ -131,6 +131,7 @@ export function validateEmail(email: string): boolean {
 /** Signed proof that someone finished SSO as `oauthId` and may link it to `targetUserId` with that account's password. */
 export interface LinkToken {
   providerName: string;
+  issuer: string;
   oauthId: string;
   targetUserId: number;
 }

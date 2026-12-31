@@ -6,6 +6,7 @@ import { reloadOAuthProviders } from '../../features/auth/service/oauth/index.js
 import { app, createUser, PASSWORD } from '../../test/helpers.js';
 import { resolveOAuthUser } from '../oauth.js';
 
+const ISSUER = 'https://sso.example.com';
 const identity = { id: 'sso-1', username: 'greta', email: 'greta@example.com', name: 'Greta' } as never;
 
 beforeEach(async () => {
@@ -13,7 +14,7 @@ beforeEach(async () => {
   vi.stubEnv('OAUTH_PROVIDER', 'generic_oidc');
   vi.stubEnv('OAUTH_CLIENT_ID', 'id');
   vi.stubEnv('OAUTH_CLIENT_SECRET', 'not-real');
-  vi.stubEnv('OAUTH_ISSUER_URL', 'https://sso.example.com');
+  vi.stubEnv('OAUTH_ISSUER_URL', `${ISSUER}/`);
   await reloadOAuthProviders();
 });
 afterEach(async () => {
@@ -58,7 +59,7 @@ describe('signing in with SSO', () => {
 
   it('refuses to link a locked account, and counts failures towards the lock', async () => {
     const user = await createUser();
-    const linkToken = signLinkToken({ providerName: 'generic_oidc', oauthId: 'sso-1', targetUserId: user.id });
+    const linkToken = signLinkToken({ providerName: 'generic_oidc', issuer: ISSUER, oauthId: 'sso-1', targetUserId: user.id });
     const link = (password: string) => request(app).post('/api/auth/oauth/link').send({ linkToken, password });
     await pool.query('UPDATE users SET failed_login_attempts = 9 WHERE id = $1', [user.id]);
     await link('nope').expect(401);
@@ -67,7 +68,7 @@ describe('signing in with SSO', () => {
 
   it('links after the right password only', async () => {
     const user = await createUser();
-    const linkToken = signLinkToken({ providerName: 'generic_oidc', oauthId: 'sso-1', targetUserId: user.id });
+    const linkToken = signLinkToken({ providerName: 'generic_oidc', issuer: ISSUER, oauthId: 'sso-1', targetUserId: user.id });
     const link = (body: object) => request(app).post('/api/auth/oauth/link').send(body);
     await link({ linkToken, password: 'nope' }).expect(401);
     await link({ linkToken: 'forged', password: PASSWORD }).expect(400);

@@ -42,7 +42,25 @@ interface TokenResponse {
   expires_in?: number;
 }
 
+/** The reason behind "fetch failed", such as ENOTFOUND. */
+function reasonFor(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  if (error.name === 'AbortError') return 'it did not answer in time';
+  return error.cause instanceof Error && error.cause.message ? error.cause.message : error.message;
+}
+
 const DISCOVERY_CACHE_MS = 60 * 60 * 1000;
+
+/** The provider answered, and said no. */
+class ProviderRefusal extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly detail: string
+  ) {
+    super(`Token exchange failed: ${detail}`);
+  }
+}
 
 export abstract class BaseProvider {
   readonly name: string;
@@ -108,10 +126,26 @@ export abstract class BaseProvider {
       }
       return doc;
     } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : String(error);
-      throw new Error(`SSO provider unavailable: ${msg}`);
+      throw new Error(`SSO provider unavailable: ${reasonFor(error)}`);
     } finally {
       clearTimeout(timeout);
+    }
+  }
+
+  /**
+   * Tries the settings without anyone signing in. Throws with the reason when they do not work.
+   * A made-up code tells whether the provider knows the client: it refuses the client first, the code only after that.
+   */
+  async check(redirectUri: string): Promise<void> {
+    await this.discover();
+    if (!this.clientId || !this.clientSecret) return;
+    try {
+      await this.exchangeCode({ code: 'trajectory-test', codeVerifier: BaseProvider.generatePKCE().codeVerifier, redirectUri });
+    } catch (error) {
+      if (!(error instanceof ProviderRefusal)) throw new Error(`The sign-in address did not answer: ${reasonFor(error)}`);
+      if (error.code === 'invalid_client' || error.code === 'unauthorized_client' || error.status === 401) {
+        throw new Error(`The provider does not accept this client ID and secret (${error.detail})`);
+      }
     }
   }
 
@@ -175,7 +209,7 @@ export abstract class BaseProvider {
           (typeof data.error_description === 'string' && data.error_description) ||
           (typeof data.error === 'string' && data.error) ||
           `HTTP ${response.status}`;
-        throw new Error(`Token exchange failed: ${detail}`);
+        throw new ProviderRefusal(response.status, typeof data.error === 'string' ? data.error : '', detail);
       }
       return data as TokenResponse;
     } finally {

@@ -5,7 +5,7 @@
 
 import { Router, Response, NextFunction } from 'express';
 import { authenticate, requireInstanceAdmin, type AuthRequest } from '../middleware/auth.js';
-import { asyncHandler, BadRequestError, NotFoundError } from '../middleware/error-handler.js';
+import { asyncHandler, BadRequestError, NotFoundError, ValidationError } from '../middleware/error-handler.js';
 import { createResponse } from '../types/api.js';
 import {
   getAllOAuthProviders,
@@ -15,7 +15,10 @@ import {
   deleteOAuthProviderRow,
   type OAuthProviderRow,
 } from '../db/oauth.js';
-import { reloadOAuthProviders } from '../features/auth/service/oauth/index.js';
+import { createProvider, reloadOAuthProviders } from '../features/auth/service/oauth/index.js';
+import { callbackUrl, issuerOf } from '../features/auth/service/oauth/addresses.js';
+import { unseal } from '../features/auth/service/secret-box.js';
+import { getUserById } from '../db/oauth.js';
 
 export const oauthAdminRouter = Router();
 
@@ -50,7 +53,7 @@ function shapeForResponse(row: OAuthProviderRow): Record<string, unknown> {
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
     // client_secret intentionally omitted from responses
-    hasClientSecret: !!row.client_secret,
+    hasClientSecret: !!row.client_secret && unseal(row.client_secret) !== null,
   };
 }
 
@@ -62,6 +65,52 @@ oauthAdminRouter.get(
   })
 );
 
+/**
+ * POST /api/admin/oauth-providers/test: { id?, providerType, issuerUrl, clientId, clientSecret? }
+ * Tries settings that need not be saved. The saved secret is used for a blank one, but only at the
+ * address it was saved for, so it never goes to another server.
+ */
+oauthAdminRouter.post(
+  '/test',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const body = req.body as ProviderInput & { id?: number };
+    const issuerUrl = parseIssuer(body.issuerUrl);
+    const saved = body.id === undefined ? null : await getOAuthProviderById(Number(body.id));
+    const savedSecret = saved && issuerOf(saved.issuer_url) === issuerOf(issuerUrl) ? unseal(saved.client_secret) : null;
+    const provider = createProvider({
+      type: body.providerType ?? 'generic_oidc',
+      name: 'test',
+      clientId: (body.clientId ?? '').trim(),
+      clientSecret: body.clientSecret || savedSecret || '',
+      issuerUrl,
+    });
+    if (!provider) throw new BadRequestError('providerType must be one of: authentik, generic_oidc');
+    try {
+      await provider.check(callbackUrl(req));
+      res.json(createResponse({ works: true, reason: null }));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      res.json(createResponse({ works: false, reason: reason.replace(/^SSO provider unavailable: /, 'The address did not answer: ') }));
+    }
+  })
+);
+
+function parseIssuer(value: unknown): string {
+  const issuerUrl = typeof value === 'string' ? value.trim() : '';
+  if (!/^https?:$/.test(URL.parse(issuerUrl)?.protocol ?? '')) {
+    throw new ValidationError('issuerUrl must be a valid URL', 'issuerUrl');
+  }
+  return issuerUrl;
+}
+
+/** Refuse a change that would leave the admin making it with no way to sign in. */
+async function requireOwnWayIn(req: AuthRequest, provider: OAuthProviderRow): Promise<void> {
+  const me = await getUserById(req.userId!);
+  if (me && !me.password_hash && me.oauth_provider === provider.name) {
+    throw new BadRequestError('You sign in with this provider and have no password. Have another administrator set one for you first.');
+  }
+}
+
 oauthAdminRouter.post(
   '/',
   asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -71,7 +120,7 @@ oauthAdminRouter.post(
     const providerType = (body.providerType ?? '').trim().toLowerCase();
     const clientId = (body.clientId ?? '').trim();
     const clientSecret = body.clientSecret ?? '';
-    const issuerUrl = (body.issuerUrl ?? '').trim();
+    const issuerUrl = parseIssuer(body.issuerUrl);
     const scopes = (body.scopes ?? 'openid,profile,email').trim();
 
     if (!name) throw new BadRequestError('name is required');
@@ -80,12 +129,6 @@ oauthAdminRouter.post(
       throw new BadRequestError('providerType must be one of: authentik, generic_oidc');
     if (!clientId) throw new BadRequestError('clientId is required');
     if (!clientSecret) throw new BadRequestError('clientSecret is required');
-    try {
-      new URL(issuerUrl);
-    } catch {
-      throw new BadRequestError('issuerUrl must be a valid URL');
-    }
-
     const row = await createOAuthProviderRow({
       name,
       displayName,
@@ -116,20 +159,19 @@ oauthAdminRouter.put(
     if (body.providerType && !SUPPORTED_TYPES.has(body.providerType.toLowerCase())) {
       throw new BadRequestError('providerType must be one of: authentik, generic_oidc');
     }
-    if (body.issuerUrl) {
-      try {
-        new URL(body.issuerUrl);
-      } catch {
-        throw new BadRequestError('issuerUrl must be a valid URL');
-      }
+    const issuerUrl = body.issuerUrl ? parseIssuer(body.issuerUrl) : undefined;
+    const moved = issuerUrl !== undefined && issuerOf(issuerUrl) !== issuerOf(existing.issuer_url);
+    if (moved && !body.clientSecret) {
+      throw new ValidationError('Enter the client secret again, because the address changed', 'clientSecret');
     }
+    if (moved || (body.enabled === false && existing.enabled)) await requireOwnWayIn(req, existing);
 
     const updated = await updateOAuthProviderRow(id, {
       displayName: body.displayName,
       providerType: body.providerType?.toLowerCase(),
       clientId: body.clientId,
       clientSecret: body.clientSecret,
-      issuerUrl: body.issuerUrl,
+      issuerUrl,
       scopes: body.scopes,
       autoRegister: body.autoRegister,
       enabled: body.enabled,
@@ -146,6 +188,8 @@ oauthAdminRouter.delete(
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const id = parseInt(req.params.id, 10);
     if (!Number.isFinite(id)) throw new BadRequestError('Invalid provider id');
+    const existing = await getOAuthProviderById(id);
+    if (existing) await requireOwnWayIn(req, existing);
     const deleted = await deleteOAuthProviderRow(id);
     if (!deleted) throw new NotFoundError('OAuth provider');
     await reloadOAuthProviders();
