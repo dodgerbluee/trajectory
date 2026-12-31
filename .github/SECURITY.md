@@ -22,7 +22,7 @@ Known, and not a vulnerability:
 
 - **Whoever runs the server can read everything.** The database, attachments and photos aren't encrypted at rest.
 - **Administrators can reset any password**, so an administrator can get into any account.
-- **There is no TLS in the app.** It is meant to sit behind a reverse proxy, which also sends HSTS.
+- **There is no TLS in the app.** Plain HTTP is fine on a home network. Before you open it to the internet, put it behind a reverse proxy that provides HTTPS.
 - **Tokens are in the browser's local storage.** A script injected into the page could read them, so any way to inject one does count.
 - **There is no built-in two-factor sign-in.**
 - **Recently loaded records stay in the browser** for offline reading until the person signs out.
