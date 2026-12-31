@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import Layout from '../Layout';
 
+vi.mock('@/contexts/PreferencesContext', () => ({ usePreferences: () => ({ contributor: false }) }));
 vi.mock('@/contexts/HealthDataContext', () => ({
   HealthDataProvider: ({ children }: { children: ReactNode }) => children,
   useHealthData: () => ({ reload: async () => {} }),

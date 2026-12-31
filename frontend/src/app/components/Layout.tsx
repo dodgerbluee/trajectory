@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { LuSearch } from 'react-icons/lu';
 import { HealthDataProvider, useHealthData } from '@/contexts/HealthDataContext';
+import { usePreferences } from '@/contexts/PreferencesContext';
 import { useIsMobile, useScrollRestoration } from '@shared/hooks';
 import { VersionFooter } from '@features/theme';
 import OnboardingOverlay from '@features/onboarding/components/OnboardingOverlay';
@@ -34,6 +35,7 @@ function Shell({ children }: LayoutProps) {
   const isMobile = useIsMobile();
   const { pathname } = useLocation();
   const { reload } = useHealthData();
+  const { contributor } = usePreferences();
   const [searching, setSearching] = useState(false);
   useScrollRestoration();
 
@@ -60,7 +62,7 @@ function Shell({ children }: LayoutProps) {
       {isMobile ? (
         <header className={styles.header}>
           <Link to="/" className={styles.headerBrand}>
-            <LogoMark size={24} />
+            <LogoMark size={24} gold={contributor} />
             Trajectory
           </Link>
           <div className={styles.headerActions}>
