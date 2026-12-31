@@ -1,19 +1,55 @@
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { reloadIfFree } from '@shared/hooks/useKeepPage';
 import styles from './UpdateToast.module.css';
 
+/** Someone who has just opened the app isn't in the middle of anything yet. */
+const JUST_OPENED_MS = 10_000;
+/** Shorter than this may be a trip to the camera, for a photo to attach. */
+const AWAY_MS = 5 * 60_000;
+
 /**
- * In-app toast that appears when a new service worker is waiting. Tapping
- * "Refresh" calls the worker's skipWaiting + reloads the page so the user
- * adopts the new build deliberately, not silently mid-form-fill.
- *
- * Sticky bottom on mobile (clears the bottom tab bar via safe-area), top-right
- * on tablet+. Dismissible — the toast reappears on the next SW update event.
+ * Switches to a new version when nothing is lost by it: just after opening the app or coming back
+ * to it, and on the way to another page. Until then, and while a window is open in any tab, it
+ * offers a Refresh button. "Later" keeps this version until the app is opened again.
  */
 function UpdateToast() {
+  const registration = useRef<ServiceWorkerRegistration>();
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegisteredSW: (_url, registered) => {
+      registration.current = registered;
+    },
+  });
+  const { pathname } = useLocation();
+  const lastPath = useRef(pathname);
+  const [openedAt, setOpenedAt] = useState(() => Date.now());
+
+  useEffect(() => {
+    let leftAt = Date.now();
+    const onChange = () => {
+      if (document.hidden) {
+        leftAt = Date.now();
+      } else if (Date.now() - leftAt >= AWAY_MS) {
+        setOpenedAt(Date.now());
+        // The browser only looks when a page loads, and an installed app can stay open for weeks
+        registration.current?.update().catch(() => undefined);
+      }
+    };
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, []);
+
+  useEffect(() => {
+    const moved = lastPath.current !== pathname;
+    lastPath.current = pathname;
+    if (needRefresh && (moved || Date.now() - openedAt < JUST_OPENED_MS)) {
+      void reloadIfFree(() => updateServiceWorker(true));
+    }
+  }, [needRefresh, pathname, openedAt, updateServiceWorker]);
 
   if (!needRefresh) return null;
 

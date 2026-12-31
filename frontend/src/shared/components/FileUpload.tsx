@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react';
+import { useKeepPage } from '@shared/hooks/useKeepPage';
 import { ATTACHMENT_ACCEPT, attachmentProblem } from '@lib/attachments';
 import styles from './FileUpload.module.css';
 
@@ -12,6 +13,7 @@ interface FileUploadProps {
 function FileUpload({ onUpload, disabled = false, multiple = false }: FileUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  useKeepPage(uploading);
   const [over, setOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const off = disabled || uploading;

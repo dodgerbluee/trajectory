@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Dialog as RadixDialog } from '@radix-ui/themes';
 import { LuX } from 'react-icons/lu';
+import { useKeepPage } from '@shared/hooks/useKeepPage';
 import DiscardChanges from './DiscardChanges';
 import UnsavedChanges from './UnsavedChanges';
 import styles from './Dialog.module.css';
@@ -59,6 +60,7 @@ function Dialog({
   const [openers] = useState(findOpeners);
   const [asking, setAsking] = useState(false);
   const discarded = useRef(false);
+  useKeepPage();
 
   const close = () => {
     if (busy) return;
