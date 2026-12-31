@@ -1,5 +1,5 @@
 /**
- * AccountMenu – who is signed in, theme, settings, admin, sign out and the version. A row at the bottom
+ * AccountMenu – who is signed in, theme, settings, admin, sign out, GitHub and the version. A row at the bottom
  * of the sidebar on larger screens; just the photo or initial in the header on phones.
  */
 
@@ -8,17 +8,19 @@ import { DropdownMenu } from '@radix-ui/themes';
 import {
   LuChevronsUpDown,
   LuCoffee,
+  LuGithub,
   LuLogOut,
   LuMoon,
   LuSettings,
   LuShieldCheck,
   LuSun,
+  LuTag,
 } from 'react-icons/lu';
 import { useAuth } from '@/contexts/AuthContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { releaseUrl, useVersion } from '@lib/version';
+import { REPO_URL, useVersion } from '@lib/version';
 import { PersonAvatar } from '@features/people/components';
 import ContributorBadge from '@shared/components/ContributorBadge';
 import UserAvatar from '@shared/components/UserAvatar';
@@ -93,13 +95,28 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
           <LuLogOut aria-hidden="true" />
           Sign out
         </DropdownMenu.Item>
-        {version && (
+        <DropdownMenu.Group className={styles.menuBuild}>
           <DropdownMenu.Item asChild>
-            <a href={releaseUrl(version)} target="_blank" rel="noopener noreferrer" className={styles.menuVersion}>
-              Version {version}
+            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="Trajectory on GitHub">
+              <LuGithub aria-hidden="true" />
+              GitHub
             </a>
           </DropdownMenu.Item>
-        )}
+          {version && (
+            <DropdownMenu.Item asChild>
+              <a
+                href={`${REPO_URL}/releases`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Version ${version}, release notes`}
+                className={styles.menuVersion}
+              >
+                {version}
+                <LuTag aria-hidden="true" />
+              </a>
+            </DropdownMenu.Item>
+          )}
+        </DropdownMenu.Group>
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   );
