@@ -19,7 +19,9 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:26-alpine
 WORKDIR /app
-RUN apk add --no-cache su-exec && addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001 -G nodejs
+# npm only builds the app, and its own packages carry known flaws.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+RUN apk upgrade --no-cache && apk add --no-cache su-exec && addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001 -G nodejs
 COPY docker-entrypoint.sh /usr/local/bin/
 COPY --from=backend /app/package.json ./
 COPY --from=backend /app/node_modules ./node_modules

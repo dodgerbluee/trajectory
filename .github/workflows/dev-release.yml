@@ -4,6 +4,10 @@ name: Dev Image
 on:
   push:
     branches: [main]
+  # Weekly, so `dev` gets fixes in its system packages.
+  schedule:
+    - cron: '41 9 * * 4'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -50,6 +54,8 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+          pull: true
+          no-cache: ${{ github.event_name != 'push' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
