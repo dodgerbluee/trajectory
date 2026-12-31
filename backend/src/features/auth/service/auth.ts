@@ -8,6 +8,7 @@ import jwt from 'jsonwebtoken';
 import type { JwtPayload } from 'jsonwebtoken';
 import crypto from 'crypto';
 import { promisify } from 'util';
+import { inTurn } from './hash-queue.js';
 import { loadSecrets } from './secrets.js';
 
 let secrets: { access: string; refresh: string } | null = null;
@@ -15,6 +16,9 @@ let secrets: { access: string; refresh: string } | null = null;
 function getSecrets() {
   return (secrets ??= loadSecrets(process.env));
 }
+
+/** For signing short-lived proof other than sessions. Always give those an audience of their own. */
+export const accessSecret = (): string => getSecrets().access;
 
 // OWASP's minimum for argon2id: 19 MiB, two passes.
 const ARGON2 = { memory: 19456, passes: 2, parallelism: 1, tagLength: 32 };
@@ -25,7 +29,7 @@ const argon2id = (password: string, nonce: Buffer, cost: typeof ARGON2): Promise
 /** In the usual `$argon2id$v=19$m=…,t=…,p=…$salt$hash` form. */
 export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.randomBytes(16);
-  const hash = await argon2id(password, salt, ARGON2);
+  const hash = await inTurn(() => argon2id(password, salt, ARGON2));
   const text = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
   return `$argon2id$v=19$m=${ARGON2.memory},t=${ARGON2.passes},p=${ARGON2.parallelism}$${text(salt)}$${text(hash)}`;
 }
@@ -52,12 +56,21 @@ async function matchesArgon2(password: string, stored: string): Promise<boolean>
 const NO_BCRYPT_HASH = bcrypt.hashSync(crypto.randomUUID(), 12);
 const NO_ARGON2_HASH = hashPassword(crypto.randomUUID());
 
+/** Bcrypt ignores everything after this many bytes. */
+const BCRYPT_BYTES = 72;
+
+/**
+ * Whether a password that matched an old hash is certain to be the right one. A longer one may have a
+ * typo at the end that bcrypt does not see, and hashing that would lock its owner out.
+ */
+export const isCertainMatch = (password: string): boolean => Buffer.byteLength(password) <= BCRYPT_BYTES;
+
 export async function verifyPassword(password: string, hash: string | null | undefined): Promise<boolean> {
   const old = hash != null && isOldHash(hash);
-  const [bcryptMatches, argon2Matches] = await Promise.all([
-    bcrypt.compare(password, old ? hash : NO_BCRYPT_HASH),
-    matchesArgon2(password, hash != null && !old ? hash : await NO_ARGON2_HASH),
-  ]);
+  const argon2Hash = hash != null && !old ? hash : await NO_ARGON2_HASH;
+  const [bcryptMatches, argon2Matches] = await inTurn(() =>
+    Promise.all([bcrypt.compare(password, old ? hash : NO_BCRYPT_HASH), matchesArgon2(password, argon2Hash)])
+  );
   return hash != null && (old ? bcryptMatches : argon2Matches);
 }
 
