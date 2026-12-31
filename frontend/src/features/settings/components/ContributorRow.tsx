@@ -31,8 +31,8 @@ function ContributorRow({ notify }: { notify: Notify }) {
         title="Contributor badge"
         detail={
           contributor
-            ? 'Thank you! It shows by your name, and only you see it.'
-            : 'The thank-you message for a coffee has a code that adds a badge by your name.'
+            ? 'Thank you! It shows on your photo, and only you see it.'
+            : 'The thank-you message for a coffee has a code that adds a badge to your photo.'
         }
       >
         {contributor ? (
