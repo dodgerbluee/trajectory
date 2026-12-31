@@ -1,31 +1,80 @@
 version: 2
 
-# One pull request a month with every update. Security updates arrive on their own.
-multi-ecosystem-groups:
-  monthly:
-    schedule:
-      interval: monthly
-    commit-message:
-      prefix: build
-
+# Small updates arrive together each month and major versions get
+# their own pull request. Security fixes arrive at once; new releases wait a week, in case one turns out to be bad.
 updates:
   - package-ecosystem: npm
     directory: /
-    patterns: ['*']
-    multi-ecosystem-group: monthly
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    groups:
+      small:
+        patterns: ['*']
+        update-types: [minor, patch]
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /backend
-    patterns: ['*']
-    multi-ecosystem-group: monthly
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    groups:
+      small:
+        patterns: ['*']
+        update-types: [minor, patch]
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /frontend
-    patterns: ['*']
-    multi-ecosystem-group: monthly
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    groups:
+      small:
+        patterns: ['*']
+        update-types: [minor, patch]
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+        update-types: [minor, patch]
   - package-ecosystem: docker
     directory: /
-    patterns: ['*']
-    multi-ecosystem-group: monthly
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    groups:
+      small:
+        patterns: ['*']
+        update-types: [minor, patch]
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
-    patterns: ['*']
-    multi-ecosystem-group: monthly
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    groups:
+      actions:
+        patterns: ['*']
