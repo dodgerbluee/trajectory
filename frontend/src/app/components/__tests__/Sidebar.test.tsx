@@ -87,6 +87,15 @@ describe('Sidebar', () => {
     expect(screen.getByText('Contributor')).toBeInTheDocument();
   });
 
+  it.each([
+    [true, 'var(--color-gold)'],
+    [false, 'var(--color-link)'],
+  ])('draws the logo in gold only for contributors: %s', (contributor, stroke) => {
+    prefs.contributor = contributor;
+    renderSidebar();
+    expect(screen.getByRole('link', { name: 'Trajectory' }).querySelector('path')).toHaveAttribute('stroke', stroke);
+  });
+
   it('lists people and marks only who is sick now', async () => {
     renderSidebar();
     const people = await screen.findByRole('navigation', { name: 'People' });
