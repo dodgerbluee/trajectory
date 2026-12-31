@@ -34,4 +34,4 @@ In development the scripts read `.env` in the root of the repository. Copy it fr
 | `FRONTEND_DIR` | not set | Folder with the built frontend to serve |
 | `TRUST_PROXY` | not set | Number of reverse proxies in front |
 | `TZ` | `UTC` | Time zone for the server and its database sessions |
-| `OAUTH_*` | not set | [Single sign-on](https://dodgerbluee.github.io/trajectory-docs/sso) |
+| `OAUTH_*` | not set | [Single sign-on](https://trajectoryapp.github.io/trajectory-docs/sso) |

@@ -27,7 +27,7 @@ body:
     attributes:
       label: Version
       description: Settings, Your data shows it.
-      placeholder: 0.2.0
+      placeholder: 0.2.2
     validations:
       required: true
   - type: input

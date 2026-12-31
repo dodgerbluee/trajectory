@@ -7,7 +7,7 @@ Bug reports and pull requests are welcome. For anything bigger than a fix, open 
 You need Docker, Git and Node.js. CI uses Node.js 26.
 
 ```bash
-git clone https://github.com/dodgerbluee/trajectory.git
+git clone https://github.com/trajectoryapp/trajectory.git
 cd trajectory
 cp .env.example .env
 npm run install:all
@@ -29,7 +29,7 @@ npm run build
 
 Add a test for what you change. A bug fix needs one that fails without the fix. Anything that reads or writes records needs one showing that people outside the family are refused. [backend/TESTING.md](backend/TESTING.md) explains the tests that use a database.
 
-If you change what users see or how the app is run, change the [documentation](https://github.com/dodgerbluee/trajectory-docs) too.
+If you change what users see or how the app is run, change the [documentation](https://github.com/trajectoryapp/trajectory-docs) too.
 
 ## Commits and pull requests
 
@@ -44,9 +44,9 @@ Keep each pull request to one change. Include a screenshot if it changes the int
 
 ## Releases
 
-Merging to `main` builds `dev` and `dev-YYYYMMDD-SHA`, which are for testing. Numbered releases are cut by hand, with the Release workflow, which picks the version from the commit messages. Until 1.0, `feat` and breaking changes (`feat!` or `BREAKING CHANGE:`) make a minor release, and every other type except `chore` a patch. Notes are on the [releases page](https://github.com/dodgerbluee/trajectory/releases).
+Merging to `main` builds `dev` and `dev-YYYYMMDD-SHA`, which are for testing. Numbered releases are cut by hand, with the Release workflow, which picks the version from the commit messages. Until 1.0, `feat` and breaking changes (`feat!` or `BREAKING CHANGE:`) make a minor release, and every other type except `chore` a patch. Notes are on the [releases page](https://github.com/trajectoryapp/trajectory/releases).
 
-Image tags have no `v`: release 0.2.0 is `0.2.0` and `0.2`. `latest` moves by hand too, with the Promote to Latest workflow.
+Image tags have no `v`: release 0.2.2 is `0.2.2` and `0.2`. `latest` moves by hand too, with the Promote to Latest workflow.
 
 ## Licence
 
