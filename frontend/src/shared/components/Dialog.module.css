@@ -34,6 +34,8 @@
 }
 
 .body {
+  /* Holds the hidden inputs of Radix switches, which would make the whole window scroll */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-md);
@@ -93,6 +95,14 @@
 .close:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.text {
+  display: flow-root;
+}
+
+.text > * + p {
+  margin-top: var(--spacing-md);
 }
 
 /* The controls inside are switched off through it */

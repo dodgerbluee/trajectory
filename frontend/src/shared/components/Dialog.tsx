@@ -28,11 +28,19 @@ export interface DialogProps {
 
 const FIELDS = 'input:not([hidden], [type="hidden"]), select, textarea, [data-first-field] button';
 
-/** What opened the window. A menu is gone by then, so what opened the menu. */
-function findOpener(): HTMLElement | null {
+/** Where each open window gives the focus back to. */
+const openersOf = new WeakMap<Element, HTMLElement[]>();
+
+/**
+ * What opened the window, best first. A menu is gone by then, so what opened the menu. When
+ * this window takes the place of another one, what opened that.
+ */
+function findOpeners(): HTMLElement[] {
   const active = document.activeElement as HTMLElement | null;
   const trigger = active?.closest('[role="menu"]')?.getAttribute('aria-labelledby');
-  return trigger ? document.getElementById(trigger) : active;
+  const opener = trigger ? document.getElementById(trigger) : active;
+  const around = opener?.closest('[role="dialog"]');
+  return [...(opener ? [opener] : []), ...((around && openersOf.get(around)) ?? [])];
 }
 
 /** A window over the page. Render it only while it should be open. */
@@ -48,7 +56,7 @@ function Dialog({
   size = 'compact',
   ...rest
 }: DialogProps) {
-  const [opener] = useState(findOpener);
+  const [openers] = useState(findOpeners);
   const [asking, setAsking] = useState(false);
   const discarded = useRef(false);
 
@@ -66,6 +74,7 @@ function Dialog({
         {...(description ? {} : { 'aria-describedby': undefined })}
         className={styles.root}
         onOpenAutoFocus={(e) => {
+          openersOf.set(e.currentTarget as HTMLElement, openers);
           const first = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`.${styles.body} :is(${FIELDS})`);
           if (!first) return;
           e.preventDefault();
@@ -73,12 +82,12 @@ function Dialog({
         }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();
-          if (opener?.isConnected) opener.focus({ preventScroll: true });
+          openers.find((opener) => opener.isConnected)?.focus({ preventScroll: true });
         }}
         {...rest}
       >
         <div className={styles.head}>
-          <RadixDialog.Title className={styles.title}>{title}</RadixDialog.Title>
+          <RadixDialog.Title as="h2" className={styles.title}>{title}</RadixDialog.Title>
           {description && <RadixDialog.Description className={styles.description}>{description}</RadixDialog.Description>}
         </div>
         {children && <div className={styles.body}>{children}</div>}

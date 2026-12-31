@@ -21,8 +21,8 @@
 }
 
 /* 44px touch targets on phones */
-@media (max-width: 767px) {
-  .root {
+@media (max-width: 767.98px) {
+  .root.root {
     min-height: 44px;
   }
 }

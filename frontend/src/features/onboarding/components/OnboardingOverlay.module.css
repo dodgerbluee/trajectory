@@ -58,7 +58,8 @@
 }
 
 .logo {
-  height: 4rem;
+  display: flex;
+  justify-content: center;
   margin-bottom: var(--spacing-lg);
 }
 

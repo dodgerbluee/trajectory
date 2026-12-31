@@ -72,3 +72,11 @@
   border: 1px dashed var(--color-text-secondary);
   border-radius: 50%;
 }
+
+.invite {
+  flex-wrap: wrap;
+}
+
+.invite > :nth-child(2) {
+  flex-basis: 200px;
+}

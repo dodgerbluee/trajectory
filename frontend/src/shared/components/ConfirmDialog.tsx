@@ -3,6 +3,7 @@ import { problemText } from '@lib/problems';
 import Button from './Button';
 import Dialog from './Dialog';
 import FormField from './FormField';
+import styles from './Dialog.module.css';
 
 interface ConfirmDialogProps {
   /** Asks about the named thing: "Delete Rosemary?" */
@@ -75,7 +76,7 @@ function ConfirmDialog({
         </>
       )}
     >
-      <div>{children}</div>
+      <div className={styles.text}>{children}</div>
       {phrase !== undefined && (
         <FormField
           id="confirm-phrase"
