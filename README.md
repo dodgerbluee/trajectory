@@ -22,9 +22,17 @@ Trajectory keeps your family's medical records on your own server. You log docto
 
 ## Screenshots
 
-| Trends | Illness | Phone |
-|---|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/trends-dark.png"><img alt="Growth charts" src="docs/images/trends.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/illness-dark.png"><img alt="Calendar of sick days" src="docs/images/illness.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/mobile-dark.png"><img alt="Home page on a phone" src="docs/images/mobile.png"></picture> |
+**Growth charts**
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/trends-dark.png"><img alt="Growth charts" src="docs/images/trends.png"></picture>
+
+**Sick days**
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/illness-dark.png"><img alt="Calendar of sick days" src="docs/images/illness.png"></picture>
+
+**On a phone**
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/mobile-dark.png"><img alt="Home page on a phone" src="docs/images/mobile.png" width="320"></picture>
 
 ## Quick start
 
