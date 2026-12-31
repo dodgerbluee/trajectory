@@ -8,6 +8,7 @@ import SettingRow from '@shared/components/SettingRow';
 import { useNotify, type Notify } from '@shared/hooks';
 import { ApiClientError, errorMessage, hasStatus } from '@lib/api';
 import { formatDate } from '@lib/date-utils';
+import { PASSWORD_HINT, passwordProblem } from '@lib/validation';
 import ui from '@shared/styles/ui.module.css';
 
 function AccountTab() {
@@ -108,8 +109,6 @@ function UsernameDialog({ notify, onClose }: EditDialogProps) {
   );
 }
 
-const STRONG = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^a-zA-Z0-9]/];
-
 function PasswordDialog({ notify, onClose }: EditDialogProps) {
   const { updatePassword } = useAuth();
   const [current, setCurrent] = useState('');
@@ -121,10 +120,8 @@ function PasswordDialog({ notify, onClose }: EditDialogProps) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!current) return setErrors({ current: 'Enter your current password' });
-    if (next.length < 8) return setErrors({ next: 'Use at least 8 characters' });
-    if (!STRONG.every((r) => r.test(next))) {
-      return setErrors({ next: 'Use an uppercase and a lowercase letter, a number and a symbol' });
-    }
+    const problem = passwordProblem(next);
+    if (problem) return setErrors({ next: problem });
     if (next !== repeat) return setErrors({ repeat: 'The passwords do not match' });
     setErrors({});
     setSaving(true);
@@ -163,7 +160,7 @@ function PasswordDialog({ notify, onClose }: EditDialogProps) {
           value={next}
           onChange={(e) => setNext(e.target.value)}
           error={errors.next}
-          hint="At least 8 characters with uppercase, lowercase, a number and a symbol"
+          hint={PASSWORD_HINT}
           autoComplete="new-password"
           disabled={saving}
         />
