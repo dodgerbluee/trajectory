@@ -13,12 +13,12 @@ import { query } from '../db/connection.js';
 import { ConflictError } from '../middleware/error-handler.js';
 import {
   validateRequired,
-  validateDate,
   validateEnum,
 } from '../middleware/validation.js';
 import { authenticate, type AuthRequest } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error-handler.js';
 import { createResponse } from '../types/api.js';
+import { validateBirthDate } from '../features/shared/service/records.js';
 import { createSelfRecordForUser } from '../features/families/service/family-access.js';
 
 export const meRouter = express.Router();
@@ -42,7 +42,7 @@ meRouter.post(
     const userId = req.userId!;
 
     const name = validateRequired(req.body?.name, 'name');
-    const date_of_birth = validateDate(req.body?.date_of_birth, 'date_of_birth');
+    const date_of_birth = validateBirthDate(req.body?.date_of_birth);
     const gender = validateEnum(req.body?.gender, 'gender', GENDER_VALUES);
 
     const personId = await createSelfRecordForUser(userId, {

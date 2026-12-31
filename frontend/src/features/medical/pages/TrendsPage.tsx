@@ -66,6 +66,7 @@ function TrendsPage() {
     return (
       <div className={ui.page}>
         <PageHeader
+          tabTitle="Trends"
           title="Everyone’s growth"
           subtitle={`Lined up by age${compared.length < people.length && people.some((p) => !isGrowing(p)) ? ', up to 20' : ''}. Pick a name under a chart to hide or show that person. The shaded band is the middle half of kids.`}
         />
@@ -86,6 +87,7 @@ function TrendsPage() {
   return (
     <div className={ui.page}>
       <PageHeader
+        tabTitle="Trends"
         title={size.length ? `${person.name} is ${size.join(' and ')}` : `${person.name}’s growth`}
         subtitle={
           points.length > 1

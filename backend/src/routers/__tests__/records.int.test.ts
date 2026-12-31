@@ -179,19 +179,6 @@ describe('illnesses', () => {
   });
 });
 
-describe('measurements and medical events', () => {
-  it('save and change', async () => {
-    const base = `/api/people/${scene.personId}`;
-    const measurement = await scene.owner.post(`${base}/measurements`, { measurement_date: '2024-01-01', weight_value: 30 }).expect(201);
-    expect(measurement.body.data.measurement_date).toBe('2024-01-01');
-    await scene.owner.put(`/api/measurements/${measurement.body.data.id}`, { height_value: 40 }).expect(200);
-    const event = await scene.owner
-      .post(`${base}/medical-events`, { event_type: 'illness', start_date: '2024-01-01', description: 'Fever' })
-      .expect(201);
-    await scene.owner.put(`/api/medical-events/${event.body.data.id}`, { description: 'Cold' }).expect(200);
-  });
-});
-
 describe('people', () => {
   it('can have their notes cleared, but not an avatar path set', async () => {
     const url = `/api/people/${scene.personId}`;
@@ -220,5 +207,32 @@ describe('dates', () => {
     expect(today()).toBe('2024-05-01');
     vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+});
+
+describe('dates before someone was born', () => {
+  const person = (id = '') => `/api/people${id && `/${id}`}`;
+
+  it('are refused for visits and illnesses, new or changed', async () => {
+    await post('/api/visits', { ...wellness, visit_date: '2010-05-01' }, 400);
+    await post('/api/illnesses', { start_date: '2010-05-01', illness_types: ['flu'] }, 400);
+    const { data } = await post('/api/visits', wellness);
+    const res = await scene.owner.put(`/api/visits/${data.id}`, { visit_date: '2010-05-01' }).expect(400);
+    expect(res.body.error.message).toMatch(/before they were born/);
+    await post('/api/visits', { ...wellness, visit_date: '2020-03-01' });
+  });
+
+  it('cannot come about by moving the birth date', async () => {
+    const id = String(scene.personId);
+    await post('/api/visits', wellness);
+    await scene.owner.put(person(id), { date_of_birth: '2024-06-01' }).expect(400);
+    await scene.owner.put(person(id), { date_of_birth: '2020-02-01' }).expect(200);
+  });
+
+  it('nobody is born in the future', async () => {
+    const baby = { name: 'Baby', gender: 'male', date_of_birth: '2099-01-01' };
+    await scene.owner.post(person(), baby).expect(400);
+    await scene.viewer.post('/api/me/self-record', baby).expect(400);
+    await scene.owner.post(person(), { ...baby, date_of_birth: today() }).expect(201);
   });
 });

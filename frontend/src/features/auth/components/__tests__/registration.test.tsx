@@ -72,6 +72,28 @@ describe('when registration is open', () => {
     expect(await screen.findByRole('link', { name: 'Create an account' })).toBeInTheDocument();
   });
 
+  it('a new server opens on setup, not on signing in', async () => {
+    fakeServer({
+      'GET /api/auth/oauth/providers': providers,
+      'GET /api/auth/registration-code-required': status(true, true),
+      'POST /api/auth/generate-registration-code': () => ok({ message: 'See the log' }),
+    });
+    open('/login');
+    expect(await screen.findByRole('heading', { name: 'Set up Trajectory' })).toBeInTheDocument();
+    expect(document.title).toBe('Set up Trajectory - Trajectory');
+  });
+
+  it('a new server that only takes single sign-on stays on signing in', async () => {
+    const calls = fakeServer({
+      'GET /api/auth/oauth/providers': () => ok({ providers: [{ name: 'sso', displayName: 'Home login' }], allowLocalLogin: false }),
+      'GET /api/auth/registration-code-required': status(true, true),
+    });
+    open('/login');
+    expect(await screen.findByRole('button', { name: 'Continue with Home login' })).toBeInTheDocument();
+    expect(calls).toHaveLength(2);
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+  });
+
   it('the first account needs the code from the server log', async () => {
     fakeServer({
       'GET /api/auth/registration-code-required': status(true, true),

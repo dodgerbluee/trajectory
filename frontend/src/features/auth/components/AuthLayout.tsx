@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import LogoMark from '@shared/components/LogoMark';
+import { usePageTitle } from '@shared/hooks/usePageTitle';
 import styles from './AuthLayout.module.css';
 
 interface AuthLayoutProps {
@@ -10,6 +11,7 @@ interface AuthLayoutProps {
 
 /** Every page you see before signing in: the brand on the left, one task on the right. */
 function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
+  usePageTitle(title);
   return (
     <div className={styles.root}>
       <div className={styles.brand}>

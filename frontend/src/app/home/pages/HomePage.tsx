@@ -72,6 +72,7 @@ function HomePage() {
   return (
     <div className={ui.page}>
       <PageHeader
+        tabTitle="Home"
         title={familyHeadline(people, illnesses)}
         subtitle={`${today}.${temperature}`}
         actions={

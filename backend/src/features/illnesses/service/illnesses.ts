@@ -14,6 +14,7 @@ import {
   validateOptionalString,
   validatePositiveInteger,
 } from '../../../middleware/validation.js';
+import { requireBorn } from '../../shared/service/records.js';
 import { illnessRowToIllness, type Illness, type IllnessRow, type IllnessType } from '../../../types/database.js';
 
 type IllnessFields = Omit<Illness, 'id' | 'person_id' | 'created_at' | 'updated_at'>;
@@ -99,6 +100,7 @@ export async function saveIllness(
   const { illness_types: types, ...columns } = fields;
   const merged = { ...existing, ...fields };
   validateDateRange(merged.start_date!, merged.end_date);
+  await requireBorn(db, personId, fields.start_date, 'start_date');
   if (columns.visit_id) {
     const visit = await db.query('SELECT 1 FROM visits WHERE id = $1 AND person_id = $2', [columns.visit_id, personId]);
     if (visit.rows.length === 0) throw new NotFoundError('Visit');

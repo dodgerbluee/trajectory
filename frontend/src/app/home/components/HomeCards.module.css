@@ -51,6 +51,8 @@
   align-items: center;
   gap: var(--spacing-sm);
   font-weight: var(--font-weight-semibold);
+  /* A long name takes a second line before it pushes the other columns out */
+  white-space: normal;
   color: var(--color-text-primary);
   text-decoration: none;
 }

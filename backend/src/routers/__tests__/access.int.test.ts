@@ -78,19 +78,9 @@ const ADMIN = [
   'GET /api/admin/logs',
 ];
 
-/** Mounted without a person, these have no person to act on and answer 400. */
-const NO_PERSON = [
-  'GET /api/measurements',
-  'POST /api/measurements',
-  'GET /api/medical-events',
-  'POST /api/medical-events',
-];
-
 const DAY = '2024-05-01';
 const visit = { visit_date: DAY, visit_type: 'wellness', notes: 'x' };
 const illness = { start_date: DAY, illness_types: ['flu'], notes: 'x' };
-const measurement = { measurement_date: DAY, weight_value: 30 };
-const event = { event_type: 'illness', start_date: DAY, description: 'x' };
 
 /** Family records: strangers get 404 or 403, read-only members can look but not touch. */
 const FAMILY: Record<string, object | undefined> = {
@@ -104,27 +94,12 @@ const FAMILY: Record<string, object | undefined> = {
   'DELETE /api/families/:familyId/invites/:inviteId': undefined,
   'POST /api/people': { family_id: ':familyId', name: 'x', date_of_birth: DAY, gender: 'male' },
   'GET /api/people/:personId': undefined,
+  'GET /api/people/:personId/history': undefined,
   'PUT /api/people/:personId': { name: 'x' },
   'DELETE /api/people/:personId': undefined,
   'POST /api/people/:personId/avatar': {},
   'DELETE /api/people/:personId/avatar': undefined,
   'GET /api/avatars/:filename': undefined,
-  'GET /api/people/:personId/measurements': undefined,
-  'POST /api/people/:personId/measurements': measurement,
-  'GET /api/people/:personId/measurements/:measurementId': undefined,
-  'PUT /api/people/:personId/measurements/:measurementId': measurement,
-  'DELETE /api/people/:personId/measurements/:measurementId': undefined,
-  'GET /api/measurements/:measurementId': undefined,
-  'PUT /api/measurements/:measurementId': measurement,
-  'DELETE /api/measurements/:measurementId': undefined,
-  'GET /api/people/:personId/medical-events': undefined,
-  'POST /api/people/:personId/medical-events': event,
-  'GET /api/people/:personId/medical-events/:eventId': undefined,
-  'PUT /api/people/:personId/medical-events/:eventId': event,
-  'DELETE /api/people/:personId/medical-events/:eventId': undefined,
-  'GET /api/medical-events/:eventId': undefined,
-  'PUT /api/medical-events/:eventId': event,
-  'DELETE /api/medical-events/:eventId': undefined,
   'POST /api/visits': { person_id: ':personId', ...visit },
   'GET /api/visits/:visitId': undefined,
   'GET /api/visits/:visitId/history': undefined,
@@ -139,8 +114,6 @@ const FAMILY: Record<string, object | undefined> = {
   'POST /api/people/:personId/attachments': {},
   'GET /api/visits/:visitId/attachments': undefined,
   'POST /api/visits/:visitId/attachments': {},
-  'GET /api/measurements/:measurementId/attachments': undefined,
-  'POST /api/measurements/:measurementId/attachments': {},
   'GET /api/attachments/:attachmentId': undefined,
   'PUT /api/attachments/:attachmentId': { original_filename: 'x' },
   'DELETE /api/attachments/:attachmentId': undefined,
@@ -174,8 +147,6 @@ beforeAll(async () => {
     filename: 'avatar-1.png',
     visitId: await insert("INSERT INTO visits (person_id, visit_date, visit_type) VALUES ($1, $2, 'wellness')", [personId, DAY]),
     illnessId: await insert('INSERT INTO illnesses (person_id, start_date) VALUES ($1, $2)', [personId, DAY]),
-    measurementId: await insert('INSERT INTO measurements (person_id, measurement_date, weight_value) VALUES ($1, $2, 30)', [personId, DAY]),
-    eventId: await insert("INSERT INTO medical_events (person_id, event_type, start_date, description) VALUES ($1, 'illness', $2, 'x')", [personId, DAY]),
     inviteId: await insert("INSERT INTO family_invites (family_id, created_by, role, token_hash, expires_at) VALUES ($1, $2, 'parent', 'x', NOW() + INTERVAL '1 day')", [familyId, owner.id]),
   });
   ids.attachmentId = await insert(
@@ -187,10 +158,10 @@ beforeAll(async () => {
 
 describe('every API route', () => {
   it('has a decided audience', () => {
-    const known = new Set([...PUBLIC, ...OWN, ...ADMIN, ...NO_PERSON, ...Object.keys(FAMILY)].map(shape));
+    const known = new Set([...PUBLIC, ...OWN, ...ADMIN, ...Object.keys(FAMILY)].map(shape));
     const undecided = routes.filter((route) => !known.has(shape(route)) && !route.includes('/api/admin/oauth-providers'));
     expect(undecided).toEqual([]);
-    expect(routes.length).toBeGreaterThan(60);
+    expect(routes.length).toBeGreaterThan(50);
   });
 
   it('turns away visitors who are not signed in', async () => {
@@ -228,7 +199,7 @@ describe('family records', () => {
     expect(res.status).toBe(403);
   });
 
-  it.each(Object.keys(FAMILY).filter((route) => /^GET .*(people|visits|illnesses|measurements|medical-events)/.test(route)))(
+  it.each(Object.keys(FAMILY).filter((route) => /^GET .*(people|visits|illnesses)/.test(route)))(
     'read-only members can use %s',
     async (route) => {
       expect((await call(scene.viewer, route)).status).toBe(200);

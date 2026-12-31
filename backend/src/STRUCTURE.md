@@ -40,6 +40,7 @@ Admin routes use `requireInstanceAdmin`. Being an administrator doesn't give acc
 - Put `.js` at the end of relative imports, even though the files are `.ts`.
 - Pass values to SQL as parameters (`$1`), never inside the string. Use `transaction` when several writes belong together.
 - Read, store and delete uploads through `features/files/service/files.ts`.
-- Changes to a visit or an illness go into `audit_events` through `features/shared/service/audit.ts` and `field-diff.ts`.
+- Only the owner of a family may move someone out of it.
+- Changes to a visit or an illness, and moves between families, go into `audit_events` through `features/shared/service/audit.ts` and `field-diff.ts`.
 - An update to a visit or an illness can send the `updated_at` it loaded. If someone else has saved since, the answer is 409, so two people can't overwrite each other.
 - Don't log request bodies, query strings or medical data.

@@ -208,11 +208,6 @@ export function createAuthRouter(): express.Router {
       const user = result.rows[0];
       const accepted = await acceptsPassword(user, password);
 
-      await query('INSERT INTO login_attempts (email, ip_address, success) VALUES ($1, $2, $3)', [
-        username.slice(0, 255),
-        req.ip,
-        accepted,
-      ]);
       if (!accepted) throw new UnauthorizedError(BAD_LOGIN);
 
       await query(

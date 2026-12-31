@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { LuPlus, LuX } from 'react-icons/lu';
 import Button from '@shared/components/Button';
 import Checkbox from '@shared/components/Checkbox';
@@ -266,28 +267,69 @@ const COMMON_VACCINES = [
   'Tdap',
   'Hib',
   'IPV',
-  'PCV13',
+  'Pneumococcal',
   'Rotavirus',
+  'RSV',
   'MMR',
   'Varicella',
   'Hepatitis A',
   'Hepatitis B',
+  'HPV',
   'Influenza',
   'COVID-19',
   'Meningococcal',
+  'Meningococcal B',
+  'Shingles',
 ];
 
 export function VaccinesSection({ draft, set, disabled }: SectionProps) {
   const given = draft.vaccines_administered ?? [];
-  const names = [...COMMON_VACCINES, ...given.filter((v) => !COMMON_VACCINES.includes(v))];
+  const [other, setOther] = useState('');
+  // Ones added by hand stay in view when unticked, until the form closes
+  const [added, setAdded] = useState(() => given.filter((v) => !COMMON_VACCINES.includes(v)));
+  const names = [...COMMON_VACCINES, ...added];
+
+  const add = () => {
+    const typed = other.trim().replace(/\s+/g, ' ');
+    if (!typed) return;
+    const name = names.find((n) => n.toLowerCase() === typed.toLowerCase()) ?? typed;
+    if (!names.includes(name)) setAdded([...added, name]);
+    if (!given.includes(name)) set({ vaccines_administered: [...given, name] });
+    setOther('');
+  };
+
   return (
-    <ChipSelect
-      label="Vaccines"
-      options={names.map((name) => ({ value: name, label: name }))}
-      value={given}
-      onChange={(vaccines_administered) => set({ vaccines_administered })}
-      disabled={disabled}
-    />
+    <>
+      <ChipSelect
+        label="Vaccines"
+        options={names.map((name) => ({ value: name, label: name }))}
+        value={given}
+        onChange={(vaccines_administered) => set({ vaccines_administered })}
+        disabled={disabled}
+      />
+      <div className={styles.other}>
+        <FormField
+          label="Another vaccine"
+          type="text"
+          placeholder="Typhoid, or HPV 2nd dose"
+          maxLength={100}
+          value={other}
+          onChange={(e) => setOther(e.target.value)}
+          // Typed but not added is easy to miss, so leaving the field adds it
+          onBlur={add}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            add();
+          }}
+          disabled={disabled}
+        />
+        <Button type="button" variant="secondary" onClick={add} disabled={disabled || !other.trim()}>
+          <LuPlus aria-hidden="true" />
+          Add
+        </Button>
+      </div>
+    </>
   );
 }
 
