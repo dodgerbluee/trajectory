@@ -119,8 +119,8 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          # No tag yet: it gets its version number once it has installed and run.
+          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -136,6 +136,22 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
+
+      - name: Try the image on an empty database
+        env:
+          REF: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+        run: |
+          docker pull "$REF"
+          docker tag "$REF" ghcr.io/trajectoryapp/trajectory:tested
+          .github/scripts/install-test.sh tested
+      - name: Name the tested image
+        env:
+          REF: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          args=()
+          while read -r tag; do args+=(--tag "$tag"); done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "$REF"
 
       # Reports to the Security tab and never blocks. Only flaws with a fix are listed.
       - id: scan
