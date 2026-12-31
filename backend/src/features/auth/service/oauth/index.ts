@@ -182,7 +182,13 @@ export async function reloadOAuthProviders(): Promise<void> {
   await initializeOAuthProviders();
 }
 
-/** Password sign-in can only be turned off while there is an SSO provider to sign in with. */
+/** What the server's settings say about password sign-in. */
+export const isPasswordSignInOn = (): boolean => parseBool(process.env.OAUTH_ALLOW_LOCAL_LOGIN, true);
+
+/**
+ * Password sign-in can only be turned off while there is an SSO provider to sign in with, and never
+ * for administrators: someone has to be able to repair a provider that stopped working.
+ */
 export function isLocalLoginAllowed(): boolean {
-  return providers.size === 0 || parseBool(process.env.OAUTH_ALLOW_LOCAL_LOGIN, true);
+  return providers.size === 0 || isPasswordSignInOn();
 }

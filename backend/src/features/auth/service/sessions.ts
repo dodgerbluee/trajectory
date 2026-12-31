@@ -5,6 +5,7 @@
 
 import type { Request } from 'express';
 import { query, type Queryable } from '../../../db/connection.js';
+import { UnauthorizedError } from '../../../middleware/error-handler.js';
 import { generateAccessToken, generateRefreshToken, hashToken } from './auth.js';
 
 const LIFETIME = "INTERVAL '7 days'";
@@ -14,18 +15,38 @@ export interface Tokens {
   refreshToken: string;
 }
 
+/** What someone signed in with. */
+export type SignInProof = { passwordHash: string } | { issuer: string; subject: string };
+
+/**
+ * Refused when the account was disabled, or got another password or SSO login, since `proof` was
+ * checked. Locking the account makes it wait for such a change, which then ends all sessions or none.
+ */
 export async function createSession(
   user: { id: number; email: string | null },
-  req: Request
+  req: Request,
+  proof: SignInProof
 ): Promise<Tokens> {
   const email = user.email ?? '';
   const refreshToken = generateRefreshToken(user.id, email);
   await query('DELETE FROM user_sessions WHERE user_id = $1 AND expires_at <= NOW()', [user.id]);
   const session = await query<{ id: number }>(
-    `INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent, ip_address)
-     VALUES ($1, $2, NOW() + ${LIFETIME}, $3, $4) RETURNING id`,
-    [user.id, hashToken(refreshToken), req.get('user-agent') ?? null, req.ip]
+    `WITH owner AS (
+       SELECT id FROM users WHERE id = $1 AND NOT disabled
+         AND ${'passwordHash' in proof ? 'password_hash = $5' : 'oauth_issuer = $5 AND oauth_provider_id = $6'}
+       FOR SHARE
+     )
+     INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent, ip_address)
+     SELECT id, $2, NOW() + ${LIFETIME}, $3, $4 FROM owner RETURNING id`,
+    [
+      user.id,
+      hashToken(refreshToken),
+      req.get('user-agent') ?? null,
+      req.ip,
+      ...('passwordHash' in proof ? [proof.passwordHash] : [proof.issuer, proof.subject]),
+    ]
   );
+  if (session.rows.length === 0) throw new UnauthorizedError('This account changed while you signed in. Please try again.');
   return { accessToken: generateAccessToken(user.id, email, session.rows[0].id), refreshToken };
 }
 
@@ -72,8 +93,9 @@ export async function endSession(refreshToken: string): Promise<void> {
   await query('DELETE FROM user_sessions WHERE token_hash = $1', [hashToken(refreshToken)]);
 }
 
-/** End a user's sessions, optionally keeping the one that a refresh token or an id belongs to. */
+/** End a user's sessions and any connecting of SSO under way, optionally keeping the session that a refresh token or an id belongs to. */
 export async function endUserSessions(db: Queryable, userId: number, except?: string | number): Promise<void> {
+  await db.query('DELETE FROM oauth_states WHERE link_user_id = $1', [userId]);
   await db.query('DELETE FROM user_sessions WHERE user_id = $1 AND token_hash <> $2 AND id <> $3', [
     userId,
     typeof except === 'string' ? hashToken(except) : '',

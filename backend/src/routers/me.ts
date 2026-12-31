@@ -11,8 +11,8 @@ import type { Response } from 'express';
 import { pool, query, transaction } from '../db/connection.js';
 import { deleteAccount, deleteStoredFiles, planDeletion } from '../features/auth/service/accounts.js';
 import { deleteFiles, receiveFile } from '../features/files/service/files.js';
-import { createAuthLimiters } from '../middleware/rate-limit.js';
-import { requireCurrentPassword } from './auth.js';
+import { forgetConfirmation, requireOwner } from '../features/auth/service/reauth.js';
+import { createPasswordLimiter } from '../middleware/rate-limit.js';
 import { ConflictError, ForbiddenError } from '../middleware/error-handler.js';
 import {
   validateRequired,
@@ -135,16 +135,17 @@ meRouter.get(
   })
 );
 
-/** DELETE /api/me: { currentPassword }, which only accounts without a password leave out. */
+/**
+ * DELETE /api/me: { currentPassword }. Accounts without a password leave it out, and sign in at the
+ * provider again first, with POST /api/auth/oauth/confirm.
+ */
 meRouter.delete(
   '/',
-  createAuthLimiters(),
+  createPasswordLimiter(),
   asyncHandler(async (req: AuthRequest, res: Response) => {
-    const user = await query<{ has_password: boolean }>('SELECT password_hash IS NOT NULL AS has_password FROM users WHERE id = $1', [
-      req.userId,
-    ]);
-    if (user.rows[0]?.has_password) await requireCurrentPassword(req);
+    await requireOwner(req);
     await deleteStoredFiles(await transaction((db) => deleteAccount(db, req.userId!)));
+    forgetConfirmation(res);
     res.status(204).send();
   })
 );

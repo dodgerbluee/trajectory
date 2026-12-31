@@ -46,5 +46,7 @@ Admin routes use `requireInstanceAdmin`. Being an administrator doesn't give acc
 - Changes to a visit or an illness, and moves between families, go into `audit_events` through `features/shared/service/audit.ts` and `field-diff.ts`.
 - An update to a visit or an illness can send the `updated_at` it loaded. If someone else has saved since, the answer is 409, so two people can't overwrite each other.
 - Anything that takes access away, such as a new password or disabling an account, ends that person's sessions in the same transaction.
+- Ask for proof before anything that could take an account over: `requireCurrentPassword`, or `requireOwner` for accounts that may have no password.
+- Start a session with `createSession`, and give it what the sign-in was checked against.
 - Single sign-on accounts are matched on the provider's address and its user id, never on email.
 - Don't log request bodies, query strings or medical data.

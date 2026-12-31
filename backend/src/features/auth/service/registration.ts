@@ -9,6 +9,7 @@
 
 import crypto from 'crypto';
 import { pool, query, type Queryable } from '../../../db/connection.js';
+import { INVITE_WORKS } from '../../families/service/membership.js';
 import { getInstanceSetting, setInstanceSetting } from '../../shared/service/instance-settings.js';
 import { hashToken } from './auth.js';
 
@@ -60,7 +61,7 @@ export async function setRegistrationOpen(open: boolean): Promise<void> {
 export async function isUsableInvite(token: unknown): Promise<boolean> {
   if (typeof token !== 'string' || !token.trim()) return false;
   const result = await query(
-    'SELECT 1 FROM family_invites WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()',
+    `SELECT 1 FROM family_invites i WHERE i.token_hash = $1 AND ${INVITE_WORKS}`,
     [hashToken(token.trim())]
   );
   return result.rows.length > 0;

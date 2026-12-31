@@ -4,12 +4,15 @@
  *
  * For the strict one, failed attempts are counted per address and account, so one person's typos do
  * not lock out everyone behind the same router or proxy. A higher limit per
- * address catches someone trying many accounts.
+ * address catches someone trying many accounts. Someone who is signed in is counted by account.
  */
 
 import rateLimit, { type Options } from 'express-rate-limit';
 import type { Request } from 'express';
+import { WRONG_PASSWORD } from '../features/auth/service/reauth.js';
+import type { AuthRequest } from './auth.js';
 import { AppError } from './error-handler.js';
+import { addressKey, BoundedStore, shortKey } from './rate-limit-store.js';
 
 const WINDOW_MINUTES = 15;
 
@@ -19,6 +22,8 @@ function limiter(options: Partial<Options>) {
     standardHeaders: true,
     legacyHeaders: false,
     skipSuccessfulRequests: true,
+    keyGenerator: (req) => addressKey(req.ip),
+    store: new BoundedStore(),
     handler: (_req, _res, next) => {
       next(new AppError(429, `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.`));
     },
@@ -31,6 +36,8 @@ export function createRequestLimiter() {
   return rateLimit({
     windowMs: 60 * 1000,
     max: 1000,
+    keyGenerator: (req) => addressKey(req.ip),
+    store: new BoundedStore(),
     standardHeaders: true,
     legacyHeaders: false,
     handler: (_req, _res, next) => {
@@ -52,6 +59,15 @@ function route(req: Request): string {
 export function createAuthLimiters() {
   return [
     limiter({ max: 50 }),
-    limiter({ max: 5, keyGenerator: (req) => `${req.ip}|${route(req)}|${account(req)}` }),
+    limiter({ max: 5, keyGenerator: (req) => shortKey(addressKey(req.ip), route(req), account(req)) }),
   ];
+}
+
+/** For routes that ask someone who is signed in for their password. Only wrong ones count, from any address. */
+export function createPasswordLimiter() {
+  return limiter({
+    max: 5,
+    keyGenerator: (req: AuthRequest) => String(req.userId),
+    requestWasSuccessful: (req) => req.res?.locals[WRONG_PASSWORD] !== true,
+  });
 }

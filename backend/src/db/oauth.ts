@@ -13,7 +13,9 @@ export interface OAuthStateRow {
   redirect_uri: string | null;
   provider_name: string | null;
   link_user_id: number | null;
-  created_at: Date;
+  session_id: number | null;
+  confirms: boolean;
+  started_at: Date;
 }
 
 export interface StoredOAuthState {
@@ -23,6 +25,17 @@ export interface StoredOAuthState {
   providerName: string | null;
   /** The signed-in user who is connecting SSO, or null for a sign-in. */
   linkUserId: number | null;
+  sessionId: number | null;
+  /** They are not connecting SSO, but showing that the account is theirs. */
+  confirms: boolean;
+  startedAt: Date;
+}
+
+/** The signed-in user a trip to the provider is for. */
+export interface SsoErrand {
+  userId: number;
+  sessionId: number | null;
+  confirms: boolean;
 }
 
 const OAUTH_STATE_TTL_MINUTES = 10;
@@ -33,13 +46,13 @@ export async function createOAuthState(
   nonce: string,
   redirectUri: string,
   providerName: string,
-  linkUserId: number | null = null
+  errand: SsoErrand | null = null
 ): Promise<void> {
   await cleanExpiredOAuthStates();
   await query(
-    `INSERT INTO oauth_states (state, code_verifier, nonce, redirect_uri, provider_name, link_user_id)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [state, codeVerifier, nonce, redirectUri, providerName, linkUserId]
+    `INSERT INTO oauth_states (state, code_verifier, nonce, redirect_uri, provider_name, link_user_id, session_id, confirms)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [state, codeVerifier, nonce, redirectUri, providerName, errand?.userId ?? null, errand?.sessionId ?? null, errand?.confirms ?? false]
   );
 }
 
@@ -51,7 +64,8 @@ export async function consumeOAuthState(state: string): Promise<StoredOAuthState
   const result = await query<OAuthStateRow>(
     `DELETE FROM oauth_states
      WHERE state = $1 AND created_at > NOW() - INTERVAL '${OAUTH_STATE_TTL_MINUTES} minutes'
-     RETURNING state, code_verifier, nonce, redirect_uri, provider_name, link_user_id, created_at`,
+     RETURNING state, code_verifier, nonce, redirect_uri, provider_name, link_user_id, session_id, confirms,
+       clock_timestamp() - (NOW()::timestamp - created_at) AS started_at`,
     [state]
   );
   if (result.rows.length === 0) return null;
@@ -62,6 +76,9 @@ export async function consumeOAuthState(state: string): Promise<StoredOAuthState
     redirectUri: row.redirect_uri,
     providerName: row.provider_name,
     linkUserId: row.link_user_id,
+    sessionId: row.session_id,
+    confirms: row.confirms,
+    startedAt: row.started_at,
   };
 }
 
@@ -72,7 +89,7 @@ async function cleanExpiredOAuthStates(): Promise<void> {
 }
 
 const USER_COLUMNS = `id, email, username, password_hash, is_instance_admin,
-  disabled, oauth_provider, oauth_provider_id, onboarding_completed`;
+  disabled, oauth_provider, oauth_issuer, oauth_provider_id, onboarding_completed`;
 
 export interface OAuthUserRow {
   id: number;
@@ -82,6 +99,7 @@ export interface OAuthUserRow {
   is_instance_admin: boolean;
   disabled: boolean;
   oauth_provider: string | null;
+  oauth_issuer: string | null;
   oauth_provider_id: string | null;
   onboarding_completed: boolean;
 }
@@ -121,13 +139,19 @@ export async function getUserByUsernameForOAuth(username: string): Promise<OAuth
   return result.rows[0] ?? null;
 }
 
-export async function linkOAuthToUser(userId: number, { provider, issuer, subject }: OAuthIdentity): Promise<void> {
-  await query('UPDATE users SET oauth_provider = $1, oauth_issuer = $2, oauth_provider_id = $3 WHERE id = $4', [
-    provider,
-    issuer,
-    subject,
-    userId,
-  ]);
+/** False when the account was disabled, or got another password than the one that was checked. */
+export async function linkOAuthToUser(
+  db: Queryable,
+  userId: number,
+  { provider, issuer, subject }: OAuthIdentity,
+  passwordHash?: string
+): Promise<boolean> {
+  const linked = await db.query(
+    `UPDATE users SET oauth_provider = $1, oauth_issuer = $2, oauth_provider_id = $3
+     WHERE id = $4 AND NOT disabled AND ($5::text IS NULL OR password_hash = $5)`,
+    [provider, issuer, subject, userId, passwordHash ?? null]
+  );
+  return !!linked.rowCount;
 }
 
 export async function unlinkOAuth(userId: number): Promise<void> {

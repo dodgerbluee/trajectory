@@ -48,8 +48,10 @@ export const authApi = {
   getSession: () => request<{ expiresAt: string | null }>('/api/auth/session'),
 
   /** Gives the provider's page to go to. It comes back to Settings. */
-  connectSso: (provider: string, currentPassword?: string) =>
+  connectSso: (provider: string, currentPassword: string) =>
     request<{ url: string }>('/api/auth/oauth/connect', json('POST', { provider, currentPassword })),
+  /** For an account without a password: the provider's page to sign in on again. It comes back to Your data. */
+  confirmSso: () => request<{ url: string }>('/api/auth/oauth/confirm', json('POST', {})),
   disconnectSso: (currentPassword: string) =>
     request<void>('/api/auth/oauth/connection', json('DELETE', { currentPassword })),
 

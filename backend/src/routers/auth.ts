@@ -8,7 +8,6 @@ import type { Request, Response } from 'express';
 import { pool, query, transaction } from '../db/connection.js';
 import {
   hashPassword,
-  verifyPassword,
   verifyToken,
 } from '../features/auth/service/auth.js';
 import {
@@ -27,20 +26,21 @@ import {
   requireStrongPassword,
   requireUnused,
 } from '../features/auth/service/accounts.js';
-import { acceptsPassword } from '../features/auth/service/account-lock.js';
+import { checkPassword } from '../features/auth/service/account-lock.js';
+import { requireCurrentPassword } from '../features/auth/service/reauth.js';
 import { joinWithInvite } from '../features/families/service/membership.js';
 import { createSession, endSession, endUserSessions, rotateSession, sessionExpiry } from '../features/auth/service/sessions.js';
 import { getConfiguredProviders, isLocalLoginAllowed } from '../features/auth/service/oauth/index.js';
 import {
   asyncHandler,
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   UnauthorizedError,
-  ValidationError,
 } from '../middleware/error-handler.js';
 import { validateRequired, validateOptionalString } from '../middleware/validation.js';
-import { createAuthLimiters } from '../middleware/rate-limit.js';
+import { createAuthLimiters, createPasswordLimiter } from '../middleware/rate-limit.js';
 import { authenticate, type AuthRequest } from '../middleware/auth.js';
 import { createResponse } from '../types/api.js';
 
@@ -105,6 +105,7 @@ function registrationClosed(): ForbiddenError {
 export function createAuthRouter(): express.Router {
   const router = express.Router();
   const limitAttempts = createAuthLimiters();
+  const limitPasswords = createPasswordLimiter();
 
   /** GET /api/auth/registration-code-required: what the sign-in and sign-up pages should offer. */
   router.get(
@@ -184,7 +185,7 @@ export function createAuthRouter(): express.Router {
       clearSetupCode();
 
       const user = await getUser(userId);
-      const tokens = await createSession(user, req);
+      const tokens = await createSession(user, req, { passwordHash });
       res.status(201).json(createResponse({ user: formatUser(user), family, ...tokens }));
     })
   );
@@ -192,14 +193,12 @@ export function createAuthRouter(): express.Router {
   /**
    * POST /api/auth/login
    * Every failure gives the same answer, so it does not reveal which usernames exist.
+   * With password sign-in off it still works for administrators, so that a broken SSO provider can be repaired.
    */
   router.post(
     '/login',
     limitAttempts,
     asyncHandler(async (req: Request, res: Response) => {
-      if (!isLocalLoginAllowed()) {
-        throw new ForbiddenError('Password sign-in is turned off. Use single sign-on.');
-      }
       const username = validateRequired(req.body.username, 'username').toLowerCase();
       const password = validateRequired(req.body.password, 'password');
 
@@ -208,15 +207,14 @@ export function createAuthRouter(): express.Router {
         [username]
       );
       const user = result.rows[0];
-      const accepted = await acceptsPassword(user, password);
+      const { hash } = await checkPassword(user, password);
+      if (hash === null) throw new UnauthorizedError(BAD_LOGIN);
+      if (!user.is_instance_admin && !isLocalLoginAllowed()) {
+        throw new ForbiddenError('Only administrators can sign in with a password here. Use single sign-on.');
+      }
 
-      if (!accepted) throw new UnauthorizedError(BAD_LOGIN);
-
-      await query(
-        `UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login_at = NOW() WHERE id = $1`,
-        [user.id]
-      );
-      const tokens = await createSession(user, req);
+      const tokens = await createSession(user, req, { passwordHash: hash });
+      await query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
       res.json(createResponse({ user: formatUser(user), ...tokens }));
     })
   );
@@ -271,7 +269,7 @@ export function createAuthRouter(): express.Router {
   router.put(
     '/profile',
     authenticate,
-    limitAttempts,
+    limitPasswords,
     asyncHandler(async (req: AuthRequest, res: Response) => {
       const username = parseUsername(req.body.username);
       const displayName = parseDisplayName(req.body.displayName);
@@ -297,7 +295,7 @@ export function createAuthRouter(): express.Router {
   router.put(
     '/update-username',
     authenticate,
-    limitAttempts,
+    limitPasswords,
     asyncHandler(async (req: AuthRequest, res: Response) => {
       const newUsername = parseUsername(req.body.newUsername, 'newUsername');
       await requireCurrentPassword(req);
@@ -314,16 +312,21 @@ export function createAuthRouter(): express.Router {
   router.put(
     '/update-password',
     authenticate,
-    limitAttempts,
+    limitPasswords,
     asyncHandler(async (req: AuthRequest, res: Response) => {
       const newPassword = validateRequired(req.body.newPassword, 'newPassword');
       requireStrongPassword(newPassword, 'newPassword');
-      await requireCurrentPassword(req);
+      const checked = await requireCurrentPassword(req);
 
       const passwordHash = await hashPassword(newPassword);
       const keep = typeof req.body.refreshToken === 'string' ? req.body.refreshToken : undefined;
       await transaction(async (db) => {
-        await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, req.userId]);
+        const changed = await db.query('UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3', [
+          passwordHash,
+          req.userId,
+          checked,
+        ]);
+        if (!changed.rowCount) throw new ConflictError('Your password was changed somewhere else meanwhile.');
         await endUserSessions(db, req.userId!, keep);
       });
       res.json(createResponse({ message: 'Password updated successfully' }));
@@ -331,12 +334,4 @@ export function createAuthRouter(): express.Router {
   );
 
   return router;
-}
-
-export async function requireCurrentPassword(req: AuthRequest): Promise<void> {
-  const currentPassword = validateRequired(req.body.currentPassword, 'currentPassword');
-  const user = await getUser(req.userId!);
-  if (!(await verifyPassword(currentPassword, user.password_hash))) {
-    throw new ValidationError('Current password is incorrect', 'currentPassword');
-  }
 }

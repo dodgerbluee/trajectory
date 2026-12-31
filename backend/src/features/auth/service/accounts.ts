@@ -3,6 +3,7 @@
 import type { Queryable } from '../../../db/connection.js';
 import { BadRequestError, ConflictError, NotFoundError, ValidationError } from '../../../middleware/error-handler.js';
 import { attachmentFilesOf, deleteFiles } from '../../files/service/files.js';
+import { revokeInvitesBy } from '../../families/service/membership.js';
 import { deleteAuditHistory } from '../../shared/service/audit.js';
 import { validateEmail, validatePasswordStrength } from './auth.js';
 
@@ -162,6 +163,7 @@ export async function deleteAccount(db: Queryable, userId: number): Promise<Stor
 
   await db.query('DELETE FROM people WHERE id = ANY($1::int[])', [personIds]);
   await db.query('DELETE FROM families WHERE id = ANY($1::int[])', [familyIds]);
+  await revokeInvitesBy(db, userId);
   await db.query('DELETE FROM users WHERE id = $1', [userId]);
   return files;
 }

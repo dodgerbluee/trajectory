@@ -1,3 +1,5 @@
+import { createServer } from 'http';
+import type { AddressInfo } from 'net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../app.js';
@@ -56,6 +58,20 @@ const connect = async (user: TestUser, sub: string, body: object = { currentPass
 const signIn = async (claims: { sub: string; preferred_username?: string }) => {
   const res = await request(app).get('/api/auth/oauth/login?provider=home').expect(302);
   return comeBack(sso.approve(res.headers.location, claims), cookieOf(res));
+};
+/** The tokens the callback leaves for the page. */
+const tokensOf = (res: request.Response) => {
+  const read = (name: string) => new RegExp(`${name}=([^;]+)`).exec(String(res.headers['set-cookie']))![1];
+  return { accessToken: read('trajectory_access_token'), refreshToken: read('trajectory_refresh_token') };
+};
+/** A server that answers whatever a test asks for. */
+const serve = async (answer: (url: string) => [number, string]) => {
+  const server = createServer((req, res) => {
+    const [status, body] = answer(req.url!);
+    res.writeHead(status).end(body);
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  return { address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.close() };
 };
 const mine = async (user: TestUser) => (await user.get('/api/auth/me').expect(200)).body.data;
 
@@ -191,6 +207,53 @@ describe('testing a provider', () => {
     expect((await test({ issuerUrl: gone.issuer })).reason).toContain('ECONNREFUSED');
     await admin.post(`${PROVIDERS}/test`, { issuerUrl: 'file:///etc/passwd' }).expect(400);
   });
+
+  it('does not say it works when the client could not be checked', async () => {
+    const unchecked = await test({ clientId: 'anything', issuerUrl: sso.issuer });
+    expect(unchecked).toEqual({ works: null, reason: expect.stringContaining('Enter the client ID and secret') });
+
+    vi.stubEnv('JWT_SECRET', 'another-key');
+    const foreign = seal(CLIENT.secret);
+    vi.unstubAllEnvs();
+    await pool.query('UPDATE oauth_providers SET client_secret = $1', [foreign]);
+    const unreadable = await test({ id: providerId, clientId: CLIENT.id, issuerUrl: sso.issuer });
+    expect(unreadable).toEqual({ works: false, reason: expect.stringContaining('can’t be read') });
+  });
+
+  it.each([
+    [404, '{}', false],
+    [200, '{"access_token":"a"}', false],
+    [200, '<html>', false],
+    [400, '{"error":"invalid_request"}', null],
+    [400, '{"error":"invalid_grant"}', true],
+  ])('takes a sign-in address that answers %i %s as works: %s', async (status, answer, works) => {
+    const odd = await serve((url) =>
+      url === '/token'
+        ? [status, answer]
+        : [200, JSON.stringify({ issuer: 'x', authorization_endpoint: 'http://a.test/', token_endpoint: `${odd.address}/token` })]
+    );
+    const result = await test({ clientId: 'a', clientSecret: 'b', issuerUrl: odd.address });
+    odd.close();
+    expect(result.works).toBe(works);
+  });
+
+  it('never repeats what another kind of server answered', async () => {
+    const odd = await serve(() => [200, 'root:secret-line']);
+    const { works, reason } = await test({ issuerUrl: odd.address });
+    odd.close();
+    expect(works).toBe(false);
+    expect(reason).toBe('The address does not work: there are no OpenID Connect settings at this address');
+  });
+
+  it.each([{ clientId: 5 }, { id: 'abc' }, { clientSecret: {} }, { providerType: ['x'] }])('refuses %j', async (bad) => {
+    await admin.post(`${PROVIDERS}/test`, { providerType: 'generic_oidc', issuerUrl: sso.issuer, ...bad }).expect(400);
+  });
+
+  it('refuses values of the wrong type when saving', async () => {
+    await admin.post(PROVIDERS, { ...settings(), name: 'second', clientId: 5 }).expect(400);
+    await admin.put(`${PROVIDERS}/${providerId}`, { clientId: 5 }).expect(400);
+    await admin.put(`${PROVIDERS}/${providerId}`, { clientId: ' ' }).expect(400);
+  });
 });
 
 it('does not let an admin remove the only way they sign in', async () => {
@@ -198,4 +261,91 @@ it('does not let an admin remove the only way they sign in', async () => {
   await admin.put(`${PROVIDERS}/${providerId}`, { enabled: false }).expect(400);
   await admin.del(`${PROVIDERS}/${providerId}`).expect(400);
   await admin.put(`${PROVIDERS}/${providerId}`, { displayName: 'Home' }).expect(200);
+});
+
+describe('an account without a password', () => {
+  /** Signs in for real, because the proof belongs to one session. */
+  const newcomer = async (sub = 'greta-1') => {
+    const { accessToken, refreshToken } = tokensOf(await signIn({ sub, preferred_username: sub.replace(/-.*/, '') }));
+    const send = (method: 'post' | 'delete', url: string, cookie = '') => (body: object = {}) =>
+      request(app)[method](url).set('Authorization', `Bearer ${accessToken}`).set('Cookie', cookie).send(body);
+    return { accessToken, refreshToken, send };
+  };
+  const confirm = async (user: Awaited<ReturnType<typeof newcomer>>, claims: { sub: string; auth_time?: number }) => {
+    const res = await user.send('post', '/api/auth/oauth/confirm')().expect(200);
+    const back = await comeBack(sso.approve(res.body.data.url, claims), cookieOf(res));
+    const cookie = /trajectory_confirmed=[^;]+/.exec(String(back.headers['set-cookie']))?.[0] ?? '';
+    return { url: res.body.data.url as string, location: back.headers.location, cookie, raw: String(back.headers['set-cookie']) };
+  };
+  const remaining = async () => (await pool.query('SELECT 1 FROM users WHERE id <> $1', [admin.id])).rows.length;
+
+  it('is not deleted or connected elsewhere on an access token alone', async () => {
+    const user = await newcomer();
+    const refused = await user.send('delete', '/api/me')().expect(400);
+    expect(refused.body.error.field).toBe('confirmation');
+    await user.send('post', '/api/auth/oauth/connect')({ provider: 'home' }).expect(400);
+    expect(await remaining()).toBe(1);
+  });
+
+  it('is deleted after signing in again as the same person', async () => {
+    const user = await newcomer();
+    const proof = await confirm(user, { sub: 'greta-1', auth_time: Math.floor(Date.now() / 1000) });
+    expect(new URL(proof.url).searchParams.get('prompt')).toBe('login');
+    expect(proof.location).toMatch(/\/settings\/data\?sso=confirmed$/);
+    expect(proof.raw).toMatch(/trajectory_confirmed=.*HttpOnly.*SameSite=Strict/);
+    await user.send('delete', '/api/me')().expect(400);
+    await user.send('delete', '/api/me', proof.cookie)().expect(204);
+    expect(await remaining()).toBe(0);
+  });
+
+  it('can be connected to another login after that', async () => {
+    const user = await newcomer();
+    const { cookie } = await confirm(user, { sub: 'greta-1' });
+    const res = await user.send('post', '/api/auth/oauth/connect', cookie)({ provider: 'home' }).expect(200);
+    const back = await comeBack(sso.approve(res.body.data.url, { sub: 'greta-2' }), cookieOf(res));
+    expect(back.headers.location).toMatch(/sso=connected$/);
+  });
+
+  it('is not confirmed by someone else, by an old sign-in, or for another session', async () => {
+    const user = await newcomer();
+    expect((await confirm(user, { sub: 'mallory-1' })).cookie).toBe('');
+    const hourAgo = Math.floor(Date.now() / 1000) - 3600;
+    const old = await confirm(user, { sub: 'greta-1', auth_time: hourAgo });
+    expect([old.cookie, old.location]).toEqual(['', expect.stringMatching(/sso=failed$/)]);
+
+    const { cookie } = await confirm(user, { sub: 'greta-1' });
+    const elsewhere = await newcomer();
+    await elsewhere.send('delete', '/api/me', cookie)().expect(400);
+    expect(await remaining()).toBe(1);
+  });
+});
+
+it('drops connecting under way when the password is reset or the session ends', async () => {
+  const user = await fresh();
+  const begin = () => user.post('/api/auth/oauth/connect', { provider: 'home', currentPassword: PASSWORD }).expect(200);
+  const first = await begin();
+  await admin.put(`/api/users/${user.id}`, { password: 'reset by the admin' }).expect(200);
+  await comeBack(sso.approve(first.body.data.url, { sub: 'mallory-1' }), cookieOf(first));
+  expect((await mine(user)).sso).toBeNull();
+});
+
+it('sends someone to a page that explains it when the provider does not answer', async () => {
+  const gone = await startProvider();
+  gone.close();
+  await admin.put(`${PROVIDERS}/${providerId}`, { issuerUrl: gone.issuer, clientSecret: 'x' }).expect(200);
+  const res = await request(app).get('/api/auth/oauth/login?provider=home').expect(302);
+  expect(new URL(res.headers.location).pathname).toBe('/auth/oauth/complete');
+  expect(new URL(res.headers.location).searchParams.get('error')).toMatch(/cannot be reached/);
+});
+
+it('hands the page the account as it is after signing in', async () => {
+  const res = await signIn({ sub: 'greta-1', preferred_username: 'greta' });
+  const cookie = /trajectory_user=([^;]+)/.exec(String(res.headers['set-cookie']))![1];
+  expect(JSON.parse(decodeURIComponent(cookie))).toEqual({
+    id: expect.any(Number),
+    email: null,
+    username: 'greta',
+    isInstanceAdmin: false,
+    onboardingCompleted: false,
+  });
 });
