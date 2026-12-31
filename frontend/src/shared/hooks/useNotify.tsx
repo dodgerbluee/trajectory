@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactElement } from 'react';
 import Notification from '../components/Notification';
 
 interface Notice {
@@ -9,7 +9,7 @@ interface Notice {
 export type Notify = (message: string, type?: Notice['type']) => void;
 
 /** A short message in the corner. Render the second value anywhere in the page. */
-export function useNotify(): [Notify, JSX.Element | null] {
+export function useNotify(): [Notify, ReactElement | null] {
   const [notice, setNotice] = useState<(Notice & { id: number }) | null>(null);
   const close = useCallback(() => setNotice(null), []);
   const notify = useCallback<Notify>((message, type = 'success') => {

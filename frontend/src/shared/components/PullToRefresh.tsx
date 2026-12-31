@@ -150,7 +150,7 @@ function PullToRefresh({
             reducedMotion || (!visible && !refreshing)
               ? undefined
               : `translateY(${pull}px)`,
-          transition: activeRef.current ? 'none' : 'transform 200ms ease-out',
+          transition: pull > 0 && !refreshing ? 'none' : 'transform 200ms ease-out',
         }}
       >
         {children}
