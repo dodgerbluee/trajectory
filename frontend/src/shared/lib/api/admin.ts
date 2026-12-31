@@ -34,8 +34,8 @@ export const oauthProvidersApi = {
     request<OAuthProviderConfig>('/api/admin/oauth-providers', json('POST', input)),
   update: (id: number, input: OAuthProviderInput) =>
     request<OAuthProviderConfig>(`/api/admin/oauth-providers/${id}`, json('PUT', input)),
-  /** Tries settings before they are saved. With an `id`, a blank secret means the saved one. */
+  /** Tries settings before they are saved. `works` is null when the client ID and secret could not be checked. With an `id`, a blank secret means the saved one. */
   test: (input: Pick<OAuthProviderInput, 'providerType' | 'issuerUrl' | 'clientId' | 'clientSecret'> & { id?: number }) =>
-    request<{ works: boolean; reason: string | null }>('/api/admin/oauth-providers/test', json('POST', input)),
+    request<{ works: boolean | null; reason: string | null }>('/api/admin/oauth-providers/test', json('POST', input)),
   remove: (id: number) => request<void>(`/api/admin/oauth-providers/${id}`, { method: 'DELETE' }),
 };

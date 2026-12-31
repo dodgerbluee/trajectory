@@ -64,7 +64,7 @@ function AdminSignIn() {
     try {
       const { data } = await oauthProvidersApi.test(provider);
       if (data.works) notify(`${provider.displayName} works`);
-      else notify(`${provider.displayName}: ${data.reason}`, 'error');
+      else notify(`${provider.displayName}: ${data.reason}`, data.works === null ? 'info' : 'error');
     } catch (err) {
       notify(errorMessage(err, 'Could not test it'), 'error');
     } finally {
@@ -91,8 +91,8 @@ function AdminSignIn() {
         </div>
         <SettingRow
           title="Username and password"
-          badge={<span className={`${ui.badge} ${allowLocalLogin ? ui.badgeGood : ''}`}>{allowLocalLogin ? 'On' : 'Off'}</span>}
-          detail={allowLocalLogin ? 'People can sign in with a password' : 'Turned off in the server’s settings'}
+          badge={<span className={`${ui.badge} ${allowLocalLogin ? ui.badgeGood : ''}`}>{allowLocalLogin ? 'On' : 'Admins only'}</span>}
+          detail={allowLocalLogin ? 'People can sign in with a password' : 'Only administrators can use one. The server’s settings turn it off for everyone else.'}
         />
         {allowLocalLogin && (
           <SettingRow title="New accounts" detail="An invite link always works, even when only invites can join">
@@ -202,7 +202,7 @@ function AdminSignIn() {
             load();
           }}
         >
-          People who sign in with it need a password instead. Their accounts and records stay. To pause it, turn it off
+          People who sign in with it need a password instead, which you can set in Users. Their accounts and records stay. To pause it, turn it off
           in Edit.
         </ConfirmDialog>
       )}
