@@ -1,14 +1,30 @@
-/** Set when the image is built: a release ("1.2.1") or a dev tag ("dev-20261229-5c0eec3"). */
-export function formatVersion(raw: string | undefined): string {
-  if (!raw) return 'local build';
-  return /^\d/.test(raw) ? `v${raw}` : raw;
-}
-
-export const APP_VERSION = formatVersion(import.meta.env.VITE_APP_VERSION);
+import { useEffect, useState } from 'react';
+import { request } from './api/http';
 
 export const REPO_URL = 'https://github.com/trajectoryapp/trajectory';
 
-/** A release has its own page. Dev and local builds get the list of releases. */
-export function releaseUrl(version: string): string {
-  return version.startsWith('v') ? `${REPO_URL}/releases/tag/${version}` : `${REPO_URL}/releases`;
+/** A release has its own page. Other builds get the list of releases. */
+export function releaseUrl(version: string | null): string {
+  return version && /^\d/.test(version) ? `${REPO_URL}/releases/tag/v${version}` : `${REPO_URL}/releases`;
+}
+
+let known: string | null = null;
+
+/** The release the server runs, such as "1.4.2", or "dev". Null until it answers. */
+export function useVersion(): string | null {
+  const [version, setVersion] = useState(known);
+  useEffect(() => {
+    let current = true;
+    request<{ version: string }>('/api/version').then(
+      ({ data }) => {
+        known = data.version;
+        if (current) setVersion(known);
+      },
+      () => undefined
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+  return version;
 }

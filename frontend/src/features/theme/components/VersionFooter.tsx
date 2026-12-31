@@ -1,9 +1,8 @@
-import { APP_VERSION, REPO_URL, releaseUrl } from '@lib/version';
+import { REPO_URL, releaseUrl, useVersion } from '@lib/version';
 import styles from './VersionFooter.module.css';
 
-const APP_NAME = 'Trajectory';
-
 function VersionFooter() {
+  const version = useVersion();
   return (
     <footer className={styles.root} role="contentinfo">
       <a
@@ -30,19 +29,16 @@ function VersionFooter() {
         </svg>
         <span>GitHub</span>
       </a>
-      <span className={styles.separator} aria-hidden="true">
-        |
-      </span>
-      <a
-        href={releaseUrl(APP_VERSION)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={styles.link}
-        aria-label={`${APP_NAME} ${APP_VERSION}, release notes`}
-      >
-        <span>{APP_NAME}</span>
-        <span className={styles.version}> {APP_VERSION}</span>
-      </a>
+      {version && (
+        <>
+          <span className={styles.separator} aria-hidden="true">
+            |
+          </span>
+          <a href={releaseUrl(version)} target="_blank" rel="noopener noreferrer" className={styles.link}>
+            Version {version}
+          </a>
+        </>
+      )}
     </footer>
   );
 }

@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Theme } from '@radix-ui/themes';
+import { fakeServer, ok } from '@/test/server';
 import Sidebar from '../Sidebar';
 
 const { logout, toggleTheme, auth, self } = vi.hoisted(() => ({
@@ -64,6 +65,7 @@ describe('Sidebar', () => {
     vi.clearAllMocks();
     auth.isInstanceAdmin = false;
     self.list = [];
+    fakeServer({ 'GET /api/version': () => ok({ version: '1.4.2' }) });
   });
 
   it('lists people and marks only who is sick now', async () => {
@@ -115,6 +117,17 @@ describe('Sidebar', () => {
     self.list = [{ ...me, avatar: null }];
     renderSidebar();
     expect(within(button()).getByText('J')).toBeInTheDocument();
+  });
+
+  it('ends the account menu with the release number, linked to its notes', async () => {
+    renderSidebar();
+    await openMenu();
+    await screen.findByText('Version 1.4.2');
+    expect(screen.getAllByRole('menuitem').at(-1)).toHaveTextContent('Version 1.4.2');
+    expect(screen.getByText('Version 1.4.2')).toHaveAttribute(
+      'href',
+      'https://github.com/trajectoryapp/trajectory/releases/tag/v1.4.2'
+    );
   });
 
   it('shows Admin only to instance admins', async () => {

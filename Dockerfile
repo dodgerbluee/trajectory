@@ -8,8 +8,6 @@ WORKDIR /app
 COPY frontend/package*.json ./
 RUN npm ci
 COPY frontend/ ./
-ARG VITE_APP_VERSION=""
-ENV VITE_APP_VERSION=$VITE_APP_VERSION
 RUN npm run build
 
 FROM --platform=$BUILDPLATFORM node:26-alpine AS backend
@@ -29,7 +27,15 @@ COPY --from=backend /app/migrations ./migrations
 COPY --from=backend /app/dist ./dist
 COPY --from=frontend /app/dist ./public
 
-ENV NODE_ENV=production FRONTEND_DIR=public
+COPY LICENSE NOTICE ./
+
+# The release this image is, such as 1.4.2. VITE_APP_VERSION is the older name for it.
+ARG VITE_APP_VERSION=dev
+ARG VERSION=${VITE_APP_VERSION:-dev}
+LABEL org.opencontainers.image.version=$VERSION \
+  org.opencontainers.image.source=https://github.com/trajectoryapp/trajectory \
+  org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
+ENV NODE_ENV=production FRONTEND_DIR=public APP_VERSION=$VERSION
 EXPOSE 5017
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=1s \
   CMD wget -qO /dev/null http://127.0.0.1:5017/health || exit 1

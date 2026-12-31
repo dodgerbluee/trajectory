@@ -167,19 +167,10 @@
   width: 220px;
 }
 
-/* The menu grows to its longest line and then scrolls sideways, so the version takes what width there is.
-   The longer selectors outrank the reset that Radix puts on links. */
+/* The longer selector outranks the reset that Radix puts on links. */
 .accountMenu a.menuVersion {
-  width: 0;
-  min-width: 100%;
   color: var(--color-text-secondary);
   text-decoration: none;
-}
-
-.accountMenu a.menuVersion > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Phones: just the initial, in the header */
