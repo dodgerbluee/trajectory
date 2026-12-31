@@ -17,6 +17,8 @@
   --color-surface-elevated: #ffffff;
   --color-surface-hover: #ebebe9;
   --color-link: color-mix(in srgb, var(--accent-11) 84%, black);
+  /* The contributor's logo, whatever the accent */
+  --color-gold: #c98a00;
   /* Charts: one accent hue, light to dark */
   --chart-line: var(--color-link);
   --chart-bar: var(--accent-11);
@@ -175,6 +177,7 @@
   --heat-0: #23262a;
   --heat-1: var(--accent-5);
   --color-link: var(--accent-11);
+  --color-gold: var(--amber-11);
   --color-background: #121315;
   --color-background-card: #1a1c1f;
   --entry-background-color: #121315;

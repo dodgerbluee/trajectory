@@ -1,9 +1,9 @@
-/* As dark as links are in the light theme, so every accent is readable */
+/* Gold whatever the accent. Darker text in the light theme, so it is readable */
 .badge {
-  color: color-mix(in srgb, var(--accent-11) 84%, black);
-  background-color: var(--accent-3);
+  color: color-mix(in srgb, var(--amber-11) 84%, black);
+  background-color: var(--amber-3);
 }
 
 :global(.dark) .badge {
-  color: var(--accent-11);
+  color: var(--amber-11);
 }
