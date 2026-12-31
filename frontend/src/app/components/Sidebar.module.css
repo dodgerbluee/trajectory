@@ -193,7 +193,7 @@
   overflow-wrap: anywhere;
 }
 
-.menuUser > :nth-child(3) {
+.menuUser > :nth-child(2) {
   margin-top: var(--spacing-sm);
 }
 
