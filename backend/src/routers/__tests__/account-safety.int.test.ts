@@ -14,7 +14,7 @@ let app: ReturnType<typeof createApp>;
 beforeEach(async () => {
   app = createApp();
   // Ids are not used again, because the limits go by them and outlast a test
-  await pool.query('TRUNCATE users, families, instance_settings CASCADE');
+  await pool.query('TRUNCATE users, families, instance_settings, oauth_providers CASCADE');
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -345,4 +345,65 @@ it('exports the own record of someone who may only read the family', async () =>
     [familyId, viewer.id]
   );
   await viewer.get('/api/export').expect(200);
+});
+
+describe('changing where people sign in', () => {
+  const PROVIDERS = '/api/admin/oauth-providers';
+  const settings = {
+    name: 'home', displayName: 'Home', providerType: 'generic_oidc', clientId: 'app', clientSecret: 'first', issuerUrl: 'https://sso.example.com/',
+  };
+  const scene = async (saved: object = {}) => {
+    const admin = await user({ admin: true });
+    const { id } = (await admin.post(PROVIDERS, { ...settings, ...saved, currentPassword: PASSWORD }).expect(201)).body.data;
+    return { admin, url: `${PROVIDERS}/${id}` };
+  };
+  const rows = async () => (await pool.query('SELECT * FROM oauth_providers ORDER BY id')).rows;
+  type Act = (admin: TestUser, url: string, body: object) => request.Test;
+  const changes: [string, Act, object?][] = [
+    ['adding a provider', (admin, _url, body) => admin.post(PROVIDERS, { ...settings, name: 'second', ...body })],
+    ['a new address', (admin, url, body) => admin.put(url, { issuerUrl: 'https://other.example.com', clientSecret: 'x', ...body })],
+    ['a new client ID', (admin, url, body) => admin.put(url, { clientId: 'other', ...body })],
+    ['a new client secret', (admin, url, body) => admin.put(url, { clientSecret: 'other', ...body })],
+    ['turning it on', (admin, url, body) => admin.put(url, { enabled: true, ...body }), { enabled: false }],
+  ];
+
+  it.each(changes)('takes your own password for %s', async (_what, act, saved) => {
+    const { admin, url } = await scene(saved);
+    const before = await rows();
+    for (const body of [{}, { currentPassword: 'nope' }]) {
+      expect((await act(admin, url, body).expect(400)).body.error.field).toBe('currentPassword');
+    }
+    expect(await rows()).toEqual(before);
+    expect((await act(admin, url, { currentPassword: PASSWORD })).status).toBeLessThan(300);
+    expect(await rows()).not.toEqual(before);
+  });
+
+  it.each(changes)('refuses %s by an administrator without a password', async (_what, act, saved) => {
+    const { admin, url } = await scene(saved);
+    await pool.query('UPDATE users SET password_hash = NULL WHERE id = $1', [admin.id]);
+    const before = await rows();
+    for (const body of [{}, { currentPassword: PASSWORD }]) {
+      expect((await act(admin, url, body).expect(403)).body.error.message).toMatch(/no password.*reset-password/);
+    }
+    expect(await rows()).toEqual(before);
+  });
+
+  it('stops after five wrong passwords, counted together with those for users', async () => {
+    const { admin, url } = await scene();
+    const someone = await user();
+    const before = await rows();
+    for (let i = 0; i < 3; i++) await admin.put(url, { clientId: 'other', currentPassword: `wrong${i}` }).expect(400);
+    for (let i = 0; i < 2; i++) await admin.put(`/api/users/${someone.id}`, { is_instance_admin: true, currentPassword: 'no' }).expect(400);
+    await admin.put(url, { clientId: 'other', currentPassword: PASSWORD }).expect(429);
+    await admin.post(PROVIDERS, { ...settings, name: 'second', currentPassword: PASSWORD }).expect(429);
+    expect(await rows()).toEqual(before);
+  });
+
+  it('asks nothing to rename it, save it unchanged, turn it off or remove it', async () => {
+    const { admin, url } = await scene();
+    const { clientId, issuerUrl, providerType } = settings;
+    await admin.put(url, { clientId, issuerUrl, providerType, displayName: 'New name', enabled: true }).expect(200);
+    await admin.put(url, { enabled: false }).expect(200);
+    await admin.del(url).expect(204);
+  });
 });

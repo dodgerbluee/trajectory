@@ -10,7 +10,7 @@ import { authenticate, requireInstanceAdmin, type AuthRequest } from '../middlew
 import { requireAdminPassword, requireCurrentPassword, requireOwner } from '../features/auth/service/reauth.js';
 import { endUserSessions } from '../features/auth/service/sessions.js';
 import { revokeInvitesBy } from '../features/families/service/membership.js';
-import { createPasswordLimiter } from '../middleware/rate-limit.js';
+import { limitAdminPasswords } from '../middleware/rate-limit.js';
 import { getIsInstanceAdmin } from '../features/admin/service/instance-admin.js';
 import { hashPassword } from '../features/auth/service/auth.js';
 import {
@@ -188,7 +188,6 @@ usersRouter.patch('/me/onboarding', async (req: AuthRequest, res: Response, next
 });
 
 usersRouter.use(requireInstanceAdmin);
-const limitPasswords = createPasswordLimiter();
 
 /**
  * GET /api/users
@@ -358,7 +357,7 @@ async function changeUser(req: AuthRequest, id: number, changes: UserChanges): P
  */
 usersRouter.post(
   '/',
-  limitPasswords,
+  limitAdminPasswords,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const { username, displayName, email, password, admin } = parseUserChanges(req.body);
     if (!username) throw new ValidationError('username is required', 'username');
@@ -385,7 +384,7 @@ usersRouter.post(
  */
 usersRouter.put(
   '/:id',
-  limitPasswords,
+  limitAdminPasswords,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const id = validatePositiveInteger(req.params.id, 'id');
     res.json(createResponse(await changeUser(req, id, parseUserChanges(req.body))));
@@ -417,7 +416,7 @@ usersRouter.delete(
  */
 usersRouter.post(
   '/:id/change-password',
-  limitPasswords,
+  limitAdminPasswords,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const id = validatePositiveInteger(req.params.id, 'id');
     const { password } = parseUserChanges({ password: req.body.newPassword });
@@ -434,7 +433,7 @@ usersRouter.post(
  */
 usersRouter.put(
   '/:id/instance-admin',
-  limitPasswords,
+  limitAdminPasswords,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const id = validatePositiveInteger(req.params.id, 'id');
     const admin: unknown = req.body.is_instance_admin;

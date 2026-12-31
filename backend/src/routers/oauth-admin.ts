@@ -6,6 +6,7 @@
 import { Router, Response, NextFunction } from 'express';
 import { authenticate, requireInstanceAdmin, type AuthRequest } from '../middleware/auth.js';
 import { asyncHandler, BadRequestError, NotFoundError, ValidationError } from '../middleware/error-handler.js';
+import { limitAdminPasswords } from '../middleware/rate-limit.js';
 import { validatePositiveInteger } from '../middleware/validation.js';
 import { createResponse } from '../types/api.js';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../db/oauth.js';
 import { createProvider, reloadOAuthProviders } from '../features/auth/service/oauth/index.js';
 import { callbackUrl, issuerOf } from '../features/auth/service/oauth/addresses.js';
+import { requireAdminPassword } from '../features/auth/service/reauth.js';
 import { unseal } from '../features/auth/service/secret-box.js';
 import { getUserById } from '../db/oauth.js';
 
@@ -129,8 +131,10 @@ async function requireOwnWayIn(req: AuthRequest, provider: OAuthProviderRow): Pr
   }
 }
 
+/** POST /api/admin/oauth-providers. Takes your own currentPassword, because a provider decides who people are. */
 oauthAdminRouter.post(
   '/',
+  limitAdminPasswords,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const body = parseInput(req.body);
     const name = (body.name ?? '').trim();
@@ -147,6 +151,7 @@ oauthAdminRouter.post(
       throw new BadRequestError('providerType must be one of: authentik, generic_oidc');
     if (!clientId) throw new BadRequestError('clientId is required');
     if (!clientSecret) throw new BadRequestError('clientSecret is required');
+    await requireAdminPassword(req);
     const row = await createOAuthProviderRow({
       name,
       displayName,
@@ -164,8 +169,13 @@ oauthAdminRouter.post(
   })
 );
 
+/**
+ * PUT /api/admin/oauth-providers/:id: any of the settings. A new address, client ID or secret, or turning
+ * it on, also takes your own currentPassword.
+ */
 oauthAdminRouter.put(
   '/:id',
+  limitAdminPasswords,
   asyncHandler(async (req: AuthRequest, res: Response, _next: NextFunction) => {
     const id = parseInt(req.params.id, 10);
     if (!Number.isFinite(id)) throw new BadRequestError('Invalid provider id');
@@ -183,6 +193,8 @@ oauthAdminRouter.put(
     if (moved && !body.clientSecret) {
       throw new ValidationError('Enter the client secret again, because the address changed', 'clientSecret');
     }
+    const newClient = (body.clientId !== undefined && body.clientId !== existing.client_id) || !!body.clientSecret;
+    if (moved || newClient || (body.enabled && !existing.enabled)) await requireAdminPassword(req);
     if (moved || (body.enabled === false && existing.enabled)) await requireOwnWayIn(req, existing);
 
     const updated = await updateOAuthProviderRow(id, {

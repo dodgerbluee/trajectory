@@ -228,3 +228,42 @@ it('tells an administrator without a password what to do first', async () => {
   await user.click(screen.getByRole('switch', { name: 'Instance admin' }));
   expect(screen.getByRole('button', { name: 'Save user' })).toBeEnabled();
 });
+
+it('asks for your own password to change a provider’s client or turn it on, but not to rename it', async () => {
+  const user = userEvent.setup();
+  const provider = {
+    id: 5, name: 'home', displayName: 'Home login', providerType: 'generic_oidc', clientId: 'trajectory',
+    issuerUrl: 'https://auth.example.com', scopes: 'openid', autoRegister: false, enabled: false, hasClientSecret: true,
+  };
+  let refuse = true;
+  const calls = fakeServer({
+    'GET /api/auth/oauth/providers': () => ok({ providers: [], allowLocalLogin: true }),
+    'GET /api/admin/oauth-providers': () => ok([provider]),
+    'GET /api/admin/config': () => ok({ log_level: 'info', registration_open: false, sso_callback_url: 'http://localhost:3000/cb' }),
+    'PUT /api/admin/oauth-providers/5': () => (refuse ? fail(400, 'Current password is incorrect', 'currentPassword') : ok(provider)),
+  });
+  const sent = () => sentTo(calls, 'PUT /api/admin/oauth-providers/5') as Record<string, unknown>[];
+  open(<AdminSignIn />);
+  await user.click(await screen.findByRole('button', { name: 'Edit Home login' }));
+  await user.type(screen.getByLabelText(/^Name on the button/), ' two');
+  expect(screen.queryByLabelText('Your current password')).toBeNull();
+  await user.type(screen.getByLabelText(/^Client ID/), 'x');
+  expect(screen.getByText('Needed to change where people sign in')).toBeInTheDocument();
+  await user.type(screen.getByLabelText(/^Client ID/), '{Backspace}');
+  await user.click(screen.getByRole('switch', { name: 'On' }));
+  await user.click(screen.getByRole('button', { name: 'Save provider' }));
+  expect(screen.getByText('Enter your current password')).toBeInTheDocument();
+  expect(sent()).toEqual([]);
+  await user.type(screen.getByLabelText('Your current password'), 'nope');
+  await user.click(screen.getByRole('button', { name: 'Save provider' }));
+  expect(await screen.findByText('Current password is incorrect')).toBeInTheDocument();
+  refuse = false;
+  await user.click(screen.getByRole('button', { name: 'Save provider' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(sent().at(-1)).toMatchObject({ enabled: true, displayName: 'Home login two', currentPassword: 'nope' });
+
+  me.hasPassword = false;
+  await user.click(screen.getByRole('button', { name: 'Add provider' }));
+  expect(screen.getByRole('alert')).toHaveTextContent(/to add a provider, and you have none/);
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add provider' })).toBeDisabled();
+});

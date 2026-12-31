@@ -22,6 +22,7 @@ const settings = () => ({
   clientId: CLIENT.id,
   clientSecret: CLIENT.secret,
   issuerUrl: `${sso.issuer}/`,
+  currentPassword: PASSWORD,
 });
 const PROVIDERS = '/api/admin/oauth-providers';
 
@@ -132,7 +133,7 @@ describe('who an SSO account belongs to', () => {
   it('is the server that vouches for it, so the same id at another server is someone else', async () => {
     const user = await fresh();
     await connect(user, 'greta-1');
-    await admin.put(`${PROVIDERS}/${providerId}`, { issuerUrl: other.issuer, clientSecret: CLIENT.secret }).expect(200);
+    await admin.put(`${PROVIDERS}/${providerId}`, { issuerUrl: other.issuer, clientSecret: CLIENT.secret, currentPassword: PASSWORD }).expect(200);
     const res = await request(app).get('/api/auth/oauth/login?provider=home').expect(302);
     const back = await comeBack(other.approve(res.headers.location, { sub: 'greta-1', preferred_username: 'mallory' }), cookieOf(res));
     expect(String(back.headers['set-cookie'])).toContain('mallory');
@@ -337,7 +338,7 @@ it('drops connecting under way when the password is reset or the session ends', 
 it('sends someone to a page that explains it when the provider does not answer', async () => {
   const gone = await startProvider();
   gone.close();
-  await admin.put(`${PROVIDERS}/${providerId}`, { issuerUrl: gone.issuer, clientSecret: 'x' }).expect(200);
+  await admin.put(`${PROVIDERS}/${providerId}`, { issuerUrl: gone.issuer, clientSecret: 'x', currentPassword: PASSWORD }).expect(200);
   const res = await request(app).get('/api/auth/oauth/login?provider=home').expect(302);
   expect(new URL(res.headers.location).pathname).toBe('/auth/oauth/complete');
   expect(new URL(res.headers.location).searchParams.get('error')).toMatch(/cannot be reached/);

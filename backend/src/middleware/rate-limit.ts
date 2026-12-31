@@ -76,3 +76,6 @@ export function createPasswordLimiter() {
     requestWasSuccessful: (req) => req.res?.locals[WRONG_PASSWORD] !== true,
   });
 }
+
+/** One count for everything that only administrators do. */
+export const limitAdminPasswords = createPasswordLimiter();
