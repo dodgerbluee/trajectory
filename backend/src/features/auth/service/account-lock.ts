@@ -1,7 +1,7 @@
 /** Checks an account's password and locks the account after too many failures in a row. */
 
 import { query } from '../../../db/connection.js';
-import { verifyPassword } from './auth.js';
+import { hashPassword, isOldHash, verifyPassword } from './auth.js';
 
 const MAX_FAILED_LOGINS = 10;
 const LOCK_MINUTES = 15;
@@ -19,7 +19,17 @@ export async function acceptsPassword(
   );
   if (rows[0]?.locked !== false) return false;
   if (!correct) await countFailure(user.id);
+  else if (isOldHash(user.password_hash!)) await replaceHash(user.id, user.password_hash!, password);
   return correct;
+}
+
+/** Leaves it alone if the password was changed meanwhile. */
+async function replaceHash(userId: number, old: string, password: string): Promise<void> {
+  await query('UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3', [
+    await hashPassword(password),
+    userId,
+    old,
+  ]);
 }
 
 /** A lock that has run out starts the count again. */

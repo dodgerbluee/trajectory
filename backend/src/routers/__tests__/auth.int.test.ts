@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { createApp } from '../../app.js';
 import { pool } from '../../db/connection.js';
 import { announceSetupCode, clearSetupCode, setRegistrationOpen } from '../../features/auth/service/registration.js';
+import { resetPassword } from '../../features/auth/service/reset-password.js';
 import { as, createFamily, createUser, PASSWORD } from '../../test/helpers.js';
 
 // Each test gets a fresh app, and with it fresh rate limits.
@@ -181,6 +183,43 @@ describe('sessions', () => {
     await admin.post(`/api/users/${user.id}/change-password`, { newPassword: 'Another-horse-2' }).expect(200);
     await refresh(refreshToken).expect(401);
     await login(user.username, 'Another-horse-2').expect(200);
+  });
+});
+
+describe('passwords', () => {
+  const hashOf = async (id: number) =>
+    (await pool.query('SELECT password_hash FROM users WHERE id = $1', [id])).rows[0].password_hash as string;
+
+  it('need ten characters, of any kind', async () => {
+    await createUser();
+    await setRegistrationOpen(true);
+    await signup({ password: 'Ab1!Ab1!x' }).expect(400);
+    const { user } = (await signup({ password: 'correct horse' }).expect(201)).body.data;
+    expect(await hashOf(user.id)).toMatch(/^\$argon2id\$/);
+    await login('greta', 'correct horse').expect(200);
+    await login('greta', 'correct horsf').expect(401);
+  });
+
+  it('from before keep working, and are hashed again at the next sign-in', async () => {
+    const user = await createUser();
+    const old = await bcrypt.hash('Old-one1', 4);
+    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [old, user.id]);
+    await login(user.username, 'nope').expect(401);
+    expect(await hashOf(user.id)).toBe(old);
+    await login(user.username, 'Old-one1').expect(200);
+    expect(await hashOf(user.id)).toMatch(/^\$argon2id\$/);
+    await login(user.username, 'Old-one1').expect(200);
+  });
+
+  it('can be reset from the command line, which ends sessions and lifts a lock', async () => {
+    const user = await createUser({ admin: true });
+    const { refreshToken } = (await login(user.username)).body.data;
+    await pool.query("UPDATE users SET locked_until = NOW() + INTERVAL '1 hour' WHERE id = $1", [user.id]);
+    const { password } = await resetPassword(user.username.toUpperCase());
+    await api.post('/api/auth/refresh').send({ refreshToken }).expect(401);
+    await login(user.username).expect(401);
+    await login(user.username, password).expect(200);
+    await expect(resetPassword('nobody')).rejects.toThrow('no account called nobody');
   });
 });
 
