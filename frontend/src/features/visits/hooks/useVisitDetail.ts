@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { errorMessage, hasStatus, peopleApi, visitsApi } from '@lib/api';
 import type { AuditHistoryEvent, Person, Visit, VisitAttachment } from '@shared/types/api';
 
@@ -8,6 +9,7 @@ export function useVisitDetail(visitId: number) {
   const [person, setPerson] = useState<Person | null>(null);
   const [attachments, setAttachments] = useState<VisitAttachment[]>([]);
   const [history, setHistory] = useState<AuditHistoryEvent[]>([]);
+  const { key } = useLocation();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,7 +24,6 @@ export function useVisitDetail(visitId: number) {
   }, [visitId]);
 
   const reload = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
       const { data } = await visitsApi.getById(visitId);
@@ -31,16 +32,22 @@ export function useVisitDetail(visitId: number) {
       setPerson(owner.data);
       await reloadFiles();
     } catch (err) {
-      setVisit(null);
-      if (!hasStatus(err, 404)) setError(errorMessage(err, 'Could not load this visit'));
+      if (hasStatus(err, 404)) setVisit(null);
+      else setError(errorMessage(err, 'Could not load this visit'));
     } finally {
       setLoading(false);
     }
   }, [visitId, reloadFiles]);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    setVisit(null);
+    setLoading(true);
+  }, [visitId]);
 
-  return { visit, person, attachments, history, loading, error, reload, reloadFiles };
+  // Again after each navigation, quietly, because editing the visit ends in one
+  useEffect(() => {
+    void reload();
+  }, [reload, key]);
+
+  return { visit, person, attachments, history, loading, error: visit ? null : error, reload, reloadFiles };
 }

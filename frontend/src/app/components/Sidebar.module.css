@@ -138,19 +138,6 @@
   object-fit: cover;
 }
 
-.initial {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  font-weight: var(--font-weight-bold);
-  color: var(--color-vision);
-  background-color: var(--color-vision-light);
-}
-
 .accountName {
   flex: 1;
   min-width: 0;
@@ -165,6 +152,21 @@
 
 .accountMenu {
   width: 220px;
+}
+
+.accountMenu .menuUser {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: auto;
+  padding-block: var(--spacing-xs) var(--spacing-sm);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.menuUser b {
+  font-size: var(--font-size-touch);
+  color: var(--color-text-primary);
 }
 
 /* The longer selector outranks the reset that Radix puts on links. */

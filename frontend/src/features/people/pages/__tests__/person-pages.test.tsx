@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { openFormPage } from '@/test/form-page';
@@ -44,20 +44,34 @@ describe('editing a person', () => {
   it('asks before leaving with unsaved changes', async () => {
     const user = userEvent.setup();
     const router = edit();
+    const question = () => screen.getByRole('dialog', { name: 'Discard changes?' });
     await user.type(screen.getByLabelText('Name'), ' Lovelace');
-    await user.click(screen.getByRole('link', { name: 'Elsewhere' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Keep editing' }));
+
+    // Going to another page, for example with the browser's Back button
+    await act(() => router.navigate('/elsewhere'));
+    await user.click(within(question()).getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByLabelText('Name')).toHaveValue('Ada Lovelace');
 
-    await user.click(screen.getByRole('link', { name: 'Elsewhere' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/elsewhere'));
+    // Every way to close it asks the same
+    for (const close of [
+      () => user.keyboard('{Escape}'),
+      () => user.click(screen.getByRole('button', { name: 'Cancel' })),
+      () => user.click(screen.getByRole('button', { name: 'Close' })),
+    ]) {
+      await close();
+      await user.click(within(question()).getByRole('button', { name: 'Keep editing' }));
+      expect(screen.getByLabelText('Name')).toHaveValue('Ada Lovelace');
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(within(question()).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/people/1'));
   });
 
   it('leaves without asking when nothing changed', async () => {
     const router = edit();
-    await userEvent.click(screen.getByRole('link', { name: 'Elsewhere' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/elsewhere'));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/people/1'));
   });
 
   it('keeps what was typed when saving fails', async () => {
@@ -66,7 +80,7 @@ describe('editing a person', () => {
     edit();
     await user.type(screen.getByLabelText('Name'), '!');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByText('Database is down')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Database is down');
     expect(screen.getByLabelText('Name')).toHaveValue('Ada!');
   });
 });

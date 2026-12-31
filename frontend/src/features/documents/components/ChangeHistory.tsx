@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import Button from '@shared/components/Button';
 import Dialog from '@shared/components/Dialog';
 import { formatDateTime } from '@lib/date-utils';
 import { plural } from '@lib/health';
@@ -70,16 +69,9 @@ function ChangeHistory({ events, noun }: ChangeHistoryProps) {
         <Dialog
           title="What changed"
           onClose={() => setOpened(null)}
-          width="560px"
-          actions={
-            <Button variant="secondary" onClick={() => setOpened(null)}>
-              Close
-            </Button>
-          }
+          size="regular"
+          description={`${opened.user_name || 'Someone'}, ${formatDateTime(opened.changed_at)}`}
         >
-          <p className={ui.muted}>
-            {opened.user_name || 'Someone'}, {formatDateTime(opened.changed_at)}
-          </p>
           <AuditDiffView changes={opened.changes} />
         </Dialog>
       )}

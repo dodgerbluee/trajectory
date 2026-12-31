@@ -12,3 +12,24 @@
   box-shadow: 0 0 0 var(--spacing-sm) var(--color-surface-hover);
   clip-path: inset(0 calc(-1 * var(--spacing-sm)));
 }
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-sm);
+}
+
+.head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: var(--font-weight-bold);
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs) var(--spacing-sm);
+}

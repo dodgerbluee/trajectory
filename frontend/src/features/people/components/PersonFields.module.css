@@ -1,5 +1,6 @@
 .root {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--spacing-lg);
 }
@@ -20,6 +21,18 @@
   min-width: 0;
 }
 
+.crop {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  min-width: 0;
+}
+
+.error {
+  color: var(--color-danger);
+}
+
 .name {
   grid-column: 1 / -1;
 }
@@ -30,7 +43,9 @@
     align-items: center;
   }
 
-  .fields {
+  .fields,
+  .crop {
+    flex: none;
     width: 100%;
   }
 }

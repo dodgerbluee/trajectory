@@ -7,12 +7,12 @@ import FamilySection from '@features/family/components/FamilySection';
 import { canManage, useFamilies } from '@features/family/hooks/useFamilies';
 import { SelfRecordPromptModal } from '@features/people/components';
 import Button from '@shared/components/Button';
-import Dialog from '@shared/components/Dialog';
 import ErrorMessage from '@shared/components/ErrorMessage';
+import FormDialog from '@shared/components/FormDialog';
 import FormField from '@shared/components/FormField';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import { useNotify } from '@shared/hooks';
-import { errorMessage, familiesApi } from '@lib/api';
+import { familiesApi } from '@lib/api';
 import styles from './FamilyTab.module.css';
 
 function FamilyTab() {
@@ -24,25 +24,17 @@ function FamilyTab() {
   const [notify, notice] = useNotify();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
-  const [saving, setSaving] = useState(false);
   const [addingSelf, setAddingSelf] = useState(false);
 
   const refresh = () => Promise.all([reload(), reloadPeople(), refreshPermissions()]);
 
   const create = async () => {
-    setSaving(true);
-    try {
-      await familiesApi.create(name.trim());
-      setCreating(false);
-      setName('');
-      notify('Family created');
-      await refresh();
-      onboarding?.advance('add_child');
-    } catch (err) {
-      notify(errorMessage(err, 'Could not create the family'), 'error');
-    } finally {
-      setSaving(false);
-    }
+    await familiesApi.create(name.trim());
+    setCreating(false);
+    setName('');
+    notify('Family created');
+    await refresh();
+    onboarding?.advance('add_child');
   };
 
   if (!families) {
@@ -84,45 +76,28 @@ function FamilyTab() {
       </div>
 
       {creating && (
-        <Dialog
+        <FormDialog
           title="Create a family"
-          onClose={() => setCreating(false)}
-          busy={saving}
+          submitLabel="Create family"
+          busyLabel="Creating…"
+          canSubmit={!!name.trim()}
+          dirty={name !== ''}
+          failed="Could not create the family"
+          onSubmit={create}
+          onClose={() => {
+            setCreating(false);
+            setName('');
+          }}
           data-onboarding="create-family-modal"
-          actions={
-            <>
-              <Button variant="secondary" onClick={() => setCreating(false)} disabled={saving}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                form="create-family"
-                disabled={saving || !name.trim()}
-                data-onboarding="create-family-submit"
-              >
-                {saving ? 'Creating…' : 'Create'}
-              </Button>
-            </>
-          }
         >
-          <form
-            id="create-family"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (name.trim()) void create();
-            }}
-          >
-            <FormField
-              label="Family name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Smith family"
-              autoFocus
-              disabled={saving}
-            />
-          </form>
-        </Dialog>
+          <FormField
+            label="Family name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Smith family"
+          />
+        </FormDialog>
       )}
 
       {addingSelf && (

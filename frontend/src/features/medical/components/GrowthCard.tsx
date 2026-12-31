@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { IconButton } from '@radix-ui/themes';
 import { LuMaximize2 } from 'react-icons/lu';
-import Button from '@shared/components/Button';
 import Card from '@shared/components/Card';
 import Dialog from '@shared/components/Dialog';
 import { CHART_HEIGHT } from '@shared/components/charts/scale';
@@ -42,13 +41,8 @@ function GrowthCard({ title, note, chart }: GrowthCardProps) {
       {open && (
         <Dialog
           title={title}
-          width="1120px"
+          size="wide"
           onClose={() => setOpen(false)}
-          actions={
-            <Button variant="secondary" onClick={() => setOpen(false)}>
-              Close
-            </Button>
-          }
         >
           <div>{chart({ height: Math.round(Math.min(560, Math.max(280, window.innerHeight * 0.58))) })}</div>
         </Dialog>

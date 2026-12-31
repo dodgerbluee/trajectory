@@ -9,6 +9,13 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* Radix pulls these out of line with the buttons beside them */
+.ghost.ghost {
+  height: 2.2rem;
+  margin: 0;
+  padding: 0 var(--spacing-sm-plus);
+}
+
 .fullWidth {
   width: 100%;
 }

@@ -21,7 +21,9 @@ export interface Family {
 export interface FamilyMember {
   user_id: number;
   username: string;
-  email: string;
+  display_name: string | null;
+  avatar: string | null;
+  email: string | null;
   role: string;
 }
 
@@ -58,6 +60,13 @@ export interface User {
   id: number;
   email: string | null;
   username: string;
+  /** What to call them. The username when they gave none. */
+  displayName?: string | null;
+  avatar?: string | null;
+  /** False for someone who can only sign in with single sign-on. */
+  hasPassword?: boolean;
+  /** The provider they connected. */
+  sso?: SsoProvider | null;
   createdAt?: string;
   isInstanceAdmin?: boolean;
   onboardingCompleted?: boolean;
@@ -91,6 +100,20 @@ export interface AdminConfig {
   log_level: AdminLogLevel;
   /** Whether anyone who can reach the server can create an account. */
   registration_open: boolean;
+  /** Where providers send people back to. */
+  sso_callback_url: string;
+}
+
+/** What deleting an account takes along. */
+export interface Deletion {
+  /** Nobody else is in these, so they go with everything in them. */
+  families: { id: number; name: string; people: number }[];
+  /** These stay and get another owner. */
+  handedOver: { id: number; name: string; owner: string }[];
+  /** Nobody could take these over, so the account can't be deleted yet. */
+  stuck: { id: number; name: string }[];
+  /** Their own record goes from a family that stays. */
+  ownRecord: boolean;
 }
 
 export interface OAuthProviderConfig {
@@ -114,9 +137,14 @@ export interface OAuthProviderInput
 
 export interface AdminUser {
   id: number;
-  email: string;
+  email: string | null;
   username: string;
+  display_name: string | null;
+  avatar: string | null;
   is_instance_admin: boolean;
+  disabled: boolean;
+  has_password: boolean;
+  sso: string | null;
   created_at: string;
   last_login_at: string | null;
 }
@@ -125,6 +153,16 @@ export interface AdminUserDetail extends AdminUser {
   total_kids: number;
   total_visits: number;
   total_illnesses: number;
+}
+
+export interface AdminUserInput {
+  username: string;
+  display_name: string;
+  email: string;
+  /** Left out to keep the one they have. */
+  password?: string;
+  is_instance_admin: boolean;
+  disabled?: boolean;
 }
 
 export interface AdminLogEntry {

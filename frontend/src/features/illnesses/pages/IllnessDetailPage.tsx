@@ -21,6 +21,7 @@ import {
   illnessSpan,
   illnessTitle,
   isSickNow,
+  lowerFirst,
   plural,
   todayKey,
   visitPlace,
@@ -65,15 +66,8 @@ function IllnessDetailPage() {
   };
 
   const remove = async () => {
-    setBusy(true);
-    try {
-      await illnessesApi.delete(illness.id);
-      navigate(`/people/${person.id}?tab=illnesses`, { replace: true });
-    } catch (err) {
-      notify(errorMessage(err, 'Could not delete the illness'), 'error');
-      setBusy(false);
-      setDeleting(false);
-    }
+    await illnessesApi.delete(illness.id);
+    navigate(`/people/${person.id}?tab=illnesses`, { replace: true });
   };
 
   return (
@@ -182,15 +176,15 @@ function IllnessDetailPage() {
 
       {deleting && (
         <ConfirmDialog
-          title="Delete this illness?"
+          title={`Delete ${person.name}’s ${lowerFirst(title)}?`}
           confirmLabel="Delete illness"
           busyLabel="Deleting…"
           danger
-          busy={busy}
+          failed="Could not delete the illness"
           onCancel={() => setDeleting(false)}
-          onConfirm={() => void remove()}
+          onConfirm={remove}
         >
-          {person.name}’s {illnessSpan(illness)} record is deleted. This can’t be undone.
+          The record of {illnessSpan(illness)} is deleted.{visit && ' The doctor visit stays.'} This can’t be undone.
         </ConfirmDialog>
       )}
       {notice}

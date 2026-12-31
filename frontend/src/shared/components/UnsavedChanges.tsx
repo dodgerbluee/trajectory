@@ -1,33 +1,21 @@
-import { useEffect } from 'react';
+import { useEffect, type RefObject } from 'react';
 import { useBlocker } from 'react-router-dom';
-import ConfirmDialog from './ConfirmDialog';
+import DiscardChanges from './DiscardChanges';
 
-/** While `when` is true, asks before going to another page and before closing the tab. */
-function UnsavedChanges({ when }: { when: boolean }) {
+/** While on the page, asks before going to another one and before closing the tab, unless `unless` is set. */
+function UnsavedChanges({ unless }: { unless: RefObject<boolean> }) {
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => when && currentLocation.pathname !== nextLocation.pathname
+    ({ currentLocation, nextLocation }) => !unless.current && currentLocation.pathname !== nextLocation.pathname
   );
 
   useEffect(() => {
-    if (!when) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
-  }, [when]);
+  }, []);
 
   if (blocker.state !== 'blocked') return null;
-  return (
-    <ConfirmDialog
-      title="Leave without saving?"
-      confirmLabel="Leave"
-      cancelLabel="Keep editing"
-      danger
-      onConfirm={() => blocker.proceed()}
-      onCancel={() => blocker.reset()}
-    >
-      What you changed here will be lost.
-    </ConfirmDialog>
-  );
+  return <DiscardChanges onKeep={() => blocker.reset()} onDiscard={() => blocker.proceed()} />;
 }
 
 export default UnsavedChanges;

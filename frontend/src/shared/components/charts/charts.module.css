@@ -227,7 +227,7 @@
 .heatMonth {
   grid-row: 1;
   padding-bottom: 2px;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm-tight);
   color: var(--color-text-secondary);
 }
 

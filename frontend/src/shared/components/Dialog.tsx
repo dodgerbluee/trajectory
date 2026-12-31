@@ -1,33 +1,111 @@
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Dialog as RadixDialog } from '@radix-ui/themes';
+import { LuX } from 'react-icons/lu';
+import DiscardChanges from './DiscardChanges';
+import UnsavedChanges from './UnsavedChanges';
 import styles from './Dialog.module.css';
 
-interface DialogProps {
+const WIDTHS = { compact: '420px', regular: '680px', wide: '960px' };
+
+export interface DialogProps {
   title: ReactNode;
-  children: ReactNode;
-  /** Buttons, main one last. */
-  actions?: ReactNode;
+  /** One line under the title. */
+  description?: ReactNode;
+  children?: ReactNode;
+  /** Buttons, main one last. `close` asks first when there is something to lose. */
+  actions?: (close: () => void) => ReactNode;
+  /** Why it did not work, above the buttons. */
+  error?: string | null;
   onClose: () => void;
-  /** While true, Escape and clicking outside do nothing. */
+  /** While true it cannot be closed. */
   busy?: boolean;
-  width?: string;
+  /** Something would be lost by closing it. */
+  dirty?: boolean;
+  /** Compact for questions and up to three fields. */
+  size?: keyof typeof WIDTHS;
   'data-onboarding'?: string;
 }
 
+const FIELDS = 'input:not([hidden], [type="hidden"]), select, textarea, [data-first-field] button';
+
+/** What opened the window. A menu is gone by then, so what opened the menu. */
+function findOpener(): HTMLElement | null {
+  const active = document.activeElement as HTMLElement | null;
+  const trigger = active?.closest('[role="menu"]')?.getAttribute('aria-labelledby');
+  return trigger ? document.getElementById(trigger) : active;
+}
+
 /** A window over the page. Render it only while it should be open. */
-function Dialog({ title, children, actions, onClose, busy, width = '480px', ...rest }: DialogProps) {
+function Dialog({
+  title,
+  description,
+  children,
+  actions,
+  error,
+  onClose,
+  busy = false,
+  dirty = false,
+  size = 'compact',
+  ...rest
+}: DialogProps) {
+  const [opener] = useState(findOpener);
+  const [asking, setAsking] = useState(false);
+  const discarded = useRef(false);
+
+  const close = () => {
+    if (busy) return;
+    if (dirty) setAsking(true);
+    else onClose();
+  };
+
   return (
-    <RadixDialog.Root open onOpenChange={(open) => !open && !busy && onClose()}>
+    <RadixDialog.Root open onOpenChange={(open) => !open && close()}>
       <RadixDialog.Content
         // Radix's own maxWidth needs its utilities stylesheet, which isn't loaded
-        style={{ maxWidth: width }}
-        aria-describedby={undefined}
+        style={{ maxWidth: WIDTHS[size] }}
+        {...(description ? {} : { 'aria-describedby': undefined })}
         className={styles.root}
+        onOpenAutoFocus={(e) => {
+          const first = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`.${styles.body} :is(${FIELDS})`);
+          if (!first) return;
+          e.preventDefault();
+          first.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          if (opener?.isConnected) opener.focus({ preventScroll: true });
+        }}
         {...rest}
       >
-        <RadixDialog.Title className={styles.title}>{title}</RadixDialog.Title>
-        {children}
-        {actions && <div className={styles.actions}>{actions}</div>}
+        <div className={styles.head}>
+          <RadixDialog.Title className={styles.title}>{title}</RadixDialog.Title>
+          {description && <RadixDialog.Description className={styles.description}>{description}</RadixDialog.Description>}
+        </div>
+        {children && <div className={styles.body}>{children}</div>}
+        {(error || actions) && (
+          <div className={styles.foot}>
+            {error && (
+              <p role="alert" className={styles.error}>
+                {error}
+              </p>
+            )}
+            {actions && <div className={styles.actions}>{actions(close)}</div>}
+          </div>
+        )}
+        {/* Last, so that opening a question does not start on it */}
+        <button type="button" className={styles.close} aria-label="Close" onClick={close} disabled={busy}>
+          <LuX aria-hidden="true" />
+        </button>
+        {dirty && !busy && <UnsavedChanges unless={discarded} />}
+        {asking && (
+          <DiscardChanges
+            onKeep={() => setAsking(false)}
+            onDiscard={() => {
+              discarded.current = true;
+              onClose();
+            }}
+          />
+        )}
       </RadixDialog.Content>
     </RadixDialog.Root>
   );

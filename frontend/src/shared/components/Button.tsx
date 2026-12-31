@@ -6,7 +6,8 @@ import styles from './Button.module.css';
 
 interface ButtonLook {
   children: ReactNode;
-  variant?: 'primary' | 'secondary' | 'danger';
+  /** Ghost is for deleting from inside a form, before the buttons that close it. */
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
   fullWidth?: boolean;
 }
@@ -21,6 +22,7 @@ const VARIANTS: Record<
   primary: { variant: 'solid', color: 'gray', highContrast: true },
   secondary: { variant: 'soft', color: 'gray', highContrast: true },
   danger: { variant: 'solid', color: 'red' },
+  ghost: { variant: 'ghost', color: 'red' },
 };
 
 const SIZES = { sm: '2', md: '2', lg: '3' } as const;
@@ -29,7 +31,7 @@ function look({ variant = 'primary', size = 'md', fullWidth, className }: Omit<B
   return {
     ...VARIANTS[variant],
     size: SIZES[size],
-    className: [styles.root, fullWidth && styles.fullWidth, className].filter(Boolean).join(' '),
+    className: [styles.root, variant === 'ghost' && styles.ghost, fullWidth && styles.fullWidth, className].filter(Boolean).join(' '),
   };
 }
 

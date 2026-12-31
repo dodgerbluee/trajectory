@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SegmentedControl } from '@radix-ui/themes';
-import { LuPencil, LuPlus } from 'react-icons/lu';
+import { LuCopy, LuPlus } from 'react-icons/lu';
 import { useSSOProviders } from '@features/auth/hooks/useSSOProviders';
 import Button from '@shared/components/Button';
-import Card from '@shared/components/Card';
 import ConfirmDialog from '@shared/components/ConfirmDialog';
 import ErrorMessage from '@shared/components/ErrorMessage';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
 import SettingRow from '@shared/components/SettingRow';
 import { useNotify } from '@shared/hooks';
 import { adminApi, errorMessage, oauthProvidersApi } from '@lib/api';
-import type { OAuthProviderConfig } from '@shared/types/api';
+import type { AdminConfig, OAuthProviderConfig } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 import ProviderDialog from './ProviderDialog';
 import styles from './AdminSignIn.module.css';
@@ -18,18 +17,19 @@ import styles from './AdminSignIn.module.css';
 function AdminSignIn() {
   const { allowLocalLogin } = useSSOProviders();
   const [providers, setProviders] = useState<OAuthProviderConfig[] | null>(null);
-  const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null);
+  const [config, setConfig] = useState<AdminConfig | null>(null);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<OAuthProviderConfig | 'new' | null>(null);
-  const [deleting, setDeleting] = useState<OAuthProviderConfig | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<OAuthProviderConfig | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [testing, setTesting] = useState<number | null>(null);
   const [notify, notice] = useNotify();
 
   const load = useCallback(() => {
-    oauthProvidersApi
-      .list()
-      .then((res) => {
-        setProviders(res.data);
+    Promise.all([oauthProvidersApi.list(), adminApi.getConfig()])
+      .then(([list, settings]) => {
+        setProviders(list.data);
+        setConfig(settings.data);
         setFailed(false);
       })
       .catch(() => setFailed(true));
@@ -37,111 +37,144 @@ function AdminSignIn() {
 
   useEffect(load, [load]);
 
-  useEffect(() => {
-    adminApi.getConfig().then(
-      ({ data }) => setRegistrationOpen(data.registration_open),
-      () => undefined
+  if (!providers || !config) {
+    return failed ? (
+      <ErrorMessage message="Could not load the sign-in settings" onRetry={load} />
+    ) : (
+      <LoadingSpinner message="Loading sign-in settings…" />
     );
-  }, []);
+  }
 
-  const changeRegistration = async (open: boolean) => {
-    setRegistrationOpen(open);
+  const setRegistration = async (registration_open: boolean) => {
+    const { data } = await adminApi.updateConfig({ registration_open });
+    setConfig(data);
+  };
+
+  const closeRegistration = async () => {
     try {
-      await adminApi.updateConfig({ registration_open: open });
-      notify(open ? 'Anyone who can reach this server can create an account' : 'New people need an invite');
+      await setRegistration(false);
+      notify('New people need an invite');
     } catch (err) {
-      setRegistrationOpen(!open);
       notify(errorMessage(err, 'Could not change it'), 'error');
     }
   };
 
-  const remove = async (provider: OAuthProviderConfig) => {
-    setBusy(true);
+  const test = async (provider: OAuthProviderConfig) => {
+    setTesting(provider.id);
     try {
-      await oauthProvidersApi.remove(provider.id);
-      notify(`${provider.displayName} was deleted`);
-      setDeleting(null);
-      load();
+      const { data } = await oauthProvidersApi.test(provider);
+      if (data.works) notify(`${provider.displayName} works`);
+      else notify(`${provider.displayName}: ${data.reason}`, 'error');
     } catch (err) {
-      notify(errorMessage(err, 'Could not delete it'), 'error');
+      notify(errorMessage(err, 'Could not test it'), 'error');
     } finally {
-      setBusy(false);
+      setTesting(null);
+    }
+  };
+
+  const callback = config.sso_callback_url;
+  const copyCallback = async () => {
+    try {
+      await navigator.clipboard.writeText(callback);
+      notify('Callback address copied');
+    } catch {
+      // The clipboard only works over HTTPS
+      notify('Could not copy. Select the address and copy it yourself.', 'error');
     }
   };
 
   return (
     <div className={ui.page}>
-      <SettingRow
-        title="Username and password"
-        detail={allowLocalLogin ? 'People can sign in with a password' : 'Turned off in the server’s settings'}
-      >
-        <span className={ui.badge}>{allowLocalLogin ? 'On' : 'Off'}</span>
-      </SettingRow>
-      {allowLocalLogin && registrationOpen !== null && (
-        <SettingRow title="New accounts" detail="An invite link always works, even when only invites can join">
-          <SegmentedControl.Root
-            value={registrationOpen ? 'open' : 'closed'}
-            onValueChange={(v) => void changeRegistration(v === 'open')}
-            aria-label="New accounts"
+      <section>
+        <div className={styles.head}>
+          <h2>Ways to sign in</h2>
+        </div>
+        <SettingRow
+          title="Username and password"
+          badge={<span className={`${ui.badge} ${allowLocalLogin ? ui.badgeGood : ''}`}>{allowLocalLogin ? 'On' : 'Off'}</span>}
+          detail={allowLocalLogin ? 'People can sign in with a password' : 'Turned off in the server’s settings'}
+        />
+        {allowLocalLogin && (
+          <SettingRow title="New accounts" detail="An invite link always works, even when only invites can join">
+            <SegmentedControl.Root
+              value={config.registration_open ? 'open' : 'closed'}
+              onValueChange={(v) => (v === 'open' ? setOpening(true) : void closeRegistration())}
+              aria-label="New accounts"
+            >
+              <SegmentedControl.Item value="closed">Invite only</SegmentedControl.Item>
+              <SegmentedControl.Item value="open">Anyone</SegmentedControl.Item>
+            </SegmentedControl.Root>
+          </SettingRow>
+        )}
+      </section>
+
+      <section>
+        <div className={styles.head}>
+          <h2>Single sign-on</h2>
+          <Button variant="secondary" onClick={() => setEditing('new')}>
+            <LuPlus aria-hidden="true" />
+            Add provider
+          </Button>
+        </div>
+        {providers.length === 0 && (
+          <p className={ui.empty}>
+            Add an OpenID Connect provider, such as Authentik, Keycloak or Okta, so people can sign in with it.
+          </p>
+        )}
+        {providers.map((p) => (
+          <SettingRow
+            key={p.id}
+            title={p.displayName}
+            badge={
+              !p.hasClientSecret ? (
+                <span className={`${ui.badge} ${ui.badgeSick}`}>Error</span>
+              ) : (
+                <span className={`${ui.badge} ${p.enabled ? ui.badgeGood : ''}`}>{p.enabled ? 'On' : 'Off'}</span>
+              )
+            }
+            detail={
+              <>
+                {p.issuerUrl}
+                <br />
+                {!p.hasClientSecret
+                  ? 'Its client secret can’t be read any more. Press Edit and enter it again.'
+                  : p.autoRegister
+                    ? 'New people get an account the first time they sign in'
+                    : 'New people need an account first'}
+              </>
+            }
           >
-            <SegmentedControl.Item value="closed">Invite only</SegmentedControl.Item>
-            <SegmentedControl.Item value="open">Anyone</SegmentedControl.Item>
-          </SegmentedControl.Root>
-        </SettingRow>
-      )}
-
-      <div className={styles.head}>
-        <h2>Single sign-on</h2>
-        <Button variant="secondary" onClick={() => setEditing('new')}>
-          <LuPlus aria-hidden="true" />
-          Add provider
-        </Button>
-      </div>
-
-      {!providers &&
-        (failed ? (
-          <ErrorMessage message="Could not load providers" onRetry={load} />
-        ) : (
-          <LoadingSpinner message="Loading providers…" />
+            <Button variant="secondary" onClick={() => void test(p)} disabled={testing !== null} aria-label={`Test ${p.displayName}`}>
+              {testing === p.id ? 'Testing…' : 'Test'}
+            </Button>
+            <Button variant="secondary" onClick={() => setEditing(p)} aria-label={`Edit ${p.displayName}`}>
+              Edit
+            </Button>
+            <Button variant="secondary" onClick={() => setRemoving(p)} aria-label={`Remove ${p.displayName}`}>
+              Remove
+            </Button>
+          </SettingRow>
         ))}
-      {providers?.length === 0 && (
-        <p className={ui.empty}>
-          Add an OpenID Connect provider, such as Authentik, Keycloak or Okta, so people can sign in with it.
-        </p>
-      )}
-      {providers?.map((p) => (
-        <Card
-          key={p.id}
-          title={
-            <span className={styles.title}>
-              {p.displayName}
-              <span className={`${ui.badge} ${p.enabled ? ui.badgeGood : ''}`}>{p.enabled ? 'On' : 'Off'}</span>
-            </span>
-          }
-          action={
-            <span className={styles.actions}>
-              <Button variant="secondary" onClick={() => setEditing(p)}>
-                <LuPencil aria-hidden="true" />
-                Edit
-              </Button>
-              <Button variant="secondary" onClick={() => setDeleting(p)}>
-                Delete
-              </Button>
-            </span>
+        <SettingRow
+          title="Callback address"
+          detail={
+            <>
+              Enter it at your provider: <code className={styles.address}>{callback}</code>
+              {!callback.startsWith(`${window.location.origin}/`) && (
+                <>
+                  <br />
+                  It does not start with the address you are using now. Behind a proxy, set TRUST_PROXY.
+                </>
+              )}
+            </>
           }
         >
-          <dl className={styles.facts}>
-            <dt>Address</dt>
-            <dd>{p.issuerUrl}</dd>
-            <dt>Client ID</dt>
-            <dd>{p.clientId}</dd>
-            <dt>Scopes</dt>
-            <dd>{p.scopes.split(/[,\s]+/).join(', ')}</dd>
-            <dt>New people</dt>
-            <dd>{p.autoRegister ? 'Get an account the first time they sign in' : 'Need an account first'}</dd>
-          </dl>
-        </Card>
-      ))}
+          <Button variant="secondary" onClick={() => void copyCallback()}>
+            <LuCopy aria-hidden="true" />
+            Copy
+          </Button>
+        </SettingRow>
+      </section>
 
       {editing && (
         <ProviderDialog
@@ -154,17 +187,39 @@ function AdminSignIn() {
           }}
         />
       )}
-      {deleting && (
+      {removing && (
         <ConfirmDialog
-          title={`Delete ${deleting.displayName}?`}
-          confirmLabel="Delete provider"
-          busyLabel="Deleting…"
+          title={`Remove ${removing.displayName}?`}
+          confirmLabel="Remove provider"
+          busyLabel="Removing…"
           danger
-          busy={busy}
-          onCancel={() => setDeleting(null)}
-          onConfirm={() => void remove(deleting)}
+          failed="Could not remove it"
+          onCancel={() => setRemoving(null)}
+          onConfirm={async () => {
+            await oauthProvidersApi.remove(removing.id);
+            notify(`${removing.displayName} was removed`);
+            setRemoving(null);
+            load();
+          }}
         >
-          People who sign in with it will need a password instead.
+          People who sign in with it need a password instead. Their accounts and records stay. To pause it, turn it off
+          in Edit.
+        </ConfirmDialog>
+      )}
+      {opening && (
+        <ConfirmDialog
+          title="Let anyone create an account?"
+          confirmLabel="Let anyone join"
+          busyLabel="Saving…"
+          failed="Could not change it"
+          onCancel={() => setOpening(false)}
+          onConfirm={async () => {
+            await setRegistration(true);
+            notify('Anyone who can reach this server can create an account');
+            setOpening(false);
+          }}
+        >
+          Anyone who can reach this server can then make an account. They only see families they are invited to.
         </ConfirmDialog>
       )}
       {notice}

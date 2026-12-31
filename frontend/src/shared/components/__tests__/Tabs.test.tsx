@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import Tabs from '../Tabs';
 
 describe('Tabs', () => {
@@ -9,11 +10,11 @@ describe('Tabs', () => {
     { id: 'settings', label: 'Settings', content: <div>Settings Content</div> },
   ];
 
-  it('renders tab buttons and active content', () => {
-    render(<Tabs tabs={tabs} activeTab="profile" onTabChange={() => undefined} />);
+  it('links to each tab and shows the active one', () => {
+    render(<Tabs tabs={tabs} activeTab="profile" onTabChange={() => undefined} />, { wrapper: MemoryRouter });
 
-    expect(screen.getByRole('button', { name: 'Profile' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/?tab=settings');
     expect(screen.getByText('Profile Content')).toBeInTheDocument();
     expect(screen.queryByText('Settings Content')).not.toBeInTheDocument();
   });
@@ -22,16 +23,16 @@ describe('Tabs', () => {
     const user = userEvent.setup();
     const handleTabChange = vi.fn();
 
-    render(<Tabs tabs={tabs} activeTab="profile" onTabChange={handleTabChange} />);
+    render(<Tabs tabs={tabs} activeTab="profile" onTabChange={handleTabChange} />, { wrapper: MemoryRouter });
 
-    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('link', { name: 'Settings' }));
     expect(handleTabChange).toHaveBeenCalledWith('settings');
   });
 
   it('applies active class to active tab', () => {
-    render(<Tabs tabs={tabs} activeTab="settings" onTabChange={() => undefined} />);
+    render(<Tabs tabs={tabs} activeTab="settings" onTabChange={() => undefined} />, { wrapper: MemoryRouter });
 
-    const settingsButton = screen.getByRole('button', { name: 'Settings' });
-    expect(settingsButton.className).toContain('tabButtonActive');
+    const settings = screen.getByRole('link', { name: 'Settings' });
+    expect(settings.className).toContain('tabButtonActive');
   });
 });

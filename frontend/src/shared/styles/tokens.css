@@ -52,6 +52,11 @@
   --color-injury-light: #fbecd8;
   --color-danger: #c62828;
   --color-danger-light: #fee2e2;
+  --color-danger-border: rgba(239, 68, 68, 0.25);
+
+  /* Over the page, behind the guided setup */
+  --color-scrim: rgba(0, 0, 0, 0.4);
+  --color-spotlight: rgba(0, 0, 0, 0.55);
 
   /* Background (light) */
   --color-background: #ffffff;
@@ -68,8 +73,7 @@
   --color-text-inverse: var(--accent-contrast);
 
   /* Typography */
-  --font-size-2xs: 0.6875rem;
-  --font-size-xs: 0.75rem;
+  /* 13px, the smallest text there is */
   --font-size-sm-tight: 0.8125rem;
   --font-size-sm: 0.875rem;
   --font-size-base: 1rem;

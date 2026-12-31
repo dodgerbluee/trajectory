@@ -1,13 +1,15 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { Switch } from '@radix-ui/themes';
 import Button from '@shared/components/Button';
-import Dialog from '@shared/components/Dialog';
+import FormDialog from '@shared/components/FormDialog';
 import FormField from '@shared/components/FormField';
 import PasswordField from '@shared/components/PasswordField';
 import SettingRow from '@shared/components/SettingRow';
 import { errorMessage, oauthProvidersApi } from '@lib/api';
+import { fieldProblem } from '@lib/problems';
 import type { OAuthProviderConfig } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
+import styles from './AdminSignIn.module.css';
 
 interface ProviderDialogProps {
   /** null adds a new one. */
@@ -28,125 +30,133 @@ const EMPTY = {
 };
 
 function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
-  const [form, setForm] = useState(() => ({ ...EMPTY, ...provider, clientSecret: '' }));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [initial] = useState(() => ({ ...EMPTY, ...provider, clientSecret: '' }));
+  const [form, setForm] = useState(initial);
+  const [secretError, setSecretError] = useState<string>();
+  const [test, setTest] = useState<{ works?: boolean; text: string } | null>(null);
 
-  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
+  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    setTest(null);
     setForm((f) => ({ ...f, [key]: value }));
+  };
   const text = (key: 'name' | 'displayName' | 'clientId' | 'issuerUrl' | 'scopes' | 'clientSecret') => ({
     value: form[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value),
-    disabled: saving,
     autoComplete: 'off',
   });
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setSaving(true);
+  const save = async () => {
     const { displayName, providerType, clientId, clientSecret, issuerUrl, scopes, autoRegister, enabled } = form;
     const shared = { displayName, providerType, clientId, issuerUrl, scopes, autoRegister, enabled };
+    setSecretError(undefined);
     try {
       if (provider) {
         await oauthProvidersApi.update(provider.id, { ...shared, clientSecret: clientSecret || undefined });
       } else {
         await oauthProvidersApi.create({ ...shared, name: form.name.trim(), clientSecret });
       }
-      onSaved();
     } catch (err) {
-      setError(errorMessage(err, 'Could not save the provider'));
-      setSaving(false);
+      const problem = fieldProblem(err, 'clientSecret');
+      if (!problem) throw err;
+      setSecretError(problem);
+      return false;
+    }
+    onSaved();
+  };
+
+  const runTest = async () => {
+    setTest({ text: 'Testing…' });
+    const { providerType, issuerUrl, clientId, clientSecret } = form;
+    try {
+      const { data } = await oauthProvidersApi.test({
+        id: provider?.id,
+        providerType,
+        issuerUrl,
+        clientId,
+        clientSecret: clientSecret || undefined,
+      });
+      setTest({ works: data.works, text: data.works ? 'It works' : (data.reason ?? 'It did not work') });
+    } catch (err) {
+      setTest({ works: false, text: errorMessage(err, 'Could not test it') });
     }
   };
 
   return (
-    <Dialog
-      title={provider ? `Edit ${provider.displayName}` : 'Add a sign-in provider'}
-      width="560px"
+    <FormDialog
+      title={provider ? `Edit ${provider.displayName}` : 'Add provider'}
+      description="A sign-in service that speaks OpenID Connect."
+      size="regular"
+      submitLabel={provider ? 'Save provider' : 'Add provider'}
+      dirty={JSON.stringify(form) !== JSON.stringify(initial)}
+      failed="Could not save the provider"
+      onSubmit={save}
       onClose={onClose}
-      busy={saving}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" form="provider-form" disabled={saving}>
-            {saving ? 'Saving…' : provider ? 'Save' : 'Add provider'}
-          </Button>
-        </>
-      }
     >
-      <form id="provider-form" onSubmit={submit} className={ui.page} noValidate>
-        <FormField
-          label="Name on the button"
-          type="text"
-          required
-          placeholder="Home login"
-          {...text('displayName')}
-        />
-        <FormField
-          label="Identifier"
-          type="text"
-          required
-          placeholder="authentik"
-          hint={provider ? 'Can’t be changed' : 'A short lowercase name that can’t be changed later'}
-          {...text('name')}
-          disabled={saving || provider !== null}
-        />
-        <FormField
-          label="Type"
-          type="select"
-          value={form.providerType}
-          onChange={(e) => set('providerType', e.target.value as typeof form.providerType)}
-          disabled={saving}
-          options={[
-            { value: 'authentik', label: 'Authentik' },
-            { value: 'generic_oidc', label: 'Other OpenID Connect' },
-          ]}
-        />
-        <FormField
-          label="Address"
-          type="url"
-          required
-          placeholder="https://auth.example.com/application/o/trajectory/"
-          hint="The issuer URL from your provider"
-          {...text('issuerUrl')}
-        />
-        <FormField label="Client ID" type="text" required {...text('clientId')} />
-        <PasswordField
-          label="Client secret"
-          required={!provider}
-          hint={provider ? 'Leave blank to keep the current one' : undefined}
-          {...text('clientSecret')}
-          autoComplete="new-password"
-        />
-        <FormField label="Scopes" type="text" hint="Separated by commas" {...text('scopes')} />
-        <div>
-          <SettingRow title="Create accounts" detail="Give new people an account the first time they sign in">
-            <Switch
-              checked={form.autoRegister}
-              onCheckedChange={(v) => set('autoRegister', v)}
-              disabled={saving}
-              aria-label="Create accounts"
-            />
-          </SettingRow>
-          <SettingRow title="On" detail="Show it on the sign-in page">
-            <Switch
-              checked={form.enabled}
-              onCheckedChange={(v) => set('enabled', v)}
-              disabled={saving}
-              aria-label="On"
-            />
-          </SettingRow>
-        </div>
-        {error && (
-          <p role="alert" style={{ color: 'var(--color-danger)' }}>
-            {error}
-          </p>
-        )}
-      </form>
-    </Dialog>
+      <FormField label="Name on the button" type="text" required placeholder="Home login" {...text('displayName')} />
+      <FormField
+        label="Identifier"
+        type="text"
+        required
+        placeholder="authentik"
+        hint={provider ? 'Can’t be changed' : 'A short lowercase name that can’t be changed later'}
+        {...text('name')}
+        disabled={provider !== null}
+      />
+      <FormField
+        label="Type"
+        type="select"
+        value={form.providerType}
+        onChange={(e) => set('providerType', e.target.value as typeof form.providerType)}
+        options={[
+          { value: 'authentik', label: 'Authentik' },
+          { value: 'generic_oidc', label: 'Other OpenID Connect' },
+        ]}
+      />
+      <FormField
+        label="Address"
+        type="url"
+        required
+        placeholder="https://auth.example.com/application/o/trajectory/"
+        hint={
+          provider
+            ? 'The issuer URL. Changing it needs the client secret again, and people have to connect again.'
+            : 'The issuer URL from your provider'
+        }
+        {...text('issuerUrl')}
+      />
+      <FormField label="Client ID" type="text" required {...text('clientId')} />
+      <PasswordField
+        label="Client secret"
+        required={!provider?.hasClientSecret}
+        error={secretError}
+        hint={
+          provider?.hasClientSecret
+            ? 'Saved. Leave blank to keep it.'
+            : provider
+              ? 'The saved one can’t be read any more. Enter it again.'
+              : undefined
+        }
+        {...text('clientSecret')}
+        autoComplete="new-password"
+      />
+      <FormField label="Scopes" type="text" hint="Separated by commas" {...text('scopes')} />
+      <div>
+        <SettingRow title="Create accounts" detail="Give new people an account the first time they sign in">
+          <Switch checked={form.autoRegister} onCheckedChange={(v) => set('autoRegister', v)} aria-label="Create accounts" />
+        </SettingRow>
+        <SettingRow title="On" detail="Show it on the sign-in page">
+          <Switch checked={form.enabled} onCheckedChange={(v) => set('enabled', v)} aria-label="On" />
+        </SettingRow>
+      </div>
+      <div className={styles.test}>
+        <Button type="button" variant="secondary" onClick={() => void runTest()} disabled={!form.issuerUrl.trim()}>
+          Test
+        </Button>
+        <span role="status" className={test?.works === false ? styles.bad : ui.muted}>
+          {test?.text ?? 'Tries these settings without saving them'}
+        </span>
+      </div>
+    </FormDialog>
   );
 }
 

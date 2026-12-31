@@ -1,4 +1,5 @@
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import styles from './Tabs.module.css';
 
 interface Tab {
@@ -12,20 +13,23 @@ interface Tab {
 interface TabsProps {
   tabs: Tab[];
   activeTab: string;
+  /** Runs as well as going to the tab. */
   onTabChange: (tabId: string) => void;
-  /** Optional props (e.g. data-onboarding-tab) to add to each tab button */
+  /** Optional props (e.g. data-onboarding-tab) to add to each tab */
   getTabButtonProps?: (tabId: string) => Record<string, string | number | boolean | undefined>;
 }
 
+/** Tabs of one page, each at `?tab=`. The first one is the page's own address. */
 function Tabs({ tabs, activeTab, onTabChange, getTabButtonProps }: TabsProps) {
   return (
     <div className={styles.container}>
       <div className={styles.header}>
         {tabs.map((tab) => (
-          <button
+          <Link
             key={tab.id}
-            type="button"
-            aria-current={activeTab === tab.id ? 'true' : undefined}
+            to={{ search: tab === tabs[0] ? '' : `?tab=${tab.id}` }}
+            replace
+            aria-current={activeTab === tab.id ? 'page' : undefined}
             className={[
               styles.tabButton,
               activeTab === tab.id && styles.tabButtonActive,
@@ -37,7 +41,7 @@ function Tabs({ tabs, activeTab, onTabChange, getTabButtonProps }: TabsProps) {
             {...(getTabButtonProps?.(tab.id) ?? {})}
           >
             {tab.label}
-          </button>
+          </Link>
         ))}
       </div>
       <div className={styles.content}>

@@ -30,14 +30,14 @@ export function promptFor(step: OnboardingStep, pathname: string, isMobile: bool
     case 'go_settings_family':
       if (!onHome) return null;
       return {
-        title: 'Open Family',
+        title: 'Open Settings',
         body: (
           <>
             Click <strong>your name</strong>
-            {isMobile ? ' at the top right' : ' in the bottom left'}, then choose <strong>Family</strong>.
+            {isMobile ? ' at the top right' : ' in the bottom left'}, then choose <strong>Settings</strong>.
           </>
         ),
-        targets: ['[data-onboarding="family-menu-item"]', '[data-onboarding="settings-menu"]'],
+        targets: ['[data-onboarding="settings-menu-item"]', '[data-onboarding="settings-menu"]'],
       };
 
     case 'create_family':
@@ -46,7 +46,7 @@ export function promptFor(step: OnboardingStep, pathname: string, isMobile: bool
           title: 'Create a family',
           body: (
             <>
-              Open <strong>Family</strong> from the menu under your name to add a family.
+              Open <strong>Settings</strong> from the menu under your name to add a family.
             </>
           ),
         };
@@ -55,7 +55,7 @@ export function promptFor(step: OnboardingStep, pathname: string, isMobile: bool
         title: 'Create a family',
         body: (
           <>
-            Click <strong>Create a family</strong>, enter a family name, then click <strong>Create</strong>.
+            Click <strong>Create a family</strong>, enter a family name, then click <strong>Create family</strong>.
           </>
         ),
         targets: ['[data-onboarding="create-family-modal"]', '[data-onboarding="add-family"]'],
@@ -69,7 +69,7 @@ export function promptFor(step: OnboardingStep, pathname: string, isMobile: bool
           title: 'Add a child',
           body: (
             <>
-              Open <strong>Family</strong> and click <strong>Add</strong> next to your family.
+              Open <strong>Settings</strong> and click <strong>Add</strong> under your family.
             </>
           ),
         };
