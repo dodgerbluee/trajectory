@@ -7,7 +7,6 @@ import { useNotify } from '@shared/hooks';
 import { downloadExport, errorMessage } from '@lib/api';
 import { saveFile } from '@lib/save-file';
 import { APP_VERSION } from '@lib/version';
-import ui from '@shared/styles/ui.module.css';
 
 function DataTab() {
   const { canEdit } = useFamilyPermissions();
@@ -44,14 +43,10 @@ function DataTab() {
           </Button>
         )}
       </SettingRow>
-      <SettingRow title="Version" detail={`Trajectory ${APP_VERSION}`}>
-        <a
-          className={ui.link}
-          href="https://www.buymeacoffee.com/dodgerbluel"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Buy me a coffee
+      <SettingRow title="Version" detail={`Trajectory ${APP_VERSION}`} />
+      <SettingRow title="Support Trajectory" detail="If you find it useful, you can buy me a coffee.">
+        <a href="https://www.buymeacoffee.com/dodgerbluel" target="_blank" rel="noopener noreferrer">
+          <img src="/buy-me-a-coffee.png" alt="Buy me a coffee" height={40} style={{ display: 'block' }} />
         </a>
       </SettingRow>
       {notice}
