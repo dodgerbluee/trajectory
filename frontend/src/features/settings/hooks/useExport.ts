@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import type { Notify } from '@shared/hooks';
+import { useKeepPage } from '@shared/hooks/useKeepPage';
 import { downloadExport, errorMessage } from '@lib/api';
 import { saveFile } from '@lib/save-file';
 
@@ -10,6 +11,7 @@ export function useExport(notify: Notify) {
   const { user } = useAuth();
   const { canEdit } = useFamilyPermissions();
   const [exporting, setExporting] = useState(false);
+  useKeepPage(exporting);
 
   const exportRecords = async () => {
     setExporting(true);
