@@ -83,6 +83,8 @@ export interface UserPreferences {
   accent: string | null;
   /** null until the person picks. */
   units: string | null;
+  /** Has the contributor badge. */
+  contributor: boolean;
 }
 
 export interface SsoProvider {

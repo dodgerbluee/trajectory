@@ -138,9 +138,23 @@
   object-fit: cover;
 }
 
-.accountName {
+.accountText {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.contributor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  font-size: var(--font-size-sm-tight);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-link);
+}
+
+.accountName {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

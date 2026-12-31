@@ -7,6 +7,11 @@ import { announceSetupCode, clearSetupCode, setRegistrationOpen } from '../../fe
 import { resetPassword } from '../../features/auth/service/reset-password.js';
 import { as, createFamily, createUser, PASSWORD } from '../../test/helpers.js';
 
+// The real code is only in the thank-you message
+vi.mock('../../features/shared/service/contributor-code.js', () => ({
+  isContributorCode: (code: string) => code === 'THE-CODE',
+}));
+
 // Each test gets a fresh app, and with it fresh rate limits.
 let api: ReturnType<typeof request>;
 beforeEach(async () => {
@@ -267,5 +272,25 @@ describe('preferences', () => {
     await user.patch('/api/users/me/preferences', { accent: 'jade', theme: 'dark', units: 'metric' }).expect(200);
     const after = await user.get('/api/users/me/preferences').expect(200);
     expect(after.body.data).toMatchObject({ accent: 'jade', theme: 'dark', units: 'metric' });
+  });
+});
+
+describe('the contributor badge', () => {
+  it('needs the code, goes to that user alone, and gives them nothing else', async () => {
+    const [user, other] = [await createUser(), await createUser()];
+    const badge = async (who: typeof user) => (await who.get('/api/users/me/preferences').expect(200)).body.data.contributor;
+    await api.post('/api/users/me/contributor').send({ code: 'THE-CODE' }).expect(401);
+    for (const code of ['wrong', '', null, true, { $ne: '' }, undefined]) {
+      await user.post('/api/users/me/contributor', { code }).expect(400);
+    }
+    await user.patch('/api/users/me/preferences', { contributor: true }).expect(200);
+    expect(await badge(user)).toBe(false);
+
+    await user.post('/api/users/me/contributor', { code: 'THE-CODE', is_instance_admin: true, id: other.id }).expect(200);
+    expect([await badge(user), await badge(other)]).toEqual([true, false]);
+    await user.get('/api/users').expect(403);
+
+    await user.del('/api/users/me/contributor').expect(200);
+    expect(await badge(user)).toBe(false);
   });
 });

@@ -14,10 +14,15 @@ interface PreferencesContextType {
   accent: Accent;
   dateFormat: DateFormat;
   units: Units;
+  /** Show the contributor badge. */
+  contributor: boolean;
   setTheme: (theme: ThemePreference) => void;
   setAccent: (accent: Accent) => void;
   setDateFormat: (format: DateFormat) => void;
   setUnits: (units: Units) => void;
+  /** Turns the badge on. Throws if the code is not right. */
+  addContributorBadge: (code: string) => Promise<void>;
+  removeContributorBadge: () => Promise<void>;
 }
 
 const STORAGE_THEME = 'theme';
@@ -60,6 +65,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     return stored;
   });
 
+  // Not kept on the device, where the next person to sign in would start with it
+  const [contributor, setContributor] = useState(false);
+
   const applyTheme = useCallback((value: ThemePreference) => {
     localStorage.setItem(STORAGE_THEME, value);
     setThemeState(value);
@@ -90,6 +98,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         if (!current) return;
         applyDateFormat(parseDateFormat(data.date_format));
         applyUnits(parseUnits(data.units));
+        setContributor(data.contributor === true);
         const picked = localStorage.getItem(STORAGE_ACCENT);
         if (data.accent) applyAccent(parseAccent(data.accent));
         // Picked before the account could remember it
@@ -100,11 +109,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       });
     return () => {
       current = false;
+      setContributor(false);
     };
   }, [userId, applyAccent, applyDateFormat, applyUnits]);
 
   const save = useCallback(
-    (changes: Partial<UserPreferences>) => {
+    (changes: Partial<Omit<UserPreferences, 'contributor'>>) => {
       if (userId === undefined) return;
       accountApi
         .updatePreferences(changes)
@@ -119,6 +129,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       accent,
       dateFormat,
       units,
+      contributor,
       setTheme: applyTheme,
       setAccent: (next) => {
         applyAccent(next);
@@ -132,8 +143,16 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         applyUnits(next);
         save({ units: next });
       },
+      addContributorBadge: async (code) => {
+        await accountApi.addContributorBadge(code);
+        setContributor(true);
+      },
+      removeContributorBadge: async () => {
+        await accountApi.removeContributorBadge();
+        setContributor(false);
+      },
     }),
-    [theme, accent, dateFormat, units, applyTheme, applyAccent, applyDateFormat, applyUnits, save]
+    [theme, accent, dateFormat, units, contributor, applyTheme, applyAccent, applyDateFormat, applyUnits, save]
   );
 
   return (
