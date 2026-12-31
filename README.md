@@ -19,6 +19,7 @@ Trajectory keeps your family's medical records on your own server. You log docto
 - Search, change history on visits, and a ZIP export of records and files
 - Works on phones, installs to the home screen, and shows recently loaded records offline
 - Admin pages for users, sign-in and logs
+- Export your records, or delete your account, at any time
 
 ## Screenshots
 
@@ -112,7 +113,37 @@ Using Portainer or Dockge? Paste in the same file. Portainer needs full paths in
 
 Open `http://<server>:3007` and enter the code. The first account is the administrator. Nobody else can register unless you invite them or open registration.
 
-Next, [set up backups](https://trajectoryapp.github.io/trajectory-docs/operations). To open it from outside your home, read about [HTTPS](https://trajectoryapp.github.io/trajectory-docs/reverse-proxy) first. If you already run Trajectory from `docker-compose.prod.yml`, read the [upgrade notes](https://trajectoryapp.github.io/trajectory-docs/operations#if-you-installed-with-docker-composeprodyml) first, because the data paths changed.
+To open it from outside your home, read about [HTTPS](https://trajectoryapp.github.io/trajectory-docs/reverse-proxy) first. If you already run Trajectory from `docker-compose.prod.yml`, read the [upgrade notes](https://trajectoryapp.github.io/trajectory-docs/operations#if-you-installed-with-docker-composeprodyml) first, because the data paths changed.
+
+## Backup and upgrade
+
+Your records are in the database, and photos and attachments are files. Back up both, and keep a copy of `.env`:
+
+```bash
+docker compose exec -T trajectory-db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > trajectory.sql
+sudo tar czf trajectory-files.tar.gz data/uploads data/avatars
+```
+
+The [operations page](https://trajectoryapp.github.io/trajectory-docs/operations) shows how to restore them.
+
+To upgrade, back up first, then:
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+The database is updated when the new version starts. It can't be updated backwards, so to return to an older version, restore the backup you made before upgrading. The account menu shows the version you run.
+
+Single sign-on secrets are encrypted with a key made from `JWT_SECRET`. If you change it, enter them again in Admin > Sign-in.
+
+## Forgotten password
+
+An administrator can set a new one in Admin > Users. If the only administrator is locked out, run this on the server. It prints a new password and signs that account out everywhere:
+
+```bash
+docker compose exec trajectory node dist/cli.js reset-password <username>
+```
 
 ## Limitations
 
