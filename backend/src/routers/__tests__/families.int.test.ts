@@ -127,11 +127,12 @@ describe('adding yourself', () => {
 });
 
 describe('deleting a user in the database', () => {
-  it('works after they made an invite, which stays', async () => {
-    const { owner, parent, familyId } = await parentWithInvite();
+  it('works after they made an invite, which nobody can use any more', async () => {
+    const { owner, parent, familyId, token } = await parentWithInvite();
     await pool.query('DELETE FROM users WHERE id = $1', [parent.id]);
     const { data } = (await owner.get(`/api/families/${familyId}/invites`).expect(200)).body;
     expect(data).toHaveLength(1);
+    await (await createUser()).post('/api/invites/accept', { token }).expect(400);
   });
 });
 
