@@ -2,7 +2,7 @@
 
 Trajectory keeps your family's medical records on your own server. You log doctor visits, illnesses, measurements, vaccines and files for each person, and it shows you growth charts, sick days and what is coming up. It runs as one app container and a PostgreSQL database, with no telemetry and no outside account.
 
-![Home page with upcoming visits, recent visits and a growth chart](docs/images/home.png)
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png"><img alt="Home page with upcoming visits, recent visits and a growth chart" src="docs/images/home.png"></picture>
 
 ## Features
 
@@ -24,7 +24,7 @@ Trajectory keeps your family's medical records on your own server. You log docto
 
 | Trends | Illness | Phone |
 |---|---|---|
-| ![Growth charts](docs/images/trends.png) | ![Calendar of sick days](docs/images/illness.png) | ![Home page on a phone](docs/images/mobile.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/trends-dark.png"><img alt="Growth charts" src="docs/images/trends.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/illness-dark.png"><img alt="Calendar of sick days" src="docs/images/illness.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/mobile-dark.png"><img alt="Home page on a phone" src="docs/images/mobile.png"></picture> |
 
 ## Quick start
 
