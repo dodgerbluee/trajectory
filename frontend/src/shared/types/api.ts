@@ -355,7 +355,10 @@ export interface CreateVisitInput {
 
 export type UpdateVisitInput = Partial<
   Omit<CreateVisitInput, 'person_id' | 'create_illness' | 'illness_severity'>
->;
+> & {
+  /** The one that was loaded. If the record changed since, the server refuses to overwrite it. */
+  updated_at?: string;
+};
 
 export interface VisitAttachment {
   id: number;
@@ -407,7 +410,10 @@ export interface CreateIllnessInput {
   notes?: string | null;
 }
 
-export type UpdateIllnessInput = Partial<Omit<CreateIllnessInput, 'person_id'>>;
+export type UpdateIllnessInput = Partial<Omit<CreateIllnessInput, 'person_id'>> & {
+  /** The one that was loaded. If the record changed since, the server refuses to overwrite it. */
+  updated_at?: string;
+};
 
 // ============================================================================
 // Audit History

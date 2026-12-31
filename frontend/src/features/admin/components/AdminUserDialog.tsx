@@ -9,6 +9,7 @@ import SettingRow from '@shared/components/SettingRow';
 import type { Notify } from '@shared/hooks';
 import { adminUsersApi, errorMessage } from '@lib/api';
 import { formatDateTime } from '@lib/date-utils';
+import { PASSWORD_HINT, passwordProblem } from '@lib/validation';
 import type { AdminUserDetail } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 
@@ -107,7 +108,8 @@ function PasswordForm({ onSave, onCancel }: { onSave: (password: string) => Prom
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (password.length < 8) return setError('Use at least 8 characters');
+    const problem = passwordProblem(password);
+    if (problem) return setError(problem);
     setSaving(true);
     try {
       await onSave(password);
@@ -124,7 +126,7 @@ function PasswordForm({ onSave, onCancel }: { onSave: (password: string) => Prom
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         error={error}
-        hint="At least 8 characters. Check it with the eye button, then pass it on to them."
+        hint={`${PASSWORD_HINT}. Check it with the eye button, then pass it on to them.`}
         autoComplete="new-password"
         autoFocus
         disabled={saving}

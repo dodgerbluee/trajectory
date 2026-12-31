@@ -95,7 +95,7 @@ export function ComingUpCard({
   people: Person[];
   visits: Visit[];
   due: Visit[];
-  canEdit: boolean;
+  canEdit: (personId: number) => boolean;
 }) {
   const late = due.slice(0, 2);
   const next = visits.slice(0, SHOWN - late.length);
@@ -117,12 +117,12 @@ export function ComingUpCard({
             const name = nameOf(people, v.person_id)?.name;
             const title = visitTitle(v);
             return (
-              <Link key={v.id} to={`/visits/${v.id}${canEdit ? '/edit' : ''}`} className={ui.row}>
+              <Link key={v.id} to={`/visits/${v.id}${canEdit(v.person_id) ? '/edit' : ''}`} className={ui.row}>
                 <VisitTypeChip type={v.visit_type} size={34} />
                 <span className={ui.rowText}>
                   <span className={ui.rowTitle}>{name ? `${name}, ${lowerFirst(title)}` : title}</span>
                   <span className={`${ui.rowSub} ${styles.due}`}>
-                    {canEdit ? 'Add how it went' : 'Needs results'}
+                    {canEdit(v.person_id) ? 'Add how it went' : 'Needs results'}
                   </span>
                 </span>
                 <span className={ui.rowEnd}>

@@ -7,7 +7,11 @@ import PageHeader from './PageHeader';
 /** Around pages that add or change records. The server refuses read-only members too; this says so before they fill in a form. */
 function EditorRoute() {
   const { canEdit } = useFamilyPermissions();
-  if (canEdit) return <Outlet />;
+  return canEdit ? <Outlet /> : <ViewOnly />;
+}
+
+/** For pages that change one record, when it is in a family they can only view. */
+export function ViewOnly() {
   return (
     <div className={ui.page}>
       <PageHeader

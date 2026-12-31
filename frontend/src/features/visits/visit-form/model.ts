@@ -141,7 +141,7 @@ const LIMITS: Partial<Record<SectionId, [NumberField, string, number, number, Me
   measurements: [
     ['height_value', 'Height', 0, 120, 'length'],
     ['height_percentile', 'Height percentile', 0, 100],
-    ['weight_value', 'Weight', 0, 1500, 'weight'],
+    ['weight_value', 'Weight', 0, 999, 'weight'],
     ['weight_ounces', 'Ounces', 0, 15],
     ['weight_percentile', 'Weight percentile', 0, 100],
     ['bmi_value', 'BMI', 0, 150],

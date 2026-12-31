@@ -29,7 +29,7 @@ function Shortcuts({ people }: { people: Person[] }) {
         <LinkButton variant="secondary" to={filesOf(people[0])}>
           {fileLabel}
         </LinkButton>
-      ) : (
+      ) : people.length > 1 ? (
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
             <Button variant="secondary">{fileLabel}</Button>
@@ -42,7 +42,7 @@ function Shortcuts({ people }: { people: Person[] }) {
             ))}
           </DropdownMenu.Content>
         </DropdownMenu.Root>
-      )}
+      ) : null}
     </div>
   );
 }

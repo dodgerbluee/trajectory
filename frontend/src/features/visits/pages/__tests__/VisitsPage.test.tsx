@@ -6,7 +6,7 @@ import VisitsPage from '../VisitsPage';
 
 const state = vi.hoisted(() => ({ canEdit: true, isMobile: false }));
 vi.mock('@/contexts/FamilyPermissionsContext', () => ({
-  useFamilyPermissions: () => ({ canEdit: state.canEdit }),
+  useFamilyPermissions: () => ({ canEdit: state.canEdit, canEditRecords: () => state.canEdit }),
 }));
 vi.mock('@shared/hooks', () => ({ useIsMobile: () => state.isMobile }));
 vi.mock('@/contexts/HealthDataContext', () => ({

@@ -22,7 +22,7 @@ import styles from './IllnessesPage.module.css';
 
 function IllnessesPage() {
   const { people, illnesses, loading, error, reload } = useHealthData();
-  const { canEdit } = useFamilyPermissions();
+  const { canEdit, canEditRecords } = useFamilyPermissions();
   const [params, setParams] = useSearchParams();
 
   const thisYear = new Date().getFullYear();
@@ -90,7 +90,7 @@ function IllnessesPage() {
               first={firstYear}
               onChange={(y) => setFilter('year', y === thisYear ? null : String(y))}
             />
-            {canEdit && people.length > 0 && (
+            {(person ? canEditRecords(person) : canEdit && people.length > 0) && (
               <LinkButton to="/illnesses/new" state={personId ? { personId } : undefined}>
                 <LuPlus aria-hidden="true" />
                 Log an illness

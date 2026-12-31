@@ -59,7 +59,7 @@ function PersonDetailPage() {
   const id = Number(useParams().id);
   const [params, setParams] = useSearchParams();
   const { people, visits: allVisits, illnesses: allIllnesses, loading, error, reload } = useHealthData();
-  const { canEdit } = useFamilyPermissions();
+  const { canEditRecords, canEditDetails } = useFamilyPermissions();
   const onboarding = useOnboarding();
   const [notify, notice] = useNotify();
   const [hasOwnFiles, setHasOwnFiles] = useState(false);
@@ -187,7 +187,7 @@ function PersonDetailPage() {
           </>
         }
         media={
-          canEdit ? (
+          canEditDetails(person) ? (
             <AvatarPicker
               label={person.avatar ? 'Change photo' : 'Add a photo'}
               onCropped={async (file) => {
@@ -203,12 +203,14 @@ function PersonDetailPage() {
           )
         }
         actions={
-          canEdit && (
+          canEditRecords(person) && (
             <>
-              <LinkButton to={`/people/${person.id}/edit`} variant="secondary">
-                <LuPencil aria-hidden="true" />
-                Edit
-              </LinkButton>
+              {canEditDetails(person) && (
+                <LinkButton to={`/people/${person.id}/edit`} variant="secondary">
+                  <LuPencil aria-hidden="true" />
+                  Edit
+                </LinkButton>
+              )}
               <LinkButton to={`/people/${person.id}/visits/new`}>
                 <LuPlus aria-hidden="true" />
                 Log a visit
@@ -260,7 +262,7 @@ function VisitsTab({ person, visits }: { person: Person; visits: Visit[] }) {
 }
 
 function IllnessTab({ person, illnesses }: { person: Person; illnesses: Illness[] }) {
-  const { canEdit } = useFamilyPermissions();
+  const canEdit = useFamilyPermissions().canEditRecords(person);
   const [year, setYear] = useState(() => new Date().getFullYear());
   const oldest = illnesses[illnesses.length - 1]?.start_date;
   return (

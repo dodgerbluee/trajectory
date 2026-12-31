@@ -10,16 +10,17 @@
 import express from 'express';
 import type { Response } from 'express';
 import { query } from '../db/connection.js';
-import { ConflictError } from '../middleware/error-handler.js';
+import { ConflictError, ForbiddenError } from '../middleware/error-handler.js';
 import {
   validateRequired,
   validateEnum,
+  validatePositiveInteger,
 } from '../middleware/validation.js';
 import { authenticate, type AuthRequest } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/error-handler.js';
 import { createResponse } from '../types/api.js';
 import { validateBirthDate } from '../features/shared/service/records.js';
-import { createSelfRecordForUser } from '../features/families/service/family-access.js';
+import { canEditFamily, createSelfRecordForUser } from '../features/families/service/family-access.js';
 
 export const meRouter = express.Router();
 
@@ -29,7 +30,7 @@ const GENDER_VALUES = ['male', 'female'] as const;
 
 /**
  * POST /api/me/self-record
- * Body: { name, date_of_birth (YYYY-MM-DD), gender ('male' | 'female') }
+ * Body: { name, date_of_birth (YYYY-MM-DD), gender ('male' | 'female'), family_id? }
  * Creates the authenticated user's self-record row. 409 if one already exists.
  *
  * Atomic via people_user_id_unique + ON CONFLICT inside
@@ -45,11 +46,12 @@ meRouter.post(
     const date_of_birth = validateBirthDate(req.body?.date_of_birth);
     const gender = validateEnum(req.body?.gender, 'gender', GENDER_VALUES);
 
-    const personId = await createSelfRecordForUser(userId, {
-      name,
-      date_of_birth,
-      gender,
-    });
+    const familyId = req.body?.family_id == null ? undefined : validatePositiveInteger(req.body.family_id, 'family_id');
+    if (familyId !== undefined && !(await canEditFamily(userId, familyId))) {
+      throw new ForbiddenError('You do not have permission to add people to this family.');
+    }
+
+    const personId = await createSelfRecordForUser(userId, { name, date_of_birth, gender }, familyId);
 
     if (personId == null) {
       // ON CONFLICT path: the row already existed. Mark the prompt dismissed
