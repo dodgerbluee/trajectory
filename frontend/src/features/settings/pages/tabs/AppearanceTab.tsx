@@ -18,7 +18,7 @@ function AppearanceTab() {
 
   return (
     <>
-      <SettingRow title="Theme" detail="System follows your phone or computer">
+      <SettingRow title="Theme" detail="Only on this device. System follows your phone or computer.">
         <SegmentedControl.Root
           value={theme}
           onValueChange={(v) => setTheme(v as typeof theme)}

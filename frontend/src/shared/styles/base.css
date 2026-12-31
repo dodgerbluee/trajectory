@@ -72,6 +72,10 @@ p {
   outline-offset: 2px; /* a11y: keep 2px for visibility */
 }
 
+html {
+  color-scheme: light;
+}
+
 [data-theme="dark"] {
   color-scheme: dark;
 }

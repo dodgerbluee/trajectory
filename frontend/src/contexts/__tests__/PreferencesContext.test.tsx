@@ -10,8 +10,13 @@ vi.mock('../AuthContext', () => {
 });
 
 function Probe() {
-  const { accent, setAccent } = usePreferences();
-  return <button onClick={() => setAccent('plum')}>{accent}</button>;
+  const { accent, setAccent, theme, setTheme } = usePreferences();
+  return (
+    <>
+      <button onClick={() => setAccent('plum')}>{accent}</button>
+      <input type="checkbox" aria-label={theme} onChange={() => setTheme('light')} />
+    </>
+  );
 }
 
 const saved = (accent: string | null) =>
@@ -62,4 +67,16 @@ describe('accent color', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/only changed on this device/);
     expect(localStorage.getItem('accent')).toBe('plum');
   });
+});
+
+it('keeps the theme on this device, whatever the account says', async () => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  saved('jade');
+  open();
+  await waitFor(() => expect(screen.getByRole('button')).toHaveTextContent('jade'));
+  await act(async () => screen.getByLabelText('system').click());
+  expect(screen.getByLabelText('light')).toBeInTheDocument();
+  expect(localStorage.getItem('theme')).toBe('light');
+  expect(api.updatePreferences).not.toHaveBeenCalled();
 });

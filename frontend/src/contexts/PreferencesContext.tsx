@@ -39,7 +39,10 @@ function parseUnits(value: string | null): Units {
   return value === 'us' || value === 'metric' ? value : regionalUnits();
 }
 
-/** Kept on the device so they apply before the server answers, and on the account for other devices. */
+/**
+ * Kept on the device so they apply before the server answers, and on the account for other devices.
+ * The theme is the device's own, because a phone and a computer often want different ones.
+ */
 export function PreferencesProvider({ children }: { children: ReactNode }) {
   const userId = useAuth().user?.id;
   const [notify, notice] = useNotify();
@@ -85,7 +88,6 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       .getPreferences()
       .then(({ data }) => {
         if (!current) return;
-        applyTheme(parseTheme(data.theme));
         applyDateFormat(parseDateFormat(data.date_format));
         applyUnits(parseUnits(data.units));
         const picked = localStorage.getItem(STORAGE_ACCENT);
@@ -99,7 +101,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     return () => {
       current = false;
     };
-  }, [userId, applyTheme, applyAccent, applyDateFormat, applyUnits]);
+  }, [userId, applyAccent, applyDateFormat, applyUnits]);
 
   const save = useCallback(
     (changes: Partial<UserPreferences>) => {
@@ -117,10 +119,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       accent,
       dateFormat,
       units,
-      setTheme: (next) => {
-        applyTheme(next);
-        save({ theme: next });
-      },
+      setTheme: applyTheme,
       setAccent: (next) => {
         applyAccent(next);
         save({ accent: next });
