@@ -10,6 +10,8 @@ import { fieldProblem } from '@lib/problems';
 import type { OAuthProviderConfig } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 import styles from './AdminSignIn.module.css';
+import { useCanConfirm } from '../hooks/useCanConfirm';
+import OwnPassword from './OwnPassword';
 
 interface ProviderDialogProps {
   /** null adds a new one. */
@@ -35,6 +37,22 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
   const [secretError, setSecretError] = useState<string>();
   const [test, setTest] = useState<{ works?: boolean | null; text: string } | null>(null);
 
+  const canConfirm = useCanConfirm();
+  const [password, setPassword] = useState('');
+  const [passwordError, setPasswordError] = useState<string>();
+  /** The server wants the password although it did not look needed here: the provider changed meanwhile. */
+  const [asked, setAsked] = useState(false);
+
+  // Whoever controls where people sign in can sign in as anyone, so these take your own password
+  const newClient =
+    !provider ||
+    form.issuerUrl !== provider.issuerUrl ||
+    form.clientId !== provider.clientId ||
+    form.clientSecret !== '';
+  const turnsOn = provider !== null && form.enabled && !provider.enabled;
+  const needsPassword = newClient || turnsOn || asked;
+  const underSwitch = turnsOn && !newClient;
+
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
     setTest(null);
     setForm((f) => ({ ...f, [key]: value }));
@@ -49,16 +67,24 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
     const { displayName, providerType, clientId, clientSecret, issuerUrl, scopes, autoRegister, enabled } = form;
     const shared = { displayName, providerType, clientId, issuerUrl, scopes, autoRegister, enabled };
     setSecretError(undefined);
+    setPasswordError(undefined);
+    if (needsPassword && !password) {
+      setPasswordError('Enter your current password');
+      return false;
+    }
+    const proof = needsPassword ? { currentPassword: password } : {};
     try {
       if (provider) {
-        await oauthProvidersApi.update(provider.id, { ...shared, clientSecret: clientSecret || undefined });
+        await oauthProvidersApi.update(provider.id, { ...shared, clientSecret: clientSecret || undefined, ...proof });
       } else {
-        await oauthProvidersApi.create({ ...shared, name: form.name.trim(), clientSecret });
+        await oauthProvidersApi.create({ ...shared, name: form.name.trim(), clientSecret, ...proof });
       }
     } catch (err) {
-      const problem = fieldProblem(err, 'clientSecret');
-      if (!problem) throw err;
-      setSecretError(problem);
+      const [secret, own] = [fieldProblem(err, 'clientSecret'), fieldProblem(err, 'currentPassword')];
+      if (!secret && !own) throw err;
+      setSecretError(secret);
+      setPasswordError(own);
+      if (own) setAsked(true);
       return false;
     }
     onSaved();
@@ -81,14 +107,25 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
     }
   };
 
+  const confirmation = needsPassword && (
+    <OwnPassword
+      purpose={!provider ? 'add a provider' : underSwitch ? 'turn a provider on' : 'change where people sign in'}
+      value={password}
+      onChange={setPassword}
+      error={passwordError}
+      inRows={underSwitch}
+    />
+  );
+
   return (
     <FormDialog
       title={provider ? `Edit ${provider.displayName}` : 'Add provider'}
       description="A sign-in service that speaks OpenID Connect."
       size="regular"
       submitLabel={provider ? 'Save provider' : 'Add provider'}
-      dirty={JSON.stringify(form) !== JSON.stringify(initial)}
+      dirty={password !== '' || JSON.stringify(form) !== JSON.stringify(initial)}
       failed="Could not save the provider"
+      canSubmit={!needsPassword || canConfirm}
       onSubmit={save}
       onClose={onClose}
     >
@@ -139,6 +176,7 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
         {...text('clientSecret')}
         autoComplete="new-password"
       />
+      {!underSwitch && confirmation}
       <FormField label="Scopes" type="text" hint="Separated by commas" {...text('scopes')} />
       <div>
         <SettingRow title="Create accounts" detail="Give new people an account the first time they sign in">
@@ -147,6 +185,7 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
         <SettingRow title="On" detail="Show it on the sign-in page">
           <Switch checked={form.enabled} onCheckedChange={(v) => set('enabled', v)} aria-label="On" />
         </SettingRow>
+        {underSwitch && confirmation}
       </div>
       <div className={styles.test}>
         <Button type="button" variant="secondary" onClick={() => void runTest()} disabled={!form.issuerUrl.trim()}>

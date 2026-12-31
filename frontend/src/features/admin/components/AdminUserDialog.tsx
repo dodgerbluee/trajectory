@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Switch } from '@radix-ui/themes';
 import { useAuth } from '@/contexts/AuthContext';
 import Button from '@shared/components/Button';
@@ -15,7 +15,8 @@ import { formatDateTime } from '@lib/date-utils';
 import { fieldProblem } from '@lib/problems';
 import { PASSWORD_HINT, passwordProblem } from '@lib/validation';
 import type { AdminUser, Deletion } from '@shared/types/api';
-import styles from './AdminUsers.module.css';
+import { useCanConfirm } from '../hooks/useCanConfirm';
+import OwnPassword from './OwnPassword';
 
 interface AdminUserDialogProps {
   /** null adds a new one. */
@@ -29,6 +30,7 @@ const FIELDS = ['username', 'display_name', 'email', 'password', 'currentPasswor
 
 function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogProps) {
   const { user: me, checkAuth } = useAuth();
+  const canConfirm = useCanConfirm();
   const isMe = user !== null && user.id === me?.id;
   const [initial] = useState(() => ({
     display_name: user?.display_name ?? '',
@@ -53,7 +55,7 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
   const makesAdmin = !isMe && form.is_instance_admin && !initial.is_instance_admin;
   const setsPassword = user !== null && !isMe && form.password !== '';
   const givesAccess = makesAdmin || setsPassword;
-  const cannotConfirm = givesAccess && me?.hasPassword === false;
+  const cannotConfirm = givesAccess && !canConfirm;
   const needsPassword = asked || changesOwnSignIn || (givesAccess && !cannotConfirm);
 
   const text = (key: (typeof FIELDS)[number]) => ({
@@ -89,34 +91,22 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
     onClose();
   };
 
-  // Under whatever asks for it, and in view, because the form scrolls
+  // Right under whatever asks for it
   const underPassword = setsPassword || changesOwnSignIn;
-  const proof = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    proof.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [needsPassword, cannotConfirm, underPassword, errors.currentPassword]);
   const confirmation = (needsPassword || cannotConfirm) && (
-    <div ref={proof}>
-      {needsPassword ? (
-        <PasswordField
-          label="Your current password"
-          hint={
-            changesOwnSignIn
-              ? 'Needed to change your own username, email or password'
-              : setsPassword && !makesAdmin
-                ? 'Needed to set someone’s password'
-                : 'Needed to make someone an administrator'
-          }
-          {...text('currentPassword')}
-          autoComplete="current-password"
-        />
-      ) : (
-        <p role="alert">
-          {makesAdmin ? 'Making someone an administrator' : 'Setting someone’s password'} takes your own password, and you
-          have none. Another administrator can set one for you, or run the reset-password command on the server.
-        </p>
-      )}
-    </div>
+    <OwnPassword
+      purpose={
+        changesOwnSignIn
+          ? 'change your own username, email or password'
+          : setsPassword && !makesAdmin
+            ? 'set someone’s password'
+            : 'make someone an administrator'
+      }
+      value={form.currentPassword}
+      onChange={(currentPassword) => setForm((f) => ({ ...f, currentPassword }))}
+      error={errors.currentPassword}
+      inRows={!underPassword}
+    />
   );
 
   return (
@@ -175,7 +165,7 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
               aria-label="Instance admin"
             />
           </SettingRow>
-          {!underPassword && confirmation && <div className={styles.proof}>{confirmation}</div>}
+          {!underPassword && confirmation}
           {user && !isMe && (
             <SettingRow title="Disabled" detail="They are signed out and can’t sign in. Their unused invites stop working. Everything else stays.">
               <Switch
