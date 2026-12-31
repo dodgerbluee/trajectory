@@ -30,7 +30,7 @@ import styles from './HomePage.module.css';
 
 function HomePage() {
   const isMobile = useIsMobile();
-  const { canEdit } = useFamilyPermissions();
+  const { canEdit, canEditRecords, refreshPermissions } = useFamilyPermissions();
   const { people, visits, illnesses, sickIds, loading, error, reload } = useHealthData();
   const onboarding = useOnboarding();
   const { user, checkAuth } = useAuth();
@@ -61,6 +61,7 @@ function HomePage() {
   if (error) return <ErrorMessage message={error} onRetry={reload} />;
 
   const sickNow = illnesses.filter((i) => isSickNow(i) && people.some((p) => p.id === i.person_id));
+  const canEditOne = (personId: number) => people.some((p) => p.id === personId && canEditRecords(p));
   const only = sickNow.length === 1 ? sickNow[0] : null;
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -90,7 +91,7 @@ function HomePage() {
                   See visit
                 </LinkButton>
               )}
-              {canEdit ? (
+              {canEditOne(only.person_id) ? (
                 <LinkButton to={`/illnesses/${only.id}/edit`}>Update illness</LinkButton>
               ) : (
                 <LinkButton variant="secondary" to={`/illnesses/${only.id}`}>
@@ -112,14 +113,14 @@ function HomePage() {
       ) : (
         <>
           {isMobile && <PeopleRow people={people} sickIds={sickIds} />}
-          {isMobile && canEdit && <Shortcuts people={people} />}
+          {isMobile && canEdit && <Shortcuts people={people.filter(canEditRecords)} />}
           {sickNow.length > 1 && <SickNowCard people={people} illnesses={sickNow} />}
           <div className={styles.grid}>
             <ComingUpCard
               people={people}
               visits={visits.filter(isUpcoming).reverse()}
               due={visits.filter(needsResults)}
-              canEdit={canEdit}
+              canEdit={canEditOne}
             />
             <RecentCard people={people} visits={visits} />
             <Card
@@ -149,7 +150,7 @@ function HomePage() {
             setAnswered(true);
             if (photoProblem) notify(`You were added, but the photo failed: ${photoProblem}`, 'error');
             void checkAuth();
-            if (added) void reload();
+            if (added) void Promise.all([reload(), refreshPermissions()]);
           }}
         />
       )}

@@ -21,12 +21,14 @@ import ui from '@shared/styles/ui.module.css';
 
 function VisitsPage() {
   const { people, visits, loading, error, reload } = useHealthData();
-  const { canEdit } = useFamilyPermissions();
+  const { canEdit, canEditRecords } = useFamilyPermissions();
   const isMobile = useIsMobile();
   const [params, setParams] = useSearchParams();
 
   const personId = Number(params.get('person')) || null;
   const type = VISIT_TYPES.find((t) => t === params.get('type')) ?? null;
+  const selected = people.find((p) => p.id === personId);
+  const canLog = selected ? canEditRecords(selected) : canEdit;
   const view = params.get('view') === 'notes' ? 'notes' : 'list';
 
   const setFilter = (name: string, value: string | null) => {
@@ -75,7 +77,7 @@ function VisitsPage() {
               </Button>
             )}
             {/* Phones have the + in the tab bar */}
-            {canEdit && !isMobile && (
+            {canLog && !isMobile && (
               <LinkButton to={personId ? `/people/${personId}/visits/new` : '/visits/new'}>
                 <LuPlus aria-hidden="true" />
                 Log a visit

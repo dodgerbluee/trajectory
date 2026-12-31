@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { PersonAvatar } from '@features/people/components';
 import { LinkButton } from '@shared/components/Button';
@@ -17,7 +18,8 @@ function AddIllnessPage() {
   const navigate = useNavigate();
   const [query] = useSearchParams();
   const fromState = (useLocation().state as { personId?: number } | null)?.personId;
-  const { people, loading, error, reload } = useHealthData();
+  const { people: everyone, loading, error, reload } = useHealthData();
+  const people = everyone.filter(useFamilyPermissions().canEditRecords);
   const [notify, notice] = useNotify();
   const [pickedId, setPickedId] = useState<number | null>(fromState ?? (Number(query.get('person_id')) || null));
   const [saving, setSaving] = useState(false);
@@ -36,7 +38,7 @@ function AddIllnessPage() {
       </div>
     );
   }
-  const personId = people.length === 1 ? people[0].id : pickedId;
+  const personId = people.length === 1 ? people[0].id : (people.find((p) => p.id === pickedId)?.id ?? null);
 
   const save = async (payload: IllnessPayload) => {
     if (!personId) return;

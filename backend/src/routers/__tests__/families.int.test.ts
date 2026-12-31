@@ -74,6 +74,67 @@ describe('moving someone to another family', () => {
   });
 });
 
+describe('adding yourself', () => {
+  const me = { name: 'Me', date_of_birth: '1990-01-01', gender: 'female' };
+  const familyOf = async (id: number) =>
+    (await pool.query<{ family_id: number }>('SELECT family_id FROM people WHERE id = $1', [id])).rows[0].family_id;
+
+  it('puts a parent who joined by invite in the family they share', async () => {
+    const { owner, parent, familyId } = await parentWithInvite();
+    const { personId } = (await parent.post('/api/me/self-record', me).expect(201)).body.data;
+    expect(await familyOf(personId)).toBe(familyId);
+    await owner.get(`/api/people/${personId}`).expect(200);
+    // The same goes for anyone else they add without naming a family
+    const child = (await parent.post('/api/people', { ...me, name: 'Child' }).expect(201)).body.data;
+    expect(child.family_id).toBe(familyId);
+  });
+
+  it('prefers a family they own, unless they pick another', async () => {
+    const { parent, familyId } = await parentWithInvite();
+    const own = await createFamily([[parent, 'owner']]);
+    const first = (await parent.post('/api/me/self-record', me).expect(201)).body.data.personId;
+    expect(await familyOf(first)).toBe(own);
+    await parent.del(`/api/people/${first}`).expect(204);
+    const second = (await parent.post('/api/me/self-record', { ...me, family_id: familyId }).expect(201)).body.data.personId;
+    expect(await familyOf(second)).toBe(familyId);
+  });
+
+  it('never adds to a family they can only read', async () => {
+    const [owner, reader] = [await createUser(), await createUser()];
+    const familyId = await createFamily([
+      [owner, 'owner'],
+      [reader, 'read_only'],
+    ]);
+    await reader.post('/api/me/self-record', { ...me, family_id: familyId }).expect(403);
+    const { personId } = (await reader.post('/api/me/self-record', me).expect(201)).body.data;
+    expect(await familyOf(personId)).not.toBe(familyId);
+    await owner.get(`/api/people/${personId}`).expect(404);
+  });
+
+  it('lets them move their own record, and nobody else', async () => {
+    const { owner, parent, familyId } = await parentWithInvite();
+    const [parents, owners] = [await createFamily([[parent, 'owner']]), await createFamily([[owner, 'owner']])];
+    const { personId } = (await parent.post('/api/me/self-record', me).expect(201)).body.data;
+    expect(await familyOf(personId)).toBe(parents);
+
+    await parent.put(`/api/people/${personId}`, { family_id: owners }).expect(403);
+    await parent.put(`/api/people/${personId}`, { family_id: familyId }).expect(200);
+    await owner.get(`/api/people/${personId}`).expect(200);
+    await owner.put(`/api/people/${personId}`, { family_id: owners }).expect(403);
+    await parent.put(`/api/people/${personId}`, { family_id: parents }).expect(200);
+    await owner.get(`/api/people/${personId}`).expect(404);
+  });
+});
+
+describe('deleting a user in the database', () => {
+  it('works after they made an invite, which stays', async () => {
+    const { owner, parent, familyId } = await parentWithInvite();
+    await pool.query('DELETE FROM users WHERE id = $1', [parent.id]);
+    const { data } = (await owner.get(`/api/families/${familyId}/invites`).expect(200)).body;
+    expect(data).toHaveLength(1);
+  });
+});
+
 describe('deleting someone', () => {
   it('is for the family owner, except for your own record', async () => {
     const { owner, parent, familyId } = await parentWithInvite();

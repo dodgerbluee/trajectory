@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import Button, { LinkButton } from '@shared/components/Button';
 import FormField from '@shared/components/FormField';
 import LoadingSpinner from '@shared/components/LoadingSpinner';
@@ -22,6 +23,7 @@ function InvitePage() {
   const [query, setQuery] = useSearchParams();
   const token = query.get('token')?.trim() ?? '';
   const { isAuthenticated, isLoading, checkAuth } = useAuth();
+  const { refreshPermissions } = useFamilyPermissions();
   const navigate = useNavigate();
   const [pasted, setPasted] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,6 +36,7 @@ function InvitePage() {
       const { data } = await familiesApi.acceptInvite(token);
       // They have a family now, so the tour that creates one would only confuse
       await accountApi.completeOnboarding().then(checkAuth).catch(() => undefined);
+      await refreshPermissions();
       navigate('/', { replace: true, state: { message: `You joined ${data.family_name ?? 'the family'}.` } });
     } catch (err) {
       setProblem(errorMessage(err, 'Could not join. Please try again.'));

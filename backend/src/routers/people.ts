@@ -106,7 +106,7 @@ peopleRouter.get('/:id/history', async (req: AuthRequest, res: Response, next: N
 /**
  * POST /api/people
  * Create a new person. Optional body.family_id: create in that family (user must be owner/parent).
- * If omitted, uses default (first owner) family.
+ * If omitted, see getOrCreateDefaultFamilyForUser.
  */
 peopleRouter.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -171,28 +171,22 @@ peopleRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunct
     let paramCount = 1;
 
     // Move the person to another family. This can take someone's access away, so only
-    // the owner of the family they leave may do it. Their records go with them.
+    // the owner of the family they leave may do it, or the person themself. Their records go with them.
     let move: { from: number; to: number } | null = null;
     if (req.body.family_id !== undefined && req.body.family_id !== null) {
       const destFamilyId = validatePositiveInteger(req.body.family_id, 'family_id');
       if (!(await canEditFamily(req.userId!, destFamilyId))) {
         throw new ForbiddenError('You do not have permission to move people into this family.');
       }
-      // A self-record (people.user_id set) draws its access from its owner's
-      // family_members membership, which does not travel with the person row —
-      // moving it would strand the owner from their own data. Disallow for now;
-      // moving one's own self-record between one's families is a follow-up.
       const current = await query<{ user_id: number | null; family_id: number }>(
         'SELECT user_id, family_id FROM people WHERE id = $1',
         [id]
       );
       if (current.rows.length === 0) throw new NotFoundError('Person');
       const { user_id: selfOf, family_id: from } = current.rows[0];
-      if (selfOf != null) {
-        throw new ValidationError('A personal (self) record cannot be moved to another family.');
-      }
       if (from !== destFamilyId) {
-        if ((await getFamilyRole(req.userId!, from)) !== 'owner') {
+        // Your own record is yours to move: only you get this far with it, and you are in both families.
+        if (selfOf == null && (await getFamilyRole(req.userId!, from)) !== 'owner') {
           throw new ForbiddenError('Only the owner of a family can move people out of it.');
         }
         move = { from, to: destFamilyId };

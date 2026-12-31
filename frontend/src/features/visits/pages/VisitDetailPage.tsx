@@ -46,7 +46,7 @@ import styles from './VisitDetailPage.module.css';
 function VisitDetailPage() {
   const id = Number(useParams().id);
   const navigate = useNavigate();
-  const { canEdit } = useFamilyPermissions();
+  const { canEditRecords } = useFamilyPermissions();
   const { illnesses } = useHealthData();
   const { visit, person, attachments, history, loading, error, reload, reloadFiles } = useVisitDetail(id);
   const [notify, notice] = useNotify();
@@ -57,6 +57,7 @@ function VisitDetailPage() {
   if (loading) return <PageSkeleton cards={2} />;
   if (error) return <ErrorMessage message={error} onRetry={reload} />;
   if (!visit || !person) return <NotFoundMessage>We couldn’t find this visit.</NotFoundMessage>;
+  const canEdit = canEditRecords(person);
 
   const title = visitTitle(visit);
   const upcoming = isUpcoming(visit);
@@ -296,7 +297,7 @@ function VisitDetailPage() {
           {(canEdit || attachments.length > 0) && (
             <DetailSection title="Attachments">
               <div className={styles.files}>
-                <FileList files={attachments} onChanged={reloadFiles} />
+                <FileList files={attachments} canEdit={canEdit} onChanged={reloadFiles} />
                 {canEdit && (
                   <FileUpload
                     multiple

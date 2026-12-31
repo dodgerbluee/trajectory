@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { useHealthData } from '@/contexts/HealthDataContext';
 import { PersonAvatar } from '@features/people/components';
+import { ViewOnly } from '@shared/components/EditorRoute';
 import ErrorMessage from '@shared/components/ErrorMessage';
 import NotFoundMessage from '@shared/components/NotFoundMessage';
 import PageHeader from '@shared/components/PageHeader';
@@ -17,6 +19,7 @@ function EditIllnessPage() {
   const navigate = useNavigate();
   const leave = useLeaveForm(`/illnesses/${id}`);
   const { people, illnesses, loading, error, reload } = useHealthData();
+  const { canEditRecords } = useFamilyPermissions();
   const [notify, notice] = useNotify();
   const [saving, setSaving] = useState(false);
 
@@ -25,6 +28,7 @@ function EditIllnessPage() {
   const person = people.find((p) => p.id === illness?.person_id);
   if (error) return <ErrorMessage message={error} onRetry={reload} />;
   if (!illness || !person) return <NotFoundMessage>We couldn’t find this illness.</NotFoundMessage>;
+  if (!canEditRecords(person)) return <ViewOnly />;
 
   const save = async (payload: IllnessPayload) => {
     setSaving(true);
