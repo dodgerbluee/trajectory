@@ -43,6 +43,7 @@ function EditVisit({ visit, person }: { visit: Visit; person: Person }) {
       const { illnesses, ...rest } = payload;
       await visitsApi.update(visit.id, {
         ...rest,
+        updated_at: visit.updated_at,
         // Leaving an already empty list out keeps it out of the change history
         ...(illnesses && (illnesses.length > 0 || visit.illnesses?.length) ? { illnesses } : {}),
       });

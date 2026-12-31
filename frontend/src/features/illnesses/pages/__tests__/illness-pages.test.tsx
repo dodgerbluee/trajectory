@@ -18,6 +18,7 @@ vi.mock('@/contexts/HealthDataContext', () => {
     severity: 5,
     visit_id: null,
     notes: 'Rest',
+    updated_at: '2024-01-06T10:00:00.000Z',
   };
   const health = {
     people: [{ id: 1, name: 'Ada', date_of_birth: '2015-01-01', gender: 'female', avatar: null }],
@@ -63,5 +64,10 @@ it('clears what was deleted from a saved illness', async () => {
   await user.clear(screen.getByLabelText('Notes'));
   await user.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(router.state.location.pathname).toBe('/illnesses/4'));
-  expect(sentTo(calls, 'PUT /api/illnesses/4')[0]).toMatchObject({ symptoms: null, notes: null, severity: 5 });
+  expect(sentTo(calls, 'PUT /api/illnesses/4')[0]).toMatchObject({
+    symptoms: null,
+    notes: null,
+    severity: 5,
+    updated_at: '2024-01-06T10:00:00.000Z',
+  });
 });
