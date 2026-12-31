@@ -300,14 +300,14 @@ peopleRouter.put('/:id', async (req: AuthRequest, res: Response, next: NextFunct
 
 /**
  * DELETE /api/people/:id
- * Delete a person (only if user can access and has edit permission).
+ * Delete a person and all their records. For the family's owner, or for your own record.
  */
 peopleRouter.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const id = validatePositiveInteger(req.params.id, 'id');
     await requirePersonAccess(req.userId!, id, 'Person');
     if (!(await canDeletePerson(req.userId!, id))) {
-      throw new ForbiddenError('You do not have permission to delete this person.');
+      throw new ForbiddenError('Only the owner of the family can delete someone. An adult deletes their own record.');
     }
 
     const files = await attachmentFilesOf(pool, { personId: id });

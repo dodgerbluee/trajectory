@@ -28,7 +28,8 @@ Every record belongs to a person, and every person to a family. Never read or wr
 |---|---|
 | `requirePersonAccess` | Any member of the family. Answers 404 to everyone else. |
 | `requirePersonEdit` | Owners and parents. Answers 403 to read-only members. |
-| `canEditPersonIdentity`, `canDeletePerson` | The same, except that only the user can change or delete their own record |
+| `canEditPersonIdentity` | The same, except that only the user can change their own record |
+| `canDeletePerson` | The family's owner. Only the user can delete their own record. |
 | `getAccessiblePersonIds` | For lists: everyone the user can see |
 
 `routers/__tests__/access.int.test.ts` lists who may use each route, and fails for a route it doesn't know.
