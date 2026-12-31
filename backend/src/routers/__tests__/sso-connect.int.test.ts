@@ -271,9 +271,9 @@ describe('an account without a password', () => {
       request(app)[method](url).set('Authorization', `Bearer ${accessToken}`).set('Cookie', cookie).send(body);
     return { accessToken, refreshToken, send };
   };
-  const confirm = async (user: Awaited<ReturnType<typeof newcomer>>, claims: { sub: string; auth_time?: number }) => {
+  const confirm = async (user: Awaited<ReturnType<typeof newcomer>>, claims: { sub: string; auth_time?: unknown }) => {
     const res = await user.send('post', '/api/auth/oauth/confirm')().expect(200);
-    const back = await comeBack(sso.approve(res.body.data.url, claims), cookieOf(res));
+    const back = await comeBack(sso.approve(res.body.data.url, { auth_time: Math.floor(Date.now() / 1000), ...claims }), cookieOf(res));
     const cookie = /trajectory_confirmed=[^;]+/.exec(String(back.headers['set-cookie']))?.[0] ?? '';
     return { url: res.body.data.url as string, location: back.headers.location, cookie, raw: String(back.headers['set-cookie']) };
   };
@@ -312,6 +312,11 @@ describe('an account without a password', () => {
     const hourAgo = Math.floor(Date.now() / 1000) - 3600;
     const old = await confirm(user, { sub: 'greta-1', auth_time: hourAgo });
     expect([old.cookie, old.location]).toEqual(['', expect.stringMatching(/sso=failed$/)]);
+
+    for (const auth_time of [undefined, String(Math.floor(Date.now() / 1000)), null]) {
+      const untimed = await confirm(user, { sub: 'greta-1', auth_time });
+      expect([untimed.cookie, untimed.location]).toEqual(['', expect.stringMatching(/sso=untimed$/)]);
+    }
 
     const { cookie } = await confirm(user, { sub: 'greta-1' });
     const elsewhere = await newcomer();

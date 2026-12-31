@@ -12,6 +12,8 @@ import { useExport } from '../../hooks/useExport';
 const CONFIRM_PROBLEMS: Record<string, string> = {
   used: 'That is not the login this account belongs to, so nothing was deleted.',
   cancelled: 'Signing in was cancelled, so nothing was deleted.',
+  untimed:
+    'Your sign-in service doesn’t say when you signed in, so nothing was deleted. Ask your administrator to set a password for you, then use that.',
   failed: 'Could not confirm that it is you, so nothing was deleted. Please try again.',
 };
 

@@ -31,7 +31,7 @@ export async function startProvider(port = 0) {
     if (url.pathname === '/authorize') {
       // Signs in at once, as the person named in the `as` cookie or as Greta.
       const as = /as=(\w+)/.exec(req.headers.cookie ?? '')?.[1] ?? 'greta';
-      res.writeHead(302, { Location: approve(url.href, { sub: `${as}-1`, preferred_username: as }) }).end();
+      res.writeHead(302, { Location: approve(url.href, { sub: `${as}-1`, preferred_username: as, auth_time: Math.floor(Date.now() / 1000) }) }).end();
       return;
     }
     if (url.pathname !== '/token') return answer(404, {});

@@ -66,6 +66,13 @@ export interface ProviderCheck {
   reason: string | null;
 }
 
+/** Without the time someone signed in, an old sign-in can't be told from a new one. */
+export class NoSignInTime extends Error {
+  constructor() {
+    super('The sign-in service does not say when you signed in.');
+  }
+}
+
 /** The provider answered, and said no. */
 class ProviderRefusal extends Error {
   constructor(
@@ -304,16 +311,17 @@ export abstract class BaseProvider {
   /**
    * Who signed in. The ID token is signed and tied to this sign-in, so it decides.
    * The user info only adds to it, and only when it is about the same person
-   * (OpenID Connect Core, section 5.3.2). With `since`, a sign-in from before that is refused, as far
-   * as the provider says when it was.
+   * (OpenID Connect Core, section 5.3.2). With `since`, it must also say that they
+   * signed in after that.
    */
   async identify(tokens: TokenResponse, expectedNonce: string, since?: Date): Promise<NormalizedOAuthUser> {
     if (!tokens.id_token) {
       throw new Error('ID token validation failed: the provider sent no ID token');
     }
     const claims = await this.validateIdToken(tokens.id_token, expectedNonce);
+    if (since && typeof claims.auth_time !== 'number') throw new NoSignInTime();
     // Its clock may differ a little
-    if (since && typeof claims.auth_time === 'number' && claims.auth_time * 1000 < since.getTime() - 60_000) {
+    if (since && Number(claims.auth_time) * 1000 < since.getTime() - 60_000) {
       throw new Error('ID token validation failed: the provider did not ask them to sign in again');
     }
     const userInfo = tokens.access_token ? await this.getUserInfo(tokens.access_token) : {};

@@ -77,8 +77,9 @@ describe('with password sign-in turned off', () => {
   it('still lets administrators in, also with a password reset on the server', async () => {
     const [admin, other] = [await user({ admin: true }), await user()];
     await login(admin.username).expect(200);
-    await login(other.username).expect(403);
-    await login(other.username, 'nope').expect(401);
+    const [right, wrong] = [await login(other.username).expect(401), await login(other.username, 'nope').expect(401)];
+    expect(right.body.error).toEqual(wrong.body.error);
+    expect(right.headers['set-cookie']).toBeUndefined();
     const { password, admin: isAdmin } = await resetPassword(admin.username);
     expect(isAdmin).toBe(true);
     await login(admin.username, password).expect(200);
@@ -159,16 +160,74 @@ describe('guessing the password of someone who is signed in', () => {
     expect(rows[0].n).toBe(5);
   });
 
-  it('is refused while the account is locked, and other mistakes do not count', async () => {
+  it('works while the account is locked, and other mistakes do not count', async () => {
     const [someone, other] = [await user(), await user()];
     for (let i = 0; i < 7; i++) {
       await someone.put('/api/auth/profile', { username: other.username, currentPassword: PASSWORD }).expect(409);
     }
     await pool.query('UPDATE users SET failed_login_attempts = 9 WHERE id = $1', [someone.id]);
     await someone.put('/api/auth/profile', { username: 'new', currentPassword: 'nope' }).expect(400);
-    const locked = await someone.put('/api/auth/profile', { username: 'new', currentPassword: PASSWORD }).expect(400);
-    expect(locked.body.error.message).toMatch(/15 minutes/);
     await login(someone.username).expect(401);
+    await someone.put('/api/auth/profile', { username: 'new', currentPassword: PASSWORD }).expect(200);
+    await login('new').expect(401);
+  });
+});
+
+describe('someone else guessing', () => {
+  const cookiesOf = (res: request.Response) => String(res.headers['set-cookie']).split(';')[0];
+  const lock = (id: number) => pool.query("UPDATE users SET locked_until = NOW() + INTERVAL '15 minutes' WHERE id = $1", [id]);
+  const from = (cookie: string, username: string, password = PASSWORD) => login(username, password).set('Cookie', cookie);
+
+  it('does not keep the owner out on a device they signed in on before, and the lock stays', async () => {
+    const someone = await user();
+    const first = await login(someone.username).expect(200);
+    expect(String(first.headers['set-cookie'])).toMatch(/trajectory_device_.*HttpOnly.*SameSite=Strict/);
+    await lock(someone.id);
+    await login(someone.username).expect(401);
+    await from(cookiesOf(first), someone.username).expect(200);
+    await login(someone.username).expect(401);
+  });
+
+  it('gives a device five wrong tries, also all at once', async () => {
+    const someone = await user();
+    const device = cookiesOf(await login(someone.username).expect(200));
+    await lock(someone.id);
+    // Another app has fresh limits per address, as someone with many addresses would
+    const guess = (password: string) =>
+      request(createApp()).post('/api/auth/login').set('Cookie', device).send({ username: someone.username, password });
+    await Promise.all(Array.from({ length: 6 }, (_, i) => guess(`wrong${i}`).expect(401)));
+    await guess(PASSWORD).expect(401);
+  });
+
+  it('gets nothing from a mark for another account, another password or another purpose', async () => {
+    const [someone, other] = [await user(), await user()];
+    const mark = cookiesOf(await login(someone.username).expect(200)).split('=')[1];
+    await lock(other.id);
+    await from(`trajectory_device_${other.id}=${mark}`, other.username).expect(401);
+    const { accessToken } = (await login(someone.username).expect(200)).body.data;
+    await lock(someone.id);
+    await from(`trajectory_device_${someone.id}=${accessToken}`, someone.username).expect(401);
+    await request(app).get('/api/auth/me').set('Authorization', `Bearer ${mark}`).expect(401);
+    const changed = await hashPassword('something else');
+    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [changed, someone.id]);
+    await from(`trajectory_device_${someone.id}=${mark}`, someone.username, 'something else').expect(401);
+  });
+
+  it('is forgotten after 15 minutes, and does not make a lock longer', async () => {
+    const someone = await user();
+    const state = async () =>
+      (await pool.query('SELECT failed_login_attempts AS n, locked_until AS until FROM users WHERE id = $1', [someone.id])).rows[0];
+    await login(someone.username, 'nope').expect(401);
+    await pool.query(
+      "UPDATE users SET failed_login_attempts = 9, login_failures_since = NOW() - INTERVAL '16 minutes' WHERE id = $1",
+      [someone.id]
+    );
+    await login(someone.username, 'nope').expect(401);
+    expect(await state()).toEqual({ n: 1, until: null });
+    await lock(someone.id);
+    const before = await state();
+    await login(someone.username, 'nope').expect(401);
+    expect(await state()).toEqual(before);
   });
 });
 
