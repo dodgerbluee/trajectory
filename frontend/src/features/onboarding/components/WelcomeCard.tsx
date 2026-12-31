@@ -2,6 +2,7 @@ import { useId, useRef } from 'react';
 import { LuSparkles } from 'react-icons/lu';
 import Button from '@shared/components/Button';
 import Card from '@shared/components/Card';
+import LogoMark from '@shared/components/LogoMark';
 import { useContainFocus } from './useContainFocus';
 import styles from './OnboardingOverlay.module.css';
 
@@ -28,7 +29,9 @@ function WelcomeCard({ onStart, onSkip }: WelcomeCardProps) {
         className={`${styles.focusHolder} ${styles.welcome}`}
       >
         <Card className={styles.welcomeCard}>
-          <img src="/logo/trajectory.png" alt="" className={styles.logo} />
+          <div className={styles.logo}>
+            <LogoMark size={64} />
+          </div>
           <h1 id={titleId}>Welcome to Trajectory</h1>
           <p>This is a guided setup so you can get your family and first child added in just a few steps.</p>
           <p className={styles.hint}>You can skip anytime.</p>

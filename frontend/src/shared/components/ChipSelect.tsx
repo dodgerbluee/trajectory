@@ -11,7 +11,7 @@ interface ChipSelectProps<T extends string> {
 /** Every choice in view; press to add or remove. */
 function ChipSelect<T extends string>({ label, options, value, onChange, disabled }: ChipSelectProps<T>) {
   return (
-    <div role="group" aria-label={label} className={styles.root}>
+    <div role="group" data-first-field aria-label={label} className={styles.root}>
       {options.map((o) => {
         const on = value.includes(o.value);
         return (

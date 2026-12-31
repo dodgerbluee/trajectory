@@ -1,12 +1,13 @@
 import { plural } from '@lib/health';
 import type { Deletion } from '@shared/types/api';
+import styles from './DeletionPlan.module.css';
 
 /** What deleting an account takes along, and what stays. */
 function DeletionPlan({ plan, own }: { plan: Deletion; own: boolean }) {
   const [whose, they] = own ? ['Your', 'you'] : ['Their', 'they'];
   const gone = plan.families.map((f) => `${f.name} (${f.people === 1 ? '1 person' : `${f.people} people`})`);
   return (
-    <ul>
+    <ul className={styles.list}>
       {plan.stuck.length > 0 && (
         <li>
           {plan.stuck.map((f) => f.name).join(', ')} would have no owner. Make one of its members a parent, or remove

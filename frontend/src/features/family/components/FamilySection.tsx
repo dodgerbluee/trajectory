@@ -201,7 +201,7 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
         {family.invites.map((invite) => {
           const token = inviteToken(invite.id);
           return (
-            <li key={invite.id} className={ui.row}>
+            <li key={invite.id} className={`${ui.row} ${styles.invite}`}>
               <span className={styles.pending} aria-hidden="true" />
               <span className={ui.rowText}>
                 <span className={ui.rowTitle}>Invite not used yet</span>
