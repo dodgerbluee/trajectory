@@ -26,6 +26,7 @@ function SelfRecordPromptModal({ onResolved }: SelfRecordPromptModalProps) {
     editableFamilies.find((f) => f.role === 'owner') ??
     editableFamilies[0];
   const [photo, setPhoto] = useState<File | null>(null);
+  const [initial] = useState(form.formData);
 
   const add = async () => {
     const { name, date_of_birth, gender } = form.toPayload();
@@ -55,6 +56,7 @@ function SelfRecordPromptModal({ onResolved }: SelfRecordPromptModalProps) {
       submitLabel="Add me"
       busyLabel="Adding…"
       failed="Could not add you. Please try again."
+      dirty={photo !== null || familyId !== undefined || JSON.stringify(form.formData) !== JSON.stringify(initial)}
       onSubmit={() => form.validate() && add()}
       onClose={skip}
     >

@@ -110,6 +110,7 @@ function DeleteAccountDialog({ user, confirmed, notify, onClose }: DeleteAccount
       danger
       canSubmit={!losesRecords || typed.trim() === user.username}
       failed="Could not delete your account"
+      dirty={!!(typed || password)}
       onSubmit={remove}
       onClose={onClose}
     >

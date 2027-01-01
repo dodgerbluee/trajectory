@@ -7,8 +7,6 @@ import { useFamilyPermissions } from '@/contexts/FamilyPermissionsContext';
 import { PersonAvatar } from '@features/people/components';
 import Button from '@shared/components/Button';
 import ConfirmDialog from '@shared/components/ConfirmDialog';
-import FormDialog from '@shared/components/FormDialog';
-import FormField from '@shared/components/FormField';
 import UserAvatar from '@shared/components/UserAvatar';
 import type { Notify } from '@shared/hooks';
 import { familiesApi, peopleApi } from '@lib/api';
@@ -18,11 +16,12 @@ import ui from '@shared/styles/ui.module.css';
 import { canManage, type FamilyDetails } from '../hooks/useFamilies';
 import { copyInviteLink, forgetInviteToken, inviteToken } from '../inviteLinks';
 import { ROLES } from '../roles';
+import FamilyName from './FamilyName';
 import InviteDialog from './InviteDialog';
 import styles from './FamilySection.module.css';
 
 type Open =
-  | { kind: 'invite' | 'rename' | 'delete' | 'leave' }
+  | { kind: 'invite' | 'delete' | 'leave' }
   | { kind: 'deletePerson'; person: Person }
   | { kind: 'move'; person: Person; to: FamilyDetails }
   | { kind: 'removeMember'; member: FamilyMember }
@@ -44,7 +43,6 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
   const { user } = useAuth();
   const { canEditDetails, refreshPermissions } = useFamilyPermissions();
   const [open, setOpen] = useState<Open>(null);
-  const [name, setName] = useState(family.name);
   const isOwner = family.role === 'owner';
   const manages = canManage(family);
   const close = () => setOpen(null);
@@ -57,9 +55,20 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
   };
 
   return (
-    <section className={styles.root} aria-labelledby={`family-${family.id}`}>
+    <section className={styles.root} aria-label={family.name}>
       <div className={styles.head}>
-        <h2 id={`family-${family.id}`}>{family.name}</h2>
+        {isOwner ? (
+          <FamilyName
+            name={family.name}
+            onSave={async (name) => {
+              await familiesApi.rename(family.id, name);
+              notify('Family renamed');
+              await onChanged();
+            }}
+          />
+        ) : (
+          <h2>{family.name}</h2>
+        )}
         {manages && (
           <Button variant="secondary" onClick={() => setOpen({ kind: 'invite' })}>
             <LuPlus aria-hidden="true" />
@@ -68,19 +77,9 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
         )}
         <Menu label={`More for ${family.name}`}>
           {isOwner ? (
-            <>
-              <DropdownMenu.Item
-                onSelect={() => {
-                  setName(family.name);
-                  setOpen({ kind: 'rename' });
-                }}
-              >
-                Rename
-              </DropdownMenu.Item>
-              <DropdownMenu.Item color="red" onSelect={() => setOpen({ kind: 'delete' })}>
-                Delete family
-              </DropdownMenu.Item>
-            </>
+            <DropdownMenu.Item color="red" onSelect={() => setOpen({ kind: 'delete' })}>
+              Delete family
+            </DropdownMenu.Item>
           ) : (
             <DropdownMenu.Item color="red" onSelect={() => setOpen({ kind: 'leave' })}>
               Leave family
@@ -225,19 +224,6 @@ function FamilySection({ family, people, moveTargets, isFirst, notify, onChanged
 
       {open?.kind === 'invite' && (
         <InviteDialog family={family} notify={notify} onCreated={() => void onChanged()} onClose={close} />
-      )}
-      {open?.kind === 'rename' && (
-        <FormDialog
-          title="Rename family"
-          submitLabel="Rename family"
-          canSubmit={!!name.trim() && name.trim() !== family.name}
-          dirty={name !== family.name}
-          failed="Could not rename the family"
-          onSubmit={() => run(() => familiesApi.rename(family.id, name.trim()), 'Family renamed')}
-          onClose={close}
-        >
-          <FormField label="Family name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
-        </FormDialog>
       )}
       {open?.kind === 'delete' && (
         <ConfirmDialog

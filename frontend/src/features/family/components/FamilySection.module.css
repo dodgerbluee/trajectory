@@ -19,6 +19,24 @@
   overflow-wrap: anywhere;
 }
 
+.name {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Twice, to win over the shared field whichever stylesheet loads last */
+.name input.input {
+  max-width: 24rem;
+  font-size: 1.0625rem;
+  font-weight: var(--font-weight-bold);
+}
+
+.nameError {
+  margin: var(--spacing-xs) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}
+
 .people {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
@@ -79,4 +97,19 @@
 
 .invite > :nth-child(2) {
   flex-basis: 200px;
+}
+
+/* A long name needs the whole row */
+@media (max-width: 767.98px) {
+  .head {
+    flex-wrap: wrap;
+  }
+
+  .name {
+    flex-basis: 100%;
+  }
+
+  .name input.input {
+    max-width: none;
+  }
 }
