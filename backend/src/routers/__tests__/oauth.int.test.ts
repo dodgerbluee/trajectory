@@ -46,24 +46,25 @@ describe('signing in with SSO', () => {
   });
 
   it('never takes over an account without a password', async () => {
-    await pool.query("INSERT INTO users (username, oauth_provider, oauth_provider_id) VALUES ('greta', 'other', '9')");
+    await pool.query("INSERT INTO users (username) VALUES ('greta')");
     await expect(resolveOAuthUser('generic_oidc', identity)).rejects.toThrow(/another sign-in/);
   });
 
   it('does not connect a new id from the same provider while the old one is connected', async () => {
     const user = await createUser();
-    await pool.query("UPDATE users SET oauth_provider = 'generic_oidc', oauth_provider_id = 'old' WHERE id = $1", [user.id]);
+    await pool.query("INSERT INTO sso_connections (user_id, issuer, subject) VALUES ($1, $2, 'old')", [user.id, ISSUER]);
     const again = () => resolveOAuthUser('generic_oidc', { ...(identity as object), username: user.username } as never);
-    await expect(again()).rejects.toThrow(/another single sign-on/);
-    await reloadOAuthProviders(); // stores the issuer
-    await expect(again()).rejects.toThrow(/another single sign-on/);
+    await expect(again()).rejects.toThrow(/ask your administrator/i);
+    // One made at an address the provider no longer has lets nobody in, so it is not in the way
+    await pool.query("UPDATE sso_connections SET issuer = 'https://before.example.com'");
+    expect(await again()).toEqual({ connect: user.id });
   });
 
   /** As the callback leaves it, for a login that waits for the account's password. */
   const waiting = async (userId: number) => {
     await pool.query(
-      `INSERT INTO oauth_pending_connections (token_hash, user_id, provider_name, issuer, subject, expires_at)
-       VALUES ($1, $2, 'generic_oidc', $3, 'sso-1', NOW() + INTERVAL '1 minute')`,
+      `INSERT INTO oauth_pending_connections (token_hash, user_id, issuer, subject, expires_at)
+       VALUES ($1, $2, $3, 'sso-1', NOW() + INTERVAL '1 minute')`,
       [hashToken('token'), userId, ISSUER]
     );
     return (password: string) =>
@@ -88,7 +89,7 @@ describe('signing in with SSO', () => {
 
   it('refuses a callback in a browser that did not start the sign-in', async () => {
     await pool.query(
-      "INSERT INTO oauth_states (state, code_verifier, nonce, provider_name) VALUES ('abc', 'v', 'n', 'generic_oidc')"
+      "INSERT INTO oauth_states (state, code_verifier, nonce) VALUES ('abc', 'v', 'n')"
     );
     const res = await request(app).get('/api/auth/oauth/callback?code=x&state=abc').expect(302);
     expect(decodeURIComponent(res.headers.location)).toContain('Invalid or expired login session');

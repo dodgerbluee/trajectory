@@ -8,10 +8,10 @@
 import { BaseProvider, type OAuthProviderConfig } from './BaseProvider.js';
 import { AuthentikProvider } from './AuthentikProvider.js';
 import { GenericOIDCProvider } from './GenericOIDCProvider.js';
-import { fillInIssuer, getAllOAuthProviders, sealSavedSecrets, type OAuthProviderRow } from '../../../../db/oauth.js';
+import { getAllOAuthProviders, sealSavedSecrets, type OAuthProviderRow } from '../../../../db/oauth.js';
 import { log } from '../../../../middleware/error-logger.js';
 import { unseal } from '../secret-box.js';
-import { issuerOf } from './addresses.js';
+import { envProvider } from './env-provider.js';
 
 const providers = new Map<BaseProvider['name'], BaseProvider>();
 const providerSettings = new Map<string, { autoRegister: boolean }>();
@@ -44,10 +44,9 @@ export function getProvider(name: string): BaseProvider | null {
   return providers.get(name) ?? null;
 }
 
-/** Whether a provider here, turned on or not, is at this address. */
-export async function isIssuerSetUp(issuer: string): Promise<boolean> {
-  if ([...providers.values()].some((provider) => issuerOf(provider.issuerUrl) === issuer)) return true;
-  return (await getAllOAuthProviders()).some((row) => issuerOf(row.issuer_url) === issuer);
+/** One that people can sign in with now. Pass null for the one from OAUTH_PROVIDER. */
+export function getProviderById(id: number | null): BaseProvider | null {
+  return [...providers.values()].find((provider) => provider.id === id) ?? null;
 }
 
 export function getConfiguredProviders(): { name: string; displayName: string }[] {
@@ -76,7 +75,6 @@ function parseBool(raw: string | undefined, fallback: boolean): boolean {
 
 async function initializeFromDB(rows: OAuthProviderRow[]): Promise<void> {
   for (const row of rows) {
-    await fillInIssuer(row.name, issuerOf(row.issuer_url));
     if (!row.enabled) continue;
     if (!row.client_id || !row.client_secret || !row.issuer_url) {
       log.warn(`OAuth provider '${row.name}' is missing required fields, skipping`);
@@ -107,6 +105,7 @@ async function initializeFromDB(rows: OAuthProviderRow[]): Promise<void> {
       .filter((s) => s.length > 0);
 
     const provider = new ProviderClass({
+      id: row.id,
       name: row.name,
       displayName: row.display_name,
       clientId: row.client_id,
@@ -121,7 +120,7 @@ async function initializeFromDB(rows: OAuthProviderRow[]): Promise<void> {
 }
 
 async function initializeFromEnv(): Promise<void> {
-  const providerType = (process.env.OAUTH_PROVIDER || '').trim().toLowerCase();
+  const { name: providerType } = envProvider();
   if (!providerType) return;
 
   const clientId = process.env.OAUTH_CLIENT_ID || '';
@@ -142,7 +141,6 @@ async function initializeFromEnv(): Promise<void> {
   if (providers.has(providerType)) {
     return;
   }
-  await fillInIssuer(providerType, issuerOf(issuerUrl));
 
   const ProviderClass = resolveProviderClass(providerType);
   if (!ProviderClass) {
@@ -197,5 +195,10 @@ export const isPasswordSignInOn = (): boolean => parseBool(process.env.OAUTH_ALL
  * for administrators: someone has to be able to repair a provider that stopped working.
  */
 export function isLocalLoginAllowed(): boolean {
-  return providers.size === 0 || isPasswordSignInOn();
+  return isPasswordSignInOn() || providers.size === 0;
+}
+
+/** The same, once this provider is gone. */
+export function isLocalLoginAllowedWithout(id: number): boolean {
+  return isPasswordSignInOn() || [...providers.values()].every((provider) => provider.id === id);
 }

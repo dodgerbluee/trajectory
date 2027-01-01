@@ -32,6 +32,8 @@ function DeleteAccountDialog({ user, confirmed, notify, onClose }: DeleteAccount
   const [proven, setProven] = useState(confirmed);
   const { canExport, exporting, exportRecords } = useExport(notify);
   const hasPassword = user.hasPassword !== false;
+  const usable = (user.ssoConnections ?? []).filter((connection) => connection.enabled);
+  const [provider, setProvider] = useState(usable[0]?.provider);
 
   const load = useCallback(() => {
     setFailed(null);
@@ -70,11 +72,20 @@ function DeleteAccountDialog({ user, confirmed, notify, onClose }: DeleteAccount
         submitLabel="Sign in again"
         busyLabel="Going there…"
         failed="Could not start signing in"
-        onSubmit={async () => window.location.assign((await authApi.confirmSso()).data.url)}
+        onSubmit={async () => window.location.assign((await authApi.confirmSso(provider)).data.url)}
         onClose={onClose}
       >
         <DeletionPlan plan={plan} own />
         {exportFirst}
+        {usable.length > 1 && (
+          <FormField
+            label="Sign in with"
+            type="select"
+            value={provider}
+            onChange={(e) => setProvider(e.target.value)}
+            options={usable.map((connection) => ({ value: connection.provider, label: connection.displayName }))}
+          />
+        )}
       </FormDialog>
     );
   }

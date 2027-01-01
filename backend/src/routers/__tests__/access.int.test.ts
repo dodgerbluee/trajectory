@@ -56,7 +56,7 @@ const PUBLIC = [
 const OWN = [
   'POST /api/auth/oauth/connect',
   'POST /api/auth/oauth/confirm',
-  'DELETE /api/auth/oauth/connection',
+  'DELETE /api/auth/oauth/connections/:id',
   'GET /api/version',
   'GET /api/auth/me',
   'GET /api/auth/session',
@@ -90,12 +90,18 @@ const ADMIN = [
   'PUT /api/users/:id',
   'GET /api/users/:id/deletion',
   'DELETE /api/users/:id',
-  'DELETE /api/users/:id/sso',
+  'DELETE /api/users/:id/sso/:connectionId',
   'POST /api/users/:id/change-password',
   'PUT /api/users/:id/instance-admin',
   'GET /api/admin/config',
   'PUT /api/admin/config',
   'GET /api/admin/logs',
+  'GET /api/admin/oauth-providers',
+  'POST /api/admin/oauth-providers',
+  'POST /api/admin/oauth-providers/test',
+  'PUT /api/admin/oauth-providers/:id',
+  'GET /api/admin/oauth-providers/:id/removal',
+  'DELETE /api/admin/oauth-providers/:id',
 ];
 
 const DAY = '2024-05-01';
@@ -179,7 +185,7 @@ beforeAll(async () => {
 describe('every API route', () => {
   it('has a decided audience', () => {
     const known = new Set([...PUBLIC, ...OWN, ...ADMIN, ...Object.keys(FAMILY)].map(shape));
-    const undecided = routes.filter((route) => !known.has(shape(route)) && !route.includes('/api/admin/oauth-providers'));
+    const undecided = routes.filter((route) => !known.has(shape(route)));
     expect(undecided).toEqual([]);
     expect(routes.length).toBeGreaterThan(50);
   });
@@ -200,7 +206,7 @@ describe('every API route', () => {
     const admin = await createUser({ admin: true });
     ids.id = String(scene.owner.id);
     const adminRoutes = routes.filter((r) => ADMIN.map(shape).includes(shape(r)) || r.includes('/api/admin/'));
-    expect(adminRoutes.length).toBeGreaterThan(ADMIN.length);
+    expect(adminRoutes.length).toBe(ADMIN.length);
     for (const route of adminRoutes) {
       expect((await call(scene.owner, route)).status, route).toBe(403);
       if (route.startsWith('GET')) expect((await call(admin, route)).status, route).not.toBe(403);

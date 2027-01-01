@@ -30,7 +30,7 @@ import { checkSignIn, rememberDevice } from '../features/auth/service/known-devi
 import { requireCurrentPassword } from '../features/auth/service/reauth.js';
 import { joinWithInvite } from '../features/families/service/membership.js';
 import { createSession, endSession, endUserSessions, rotateSession, sessionExpiry } from '../features/auth/service/sessions.js';
-import { getConfiguredProviders, isLocalLoginAllowed } from '../features/auth/service/oauth/index.js';
+import { isLocalLoginAllowed } from '../features/auth/service/oauth/index.js';
 import {
   asyncHandler,
   BadRequestError,
@@ -39,6 +39,7 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from '../middleware/error-handler.js';
+import { connectionsOf } from '../features/auth/service/sso-connections.js';
 import { validateRequired, validateOptionalString } from '../middleware/validation.js';
 import { createAuthLimiters, createPasswordLimiter } from '../middleware/rate-limit.js';
 import { authenticate, type AuthRequest } from '../middleware/auth.js';
@@ -53,7 +54,6 @@ interface UserRow {
   username: string;
   display_name: string | null;
   avatar: string | null;
-  oauth_provider: string | null;
   password_hash: string | null;
   email_verified: boolean;
   is_instance_admin: boolean;
@@ -65,16 +65,11 @@ interface UserRow {
 }
 
 const USER_COLUMNS = `
-  u.id, u.email, u.username, u.display_name, u.avatar, u.oauth_provider, u.password_hash, u.email_verified, u.is_instance_admin,
+  u.id, u.email, u.username, u.display_name, u.avatar, u.password_hash, u.email_verified, u.is_instance_admin,
   u.onboarding_completed, u.self_record_prompt_dismissed, u.created_at, u.last_login_at,
   EXISTS (SELECT 1 FROM people p WHERE p.user_id = u.id) AS has_self_record`;
 
-/** What the provider is called on the sign-in page. */
-function ssoName(provider: string): string {
-  return getConfiguredProviders().find((p) => p.name === provider)?.displayName ?? provider;
-}
-
-function formatUser(user: UserRow) {
+async function formatUser(user: UserRow) {
   return {
     id: user.id,
     email: user.email,
@@ -82,7 +77,7 @@ function formatUser(user: UserRow) {
     displayName: user.display_name,
     avatar: user.avatar,
     hasPassword: user.password_hash !== null,
-    sso: user.oauth_provider && { name: user.oauth_provider, displayName: ssoName(user.oauth_provider) },
+    ssoConnections: await connectionsOf(user.id),
     emailVerified: user.email_verified,
     isInstanceAdmin: user.is_instance_admin,
     onboardingCompleted: user.onboarding_completed,
@@ -191,7 +186,7 @@ export function createAuthRouter(): express.Router {
       const tokens = await createSession(user, req, { passwordHash });
       rememberDevice(req, res, user.id, passwordHash);
       logAction(req, user.username, 'created an account');
-      res.status(201).json(createResponse({ user: formatUser(user), family, ...tokens }));
+      res.status(201).json(createResponse({ user: await formatUser(user), family, ...tokens }));
     })
   );
 
@@ -220,7 +215,7 @@ export function createAuthRouter(): express.Router {
       rememberDevice(req, res, user.id, hash);
       logAction(req, user.username, 'signed in');
       await query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
-      res.json(createResponse({ user: formatUser(user), ...tokens }));
+      res.json(createResponse({ user: await formatUser(user), ...tokens }));
     })
   );
 
@@ -254,7 +249,7 @@ export function createAuthRouter(): express.Router {
     '/me',
     authenticate,
     asyncHandler(async (req: AuthRequest, res: Response) => {
-      res.json(createResponse(formatUser(await getUser(req.userId!))));
+      res.json(createResponse(await formatUser(await getUser(req.userId!))));
     })
   );
 
@@ -292,7 +287,7 @@ export function createAuthRouter(): express.Router {
           [username, displayName, email, user.id]
         );
       });
-      res.json(createResponse(formatUser(await getUser(user.id))));
+      res.json(createResponse(await formatUser(await getUser(user.id))));
     })
   );
 

@@ -8,51 +8,51 @@
 
 import crypto from 'crypto';
 import type { Request, Response } from 'express';
-import { linkOAuthToUser, getUserByOAuthId, type OAuthIdentity, type OAuthUserRow } from '../../../db/oauth.js';
-import { query, transaction, type Queryable } from '../../../db/connection.js';
+import type { OAuthUserRow } from '../../../db/oauth.js';
+import { pool, query, transaction, type Queryable } from '../../../db/connection.js';
 import { BadRequestError, ForbiddenError } from '../../../middleware/error-handler.js';
 import { hashToken } from './auth.js';
 import { readCookie } from './cookies.js';
 import { issuerOf } from './oauth/addresses.js';
-import { getProvider, isIssuerSetUp } from './oauth/index.js';
+import { getProviderById } from './oauth/index.js';
+import { connectionsOf, markUsed, saveConnection, type SsoIdentity } from './sso-connections.js';
 
 const COOKIE = 'trajectory_connect';
 const COOKIE_PATH = '/api/auth/oauth';
 const MINUTES = 10;
 
+/** Use with parameters $1 to $3 from `loginOf`. */
+const SAME_LOGIN = 'provider_id IS NOT DISTINCT FROM $1::int AND issuer = $2 AND subject = $3';
+const loginOf = ({ providerId, issuer, subject }: SsoIdentity) => [providerId, issuer, subject];
+
 const expired = () => new BadRequestError('This has expired or was already used. Sign in with single sign-on again.');
 
 const TURNED_OFF = 'This account is turned off. Ask your administrator to turn it on.';
-const HAS_ANOTHER =
-  'This account already uses another single sign-on login. To use this one, sign in with the password and disconnect the old one in Settings, under Account, or ask your administrator to disconnect it. Then sign in with single sign-on again.';
+const connectedAlready = (provider: string) =>
+  `This account is already connected to someone else at ${provider}. Ask your administrator to disconnect it, then sign in with single sign-on again.`;
 const NO_PASSWORD =
   'An account with this email or username already uses another sign-in. Ask your administrator to set a password for it, then try again.';
 
 /**
- * Refuses an account whose password would not be enough. A login at a server that is no longer set up here
- * does not count: nobody can sign in with it, so there is nothing to replace.
+ * Refuses an account whose password would not be enough. Other providers are no obstacle, but another login
+ * at the same one is: only someone signed in can replace that, in Settings.
  */
-export async function requireConnectable(user: OAuthUserRow): Promise<void> {
+export async function requireConnectable(user: OAuthUserRow, { providerId }: SsoIdentity, db: Queryable = pool): Promise<void> {
   if (user.disabled) throw new ForbiddenError(TURNED_OFF);
   if (!user.password_hash) throw new ForbiddenError(NO_PASSWORD);
-  if (user.oauth_provider_id === null) return;
-  const inUse =
-    user.oauth_issuer === null ? getProvider(user.oauth_provider ?? '') !== null : await isIssuerSetUp(user.oauth_issuer);
-  if (inUse) throw new ForbiddenError(HAS_ANOTHER);
+  const taken = (await connectionsOf(user.id, db)).find((connection) => connection.providerId === providerId);
+  if (taken) throw new ForbiddenError(connectedAlready(taken.displayName));
 }
 
 /** Remember the login in this browser until the account's password is entered. */
-export async function offerConnection(req: Request, res: Response, userId: number, identity: OAuthIdentity): Promise<void> {
+export async function offerConnection(req: Request, res: Response, userId: number, identity: SsoIdentity): Promise<void> {
   const token = crypto.randomBytes(32).toString('base64url');
   // The newest sign-in replaces an earlier one, so these cannot pile up
-  await query('DELETE FROM oauth_pending_connections WHERE expires_at <= NOW() OR (issuer = $1 AND subject = $2)', [
-    identity.issuer,
-    identity.subject,
-  ]);
+  await query(`DELETE FROM oauth_pending_connections WHERE expires_at <= NOW() OR (${SAME_LOGIN})`, loginOf(identity));
   await query(
-    `INSERT INTO oauth_pending_connections (token_hash, user_id, provider_name, issuer, subject, expires_at)
+    `INSERT INTO oauth_pending_connections (provider_id, issuer, subject, token_hash, user_id, expires_at)
      VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '${MINUTES} minutes')`,
-    [hashToken(token), userId, identity.provider, identity.issuer, identity.subject]
+    [...loginOf(identity), hashToken(token), userId]
   );
   res.cookie(COOKIE, token, {
     httpOnly: true,
@@ -64,34 +64,33 @@ export async function offerConnection(req: Request, res: Response, userId: numbe
 }
 
 interface Pending {
-  identity: OAuthIdentity;
+  identity: SsoIdentity;
   user: OAuthUserRow;
   providerName: string;
 }
 
 interface PendingRow extends OAuthUserRow {
-  pending_provider: string;
+  pending_provider: number | null;
   pending_issuer: string;
   pending_subject: string;
 }
 
-async function find(req: Request, db?: Queryable): Promise<Pending | null> {
+async function find(req: Request, db: Queryable = pool): Promise<Pending | null> {
   const token = readCookie(req, COOKIE);
   if (!token) return null;
-  const run = db ? db.query.bind(db) : query;
-  const { rows } = await run<PendingRow>(
-    `SELECT u.*, c.provider_name AS pending_provider, c.issuer AS pending_issuer, c.subject AS pending_subject
+  const { rows } = await db.query<PendingRow>(
+    `SELECT u.*, c.provider_id AS pending_provider, c.issuer AS pending_issuer, c.subject AS pending_subject
      FROM oauth_pending_connections c JOIN users u ON u.id = c.user_id
-     WHERE c.token_hash = $1 AND c.expires_at > NOW() ${db ? 'FOR UPDATE' : ''}`,
+     WHERE c.token_hash = $1 AND c.expires_at > NOW()`,
     [hashToken(token)]
   );
   if (rows.length === 0) return null;
   const { pending_provider, pending_issuer, pending_subject, ...user } = rows[0];
-  // The provider may have been removed, turned off or moved meanwhile
-  const provider = getProvider(pending_provider);
+  // The provider may have been turned off or moved meanwhile. When it is removed, this row goes with it.
+  const provider = getProviderById(pending_provider);
   if (!provider || issuerOf(provider.issuerUrl) !== pending_issuer) return null;
   return {
-    identity: { provider: pending_provider, issuer: pending_issuer, subject: pending_subject },
+    identity: { providerId: pending_provider, issuer: pending_issuer, subject: pending_subject },
     user,
     providerName: provider.displayName,
   };
@@ -107,20 +106,22 @@ export async function pendingConnection(req: Request, res: Response): Promise<Pe
 
 /** Connects the two, once. `passwordHash` is what the password was checked against. */
 export async function finishConnection(req: Request, res: Response, passwordHash: string): Promise<void> {
-  await transaction(async (db) => {
-    // Looks at everything again: it may have changed while the password was checked. The row lock makes it work once.
+  const connected = await transaction(async (db) => {
+    const asked = await find(req, db);
+    if (!asked) throw expired();
+    // Waits for a new password, a disable or a removal of the provider under way, in the order those lock
+    await db.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [asked.user.id]);
+    await db.query('SELECT 1 FROM oauth_providers WHERE id = $1 FOR KEY SHARE', [asked.identity.providerId]);
+    // Looks at everything again: it may have changed while the password was checked, or have been used
     const pending = await find(req, db);
-    if (!pending) throw expired();
+    if (!pending || pending.user.password_hash !== passwordHash) throw expired();
     const { user, identity } = pending;
-    await requireConnectable(user);
-    await db.query('DELETE FROM oauth_pending_connections WHERE user_id = $1 OR (issuer = $2 AND subject = $3)', [
-      user.id,
-      identity.issuer,
-      identity.subject,
-    ]);
-    if (await getUserByOAuthId(identity, db)) throw new ForbiddenError('That single sign-on login already belongs to another account here.');
-    if (!(await linkOAuthToUser(db, user.id, identity, passwordHash))) throw expired();
+    await requireConnectable(user, identity, db);
+    await saveConnection(db, user.id, identity);
+    await db.query(`DELETE FROM oauth_pending_connections WHERE (${SAME_LOGIN}) OR user_id = $4`, [...loginOf(identity), user.id]);
+    return identity;
   });
+  await markUsed(connected);
   forgetCookie(res);
 }
 

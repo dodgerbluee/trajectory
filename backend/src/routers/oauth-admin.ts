@@ -5,7 +5,7 @@
 
 import { Router, Response, NextFunction } from 'express';
 import { authenticate, requireInstanceAdmin, type AuthRequest } from '../middleware/auth.js';
-import { asyncHandler, BadRequestError, NotFoundError, ValidationError } from '../middleware/error-handler.js';
+import { asyncHandler, BadRequestError, ConflictError, NotFoundError, ValidationError } from '../middleware/error-handler.js';
 import { limitAdminPasswords } from '../middleware/rate-limit.js';
 import { validatePositiveInteger } from '../middleware/validation.js';
 import { createResponse } from '../types/api.js';
@@ -15,14 +15,15 @@ import {
   createOAuthProviderRow,
   newProviderName,
   updateOAuthProviderRow,
-  deleteOAuthProviderRow,
   type OAuthProviderRow,
 } from '../db/oauth.js';
-import { createProvider, reloadOAuthProviders } from '../features/auth/service/oauth/index.js';
+import { createProvider, getProviderById, reloadOAuthProviders } from '../features/auth/service/oauth/index.js';
 import { callbackUrl, issuerOf } from '../features/auth/service/oauth/addresses.js';
 import { requireAdminPassword } from '../features/auth/service/reauth.js';
 import { unseal } from '../features/auth/service/secret-box.js';
-import { getUserById } from '../db/oauth.js';
+import { planProviderRemoval, removeProvider, requireOwnWayIn } from '../features/auth/service/sso-connections.js';
+import { transaction, type Queryable } from '../db/connection.js';
+import { logAction } from '../middleware/error-logger.js';
 
 export const oauthAdminRouter = Router();
 
@@ -124,11 +125,21 @@ function parseIssuer(value: unknown): string {
   return issuerUrl;
 }
 
-/** Refuse a change that would leave the admin making it with no way to sign in. */
-async function requireOwnWayIn(req: AuthRequest, provider: OAuthProviderRow): Promise<void> {
-  const me = await getUserById(req.userId!);
-  if (me && !me.password_hash && me.oauth_provider === provider.name) {
-    throw new BadRequestError('You sign in with this provider and have no password. Have another administrator set one for you first.');
+/**
+ * Refuse the name or identifier of another provider: people could not tell two buttons apart. Nobody else
+ * adds or changes one until the transaction ends.
+ */
+async function requireUnusedName(db: Queryable, { name, displayName }: { name?: string; displayName: string }, id = 0): Promise<void> {
+  await db.query('LOCK TABLE oauth_providers IN SHARE ROW EXCLUSIVE MODE');
+  const { rows } = await db.query<{ name: string; display_name: string }>('SELECT name, display_name FROM oauth_providers WHERE id <> $1', [id]);
+  const fromEnv = getProviderById(null);
+  const others = [...rows, ...(fromEnv ? [{ name: fromEnv.name, display_name: fromEnv.displayName }] : [])];
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  if (others.some((other) => same(other.display_name, displayName))) {
+    throw new ConflictError('Another provider already has that name', undefined, 'displayName');
+  }
+  if (name && others.some((other) => same(other.name, name))) {
+    throw new ConflictError('Another provider already has that identifier', undefined, 'name');
   }
 }
 
@@ -151,16 +162,24 @@ oauthAdminRouter.post(
     if (!clientId) throw new BadRequestError('clientId is required');
     if (!clientSecret) throw new BadRequestError('clientSecret is required');
     await requireAdminPassword(req);
-    const row = await createOAuthProviderRow({
-      name: body.name?.trim() || (await newProviderName(displayName)),
-      displayName,
-      providerType,
-      clientId,
-      clientSecret,
-      issuerUrl,
-      scopes,
-      autoRegister: body.autoRegister ?? true,
-      enabled: body.enabled ?? true,
+    const row = await transaction(async (db) => {
+      const name = body.name?.trim();
+      await requireUnusedName(db, { name, displayName });
+      const fromEnv = getProviderById(null);
+      return createOAuthProviderRow(
+        {
+          name: name || (await newProviderName(displayName, fromEnv ? [fromEnv.name] : [], db)),
+          displayName,
+          providerType,
+          clientId,
+          clientSecret,
+          issuerUrl,
+          scopes,
+          autoRegister: body.autoRegister ?? true,
+          enabled: body.enabled ?? true,
+        },
+        db
+      );
     });
 
     await reloadOAuthProviders();
@@ -194,10 +213,12 @@ oauthAdminRouter.put(
     }
     const newClient = (body.clientId !== undefined && body.clientId !== existing.client_id) || !!body.clientSecret;
     if (moved || newClient || (body.enabled && !existing.enabled)) await requireAdminPassword(req);
-    if (moved || (body.enabled === false && existing.enabled)) await requireOwnWayIn(req, existing);
+    if (moved || (body.enabled === false && existing.enabled)) await requireOwnWayIn(req.userId!, id);
 
-    const updated = await updateOAuthProviderRow(id, {
-      displayName: body.displayName,
+    const displayName = body.displayName?.trim();
+    if (displayName === '') throw new ValidationError('displayName is required', 'displayName');
+    const changes = {
+      displayName,
       providerType: body.providerType?.toLowerCase(),
       clientId: body.clientId,
       clientSecret: body.clientSecret,
@@ -205,6 +226,11 @@ oauthAdminRouter.put(
       scopes: body.scopes,
       autoRegister: body.autoRegister,
       enabled: body.enabled,
+    };
+    const updated = await transaction(async (db) => {
+      // Two that share a name from before this was checked can still be changed otherwise
+      if (displayName && displayName !== existing.display_name) await requireUnusedName(db, { displayName }, id);
+      return updateOAuthProviderRow(id, changes, db);
     });
     if (!updated) throw new NotFoundError('OAuth provider');
 
@@ -213,16 +239,23 @@ oauthAdminRouter.put(
   })
 );
 
+/** GET /api/admin/oauth-providers/:id/removal: how many people are connected to it, and how many of them have no other way in. */
+oauthAdminRouter.get(
+  '/:id/removal',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const provider = await getOAuthProviderById(validatePositiveInteger(req.params.id, 'id'));
+    if (!provider) throw new NotFoundError('OAuth provider');
+    res.json(createResponse(await planProviderRemoval(provider)));
+  })
+);
+
+/** DELETE /api/admin/oauth-providers/:id. Everyone's connection to it goes too. */
 oauthAdminRouter.delete(
   '/:id',
   asyncHandler(async (req: AuthRequest, res: Response) => {
-    const id = parseInt(req.params.id, 10);
-    if (!Number.isFinite(id)) throw new BadRequestError('Invalid provider id');
-    const existing = await getOAuthProviderById(id);
-    if (existing) await requireOwnWayIn(req, existing);
-    const deleted = await deleteOAuthProviderRow(id);
-    if (!deleted) throw new NotFoundError('OAuth provider');
+    const { displayName, connections } = await removeProvider(validatePositiveInteger(req.params.id, 'id'), req.userId!);
     await reloadOAuthProviders();
+    logAction(req, req.username!, `removed the sign-in provider ${displayName}, with ${connections} ${connections === 1 ? 'connection' : 'connections'}`);
     res.status(204).send();
   })
 );

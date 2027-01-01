@@ -6,14 +6,16 @@ import { PhotoButton } from '@shared/components/AvatarPicker';
 import Button from '@shared/components/Button';
 import ContributorBadge from '@shared/components/ContributorBadge';
 import SettingRow from '@shared/components/SettingRow';
+import SsoConnections from '@shared/components/SsoConnections';
 import UserAvatar from '@shared/components/UserAvatar';
 import { useNotify } from '@shared/hooks';
 import { authApi } from '@lib/api';
 import { formatDateTime } from '@lib/date-utils';
+import type { SsoConnection, SsoProvider } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 import { ConnectDialog, DisconnectDialog, PasswordDialog, PhotoDialog, ProfileDialog } from '../../components/AccountDialogs';
 
-type Editing = 'profile' | 'photo' | 'password' | 'connect' | 'disconnect' | null;
+type Editing = 'profile' | 'photo' | 'password' | null;
 
 /** How connecting ended, as the server puts it in the address. */
 const SSO_RESULTS: Record<string, string> = {
@@ -30,6 +32,8 @@ function AccountTab() {
   const [notify, notice] = useNotify();
   const [editing, setEditing] = useState<Editing>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState<SsoProvider | null>(null);
+  const [disconnecting, setDisconnecting] = useState<SsoConnection | null>(null);
   const close = () => setEditing(null);
 
   useEffect(() => {
@@ -50,7 +54,9 @@ function AccountTab() {
   if (!user) return null;
   const name = user.displayName || user.username;
   const hasPassword = user.hasPassword !== false;
-  const onlyWayIn = !hasPassword || !allowLocalLogin;
+  const passwordWorks = hasPassword && (allowLocalLogin || user.isInstanceAdmin === true);
+  const connections = user.ssoConnections ?? [];
+  const others = providers.filter((provider) => !connections.some((connection) => connection.provider === provider.name));
 
   return (
     <>
@@ -95,36 +101,32 @@ function AccountTab() {
         )}
       </SettingRow>
 
-      <SettingRow
-        title="Single sign-on"
-        badge={
-          <span className={`${ui.badge} ${user.sso ? ui.badgeGood : ''}`}>{user.sso ? 'Connected' : 'Not connected'}</span>
-        }
-        detail={
-          user.sso
-            ? onlyWayIn
-              ? `You sign in with ${user.sso.displayName}. It is the only way into your account, so it can’t be disconnected.`
-              : `You can sign in with ${user.sso.displayName}`
-            : providers.length === 0
-              ? 'This server has no sign-in service set up'
-              : hasPassword
-                ? `Sign in with ${providers.map((p) => p.displayName).join(' or ')} as well as your password`
-                : 'To connect it, first have an administrator set a password for you'
-        }
-      >
-        {user.sso
-          ? !onlyWayIn && (
-              <Button variant="secondary" onClick={() => setEditing('disconnect')}>
-                Disconnect
-              </Button>
-            )
-          : providers.length > 0 &&
-            hasPassword && (
-              <Button variant="secondary" onClick={() => setEditing('connect')}>
-                Connect
-              </Button>
-            )}
-      </SettingRow>
+      {(connections.length > 0 || others.length > 0) && (
+        <SsoConnections
+          detail={
+            connections.length > 0 && !passwordWorks
+              ? 'You can’t sign in with a password, so you can’t disconnect these.'
+              : 'Sign in with these instead of your password.'
+          }
+          connections={connections}
+          canDisconnect={passwordWorks}
+          onDisconnect={setDisconnecting}
+        >
+          {others.map((provider) => (
+            <SettingRow
+              key={provider.name}
+              title={provider.displayName}
+              detail={!hasPassword && 'To connect it, first have an administrator set a password for you'}
+            >
+              {hasPassword && (
+                <Button variant="secondary" onClick={() => setConnecting(provider)} aria-label={`Connect ${provider.displayName}`}>
+                  Connect
+                </Button>
+              )}
+            </SettingRow>
+          ))}
+        </SsoConnections>
+      )}
 
       <SettingRow
         title="This device"
@@ -142,9 +144,9 @@ function AccountTab() {
       {editing === 'photo' && <PhotoDialog user={user} notify={notify} onClose={close} />}
       {editing === 'profile' && <ProfileDialog user={user} notify={notify} onClose={close} />}
       {editing === 'password' && <PasswordDialog notify={notify} onClose={close} />}
-      {editing === 'connect' && <ConnectDialog providers={providers} onClose={close} />}
-      {editing === 'disconnect' && user.sso && (
-        <DisconnectDialog provider={user.sso.displayName} notify={notify} onClose={close} />
+      {connecting && <ConnectDialog provider={connecting} onClose={() => setConnecting(null)} />}
+      {disconnecting && (
+        <DisconnectDialog connection={disconnecting} notify={notify} onClose={() => setDisconnecting(null)} />
       )}
       {notice}
     </>

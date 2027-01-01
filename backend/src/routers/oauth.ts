@@ -5,14 +5,25 @@
 
 import express from 'express';
 import type { Request, Response } from 'express';
-import { asyncHandler, AppError, BadRequestError, ForbiddenError, UnauthorizedError } from '../middleware/error-handler.js';
+import { asyncHandler, AppError, BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../middleware/error-handler.js';
 import { createAuthLimiters, createPasswordLimiter } from '../middleware/rate-limit.js';
 import { log, logAction } from '../middleware/error-logger.js';
 import { createResponse } from '../types/api.js';
-import { transaction } from '../db/connection.js';
+import { pool, transaction } from '../db/connection.js';
+import { validatePositiveInteger } from '../middleware/validation.js';
 import { readCookie } from '../features/auth/service/cookies.js';
 import { checkSignIn, rememberDevice } from '../features/auth/service/known-device.js';
-import { baseUrl, callbackUrl, issuerOf } from '../features/auth/service/oauth/addresses.js';
+import { baseUrl, callbackUrl } from '../features/auth/service/oauth/addresses.js';
+import {
+  connectionsOf,
+  disconnect,
+  getUserByIdentity,
+  identityOf,
+  isUsable,
+  markUsed,
+  saveConnection,
+  type SsoIdentity,
+} from '../features/auth/service/sso-connections.js';
 import { authenticate, type AuthRequest } from '../middleware/auth.js';
 import {
   forgetConfirmation,
@@ -36,6 +47,7 @@ import {
 } from '../features/auth/service/oauth/BaseProvider.js';
 import {
   getProvider,
+  getProviderById,
   getConfiguredProviders,
   getProviderSettings,
   isLocalLoginAllowed,
@@ -44,14 +56,10 @@ import {
   createOAuthState,
   consumeOAuthState,
   getUserById,
-  getUserByOAuthId,
   getUserByEmailForOAuth,
   getUserByUsernameForOAuth,
-  linkOAuthToUser,
-  unlinkOAuth,
   createOAuthUser,
   updateLastLogin,
-  type OAuthIdentity,
   type OAuthUserRow,
   type SsoErrand,
   type StoredOAuthState,
@@ -118,7 +126,7 @@ async function startFlow(req: Request, res: Response, providerName: string, erra
   const state = BaseProvider.generateState();
   const nonce = BaseProvider.generateNonce();
   const redirectUri = callbackUrl(req);
-  await createOAuthState(state, codeVerifier, nonce, redirectUri, providerName, errand);
+  await createOAuthState(state, codeVerifier, nonce, redirectUri, provider.id, errand);
 
   let authorizationUrl: string;
   try {
@@ -167,9 +175,9 @@ oauthRouter.post(
 );
 
 /**
- * POST /api/auth/oauth/confirm
- * For an account without a password: returns the provider's page to sign in on again. That shows
- * for a few minutes, in this browser, that the account is theirs.
+ * POST /api/auth/oauth/confirm: { provider? }
+ * For an account without a password: returns the page to sign in on again, of the connected provider
+ * they name or else the first. That shows for a few minutes, in this browser, that the account is theirs.
  */
 oauthRouter.post(
   '/confirm',
@@ -177,28 +185,37 @@ oauthRouter.post(
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const user = await getUserById(req.userId!);
     if (user?.password_hash) throw new BadRequestError('This account has a password. Use that instead.');
-    const provider = user?.oauth_provider ? getProvider(user.oauth_provider) : null;
-    if (!provider || issuerOf(provider.issuerUrl) !== user?.oauth_issuer) {
+    const mine = user ? (await connectionsOf(user.id)).filter(isUsable) : [];
+    const { provider: wanted } = req.body as { provider?: unknown };
+    const provider = wanted === undefined ? mine[0] : mine.find((connection) => connection.provider === wanted);
+    if (!user || !provider) {
       throw new BadRequestError('Your single sign-on is no longer set up here. Ask your administrator to set a password for you.');
     }
     if (req.sessionId === undefined) throw new UnauthorizedError('Sign out and in again first.');
-    const url = await startFlow(req, res, provider.name, { userId: user.id, sessionId: req.sessionId, confirms: true });
+    const url = await startFlow(req, res, provider.provider, { userId: user.id, sessionId: req.sessionId, confirms: true });
     res.json(createResponse({ url }));
   })
 );
 
-/** DELETE /api/auth/oauth/connection: { currentPassword }. Refused when SSO is the only way in. */
+/**
+ * DELETE /api/auth/oauth/connections/:id: { currentPassword }. Your others stay. Refused when you could
+ * not sign in with a password afterwards.
+ */
 oauthRouter.delete(
-  '/connection',
+  '/connections/:id',
   authenticate,
   createPasswordLimiter(),
   asyncHandler(async (req: AuthRequest, res: Response) => {
+    const connectionId = validatePositiveInteger(req.params.id, 'id');
     const user = await getUserById(req.userId!);
-    if (!user?.password_hash || !isLocalLoginAllowed()) {
-      throw new BadRequestError('Single sign-on is the only way into this account, so it cannot be disconnected.');
+    if (!user?.password_hash || !(user.is_instance_admin || isLocalLoginAllowed())) {
+      throw new BadRequestError('You can’t sign in with a password, so single sign-on can’t be disconnected.');
     }
+    const connection = (await connectionsOf(user.id)).find((c) => c.id === connectionId);
+    if (!connection) throw new NotFoundError('Single sign-on connection');
     await requireCurrentPassword(req);
-    await unlinkOAuth(user.id);
+    await disconnect(pool, connectionId);
+    logAction(req, user.username, `disconnected ${connection.displayName}`);
     res.status(204).send();
   })
 );
@@ -256,14 +273,21 @@ oauthRouter.get(
       return;
     }
 
-    const providerName = stored.providerName ?? '';
-    const provider = providerName ? getProvider(providerName) : null;
+    // Only the one it was started with may answer
+    const provider = getProviderById(stored.providerId);
     if (!provider) {
       redirectError('OAuth provider not available');
       return;
     }
 
     try {
+      // Another provider's code is never sent on
+      if (req.query.iss !== undefined && !(await provider.isIssuer(String(req.query.iss)))) {
+        log.warn('Single sign-on was refused: another provider answered');
+        redirectError('The answer came from another sign-in service. Please try again.');
+        return;
+      }
+
       const tokenResponse = await provider.exchangeCode({
         code,
         codeVerifier: stored.codeVerifier,
@@ -293,7 +317,7 @@ oauthRouter.get(
         return;
       }
 
-      const result = await resolveOAuthUser(providerName, normalizedUser);
+      const result = await resolveOAuthUser(provider.name, normalizedUser);
 
       if ('connect' in result) {
         await offerConnection(req, res, result.connect, identity);
@@ -303,6 +327,7 @@ oauthRouter.get(
 
       const { refreshToken } = await createSession(result, req, identity);
       await updateLastLogin(result.id);
+      await markUsed(identity);
       res.cookie(SESSION_COOKIE, refreshToken, {
         httpOnly: true,
         secure: req.secure,
@@ -380,8 +405,8 @@ oauthRouter.post(
     const { password } = req.body as { password?: unknown };
     if (typeof password !== 'string' || !password) throw new BadRequestError('Password is required');
 
-    const { user, providerName } = await pendingConnection(req, res);
-    await requireConnectable(user);
+    const { user, identity, providerName } = await pendingConnection(req, res);
+    await requireConnectable(user, identity);
     // Passwords are saved without surrounding spaces, so compare the same way.
     const hash = await checkSignIn(req, user, password.trim());
     if (hash === null) throw new UnauthorizedError('Incorrect password');
@@ -408,46 +433,36 @@ interface ConnectFirst {
   connect: number;
 }
 
-const identityOf = (provider: BaseProvider, subject: string): OAuthIdentity => ({
-  provider: provider.name,
-  issuer: issuerOf(provider.issuerUrl),
-  subject,
-});
-
 /** Tie an SSO login to the account of the person who asked for it while signed in. */
-async function connectAccount(userId: number, sessionId: number | null, identity: OAuthIdentity): Promise<void> {
+async function connectAccount(userId: number, sessionId: number | null, identity: SsoIdentity): Promise<void> {
   await transaction(async (db) => {
     // Waits for a password reset or a disable under way, which ends the session.
-    await db.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    const owner = await db.query('SELECT 1 FROM users WHERE id = $1 AND NOT disabled FOR UPDATE', [userId]);
+    if (owner.rows.length === 0) throw new Error('The account is disabled');
     const session = await db.query('SELECT 1 FROM user_sessions WHERE id = $1', [sessionId]);
     if (sessionId !== null && session.rows.length === 0) throw new Error('The session that asked has ended');
-
-    const owner = await getUserByOAuthId(identity, db);
-    if (owner && owner.id !== userId) {
-      throw new ForbiddenError('That single sign-on login already belongs to another account here.');
-    }
-    if (!(await linkOAuthToUser(db, userId, identity))) throw new Error('The account is disabled');
+    await saveConnection(db, userId, identity);
   });
 }
 
-/** Only the login the account belongs to now will do. */
+/** Only a login the account is connected to now will do. */
 async function confirmOwner(
   req: Request,
   res: Response,
   { linkUserId, sessionId }: StoredOAuthState,
-  { issuer, subject }: OAuthIdentity
+  identity: SsoIdentity
 ): Promise<void> {
-  const user = linkUserId === null ? null : await getUserById(linkUserId);
-  if (!user || sessionId === null || user.oauth_issuer !== issuer || user.oauth_provider_id !== subject) {
+  const user = await getUserByIdentity(identity);
+  if (!user || user.id !== linkUserId || sessionId === null) {
     throw new ForbiddenError('That is not the login this account belongs to.');
   }
-  rememberConfirmation(req, res, { userId: user.id, sessionId, issuer, subject });
+  rememberConfirmation(req, res, { userId: user.id, sessionId, ...identity });
 }
 
 /**
  * Resolve an SSO identity to a local user.
  *
- *   1. Already linked, by the provider's address and its id for the person: that user.
+ *   1. Already connected, by the provider, its address and its id for the person: that user.
  *   2. An account with the same email or username exists: never link it on the
  *      provider's word alone. Its owner confirms with the account's password.
  *   3. Otherwise create an account, if the provider allows it.
@@ -459,7 +474,7 @@ export async function resolveOAuthUser(
   const provider = getProvider(providerName);
   if (!provider) throw new BadRequestError(`OAuth provider '${providerName}' is not configured`);
   const sso = identityOf(provider, identity.id);
-  const linked = await getUserByOAuthId(sso);
+  const linked = await getUserByIdentity(sso);
   if (linked?.disabled) throw new ForbiddenError('This account is turned off. Ask your administrator to turn it on.');
   if (linked) return toResolved(linked);
 
@@ -467,7 +482,7 @@ export async function resolveOAuthUser(
     (identity.email ? await getUserByEmailForOAuth(identity.email) : null) ??
     (await getUserByUsernameForOAuth(identity.username));
   if (existing) {
-    await requireConnectable(existing);
+    await requireConnectable(existing, sso);
     return { connect: existing.id };
   }
 
@@ -487,9 +502,9 @@ export async function resolveOAuthUser(
       username: identity.username,
       email: identity.email,
       displayName: identity.displayName,
-      identity: sso,
       isInstanceAdmin: isFirstUser,
     });
+    await saveConnection(db, created.id, sso);
     return toResolved(created);
   });
 }

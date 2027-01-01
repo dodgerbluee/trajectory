@@ -8,6 +8,7 @@ import type { Request } from 'express';
 import { query, type Queryable } from '../../../db/connection.js';
 import { UnauthorizedError } from '../../../middleware/error-handler.js';
 import { generateAccessToken, generateRefreshToken, hashToken } from './auth.js';
+import type { SsoIdentity } from './sso-connections.js';
 
 const IDLE = "INTERVAL '12 hours'";
 /** In hours, because a day can be longer when the clock changes. */
@@ -19,11 +20,11 @@ export interface Tokens {
 }
 
 /** What someone signed in with. */
-export type SignInProof = { passwordHash: string } | { issuer: string; subject: string };
+export type SignInProof = { passwordHash: string } | SsoIdentity;
 
 /**
- * Refused when the account was disabled, or got another password or SSO login, since `proof` was
- * checked. Locking the account makes it wait for such a change, which then ends all sessions or none.
+ * Refused when the account was disabled, got another password or lost that SSO connection since `proof`
+ * was checked. Locking both makes it wait for such a change, which then ends all sessions or none.
  */
 export async function createSession(
   user: { id: number; email: string | null },
@@ -35,8 +36,12 @@ export async function createSession(
   await query('DELETE FROM user_sessions WHERE user_id = $1 AND expires_at <= NOW()', [user.id]);
   const session = await query<{ id: number }>(
     `WITH owner AS (
-       SELECT id FROM users WHERE id = $1 AND NOT disabled
-         AND ${'passwordHash' in proof ? 'password_hash = $5' : 'oauth_issuer = $5 AND oauth_provider_id = $6'}
+       SELECT u.id FROM users u ${
+         'passwordHash' in proof
+           ? 'WHERE u.password_hash = $5'
+           : `JOIN sso_connections c ON c.user_id = u.id
+              WHERE c.provider_id IS NOT DISTINCT FROM $5::int AND c.issuer = $6 AND c.subject = $7`
+       } AND u.id = $1 AND NOT u.disabled
        FOR SHARE
      )
      INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent, ip_address)
@@ -46,7 +51,7 @@ export async function createSession(
       hashToken(refreshToken),
       req.get('user-agent') ?? null,
       req.ip,
-      ...('passwordHash' in proof ? [proof.passwordHash] : [proof.issuer, proof.subject]),
+      ...('passwordHash' in proof ? [proof.passwordHash] : [proof.providerId, proof.issuer, proof.subject]),
     ]
   );
   if (session.rows.length === 0) throw new UnauthorizedError('This account changed while you signed in. Please try again.');

@@ -11,7 +11,7 @@ import { usePhotoCrop } from '@shared/hooks/usePhotoCrop';
 import { accountApi, authApi } from '@lib/api';
 import { fieldProblem } from '@lib/problems';
 import { PASSWORD_HINT, passwordProblem } from '@lib/validation';
-import type { SsoProvider, User } from '@shared/types/api';
+import type { SsoConnection, SsoProvider, User } from '@shared/types/api';
 import styles from './AccountDialogs.module.css';
 
 interface DialogProps {
@@ -227,14 +227,7 @@ export function PasswordDialog({ notify, onClose }: DialogProps) {
   );
 }
 
-export function ConnectDialog({
-  providers,
-  onClose,
-}: {
-  providers: SsoProvider[];
-  onClose: () => void;
-}) {
-  const [provider, setProvider] = useState(providers[0].name);
+export function ConnectDialog({ provider, onClose }: { provider: SsoProvider; onClose: () => void }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
 
@@ -245,7 +238,7 @@ export function ConnectDialog({
       return false;
     }
     try {
-      const { data } = await authApi.connectSso(provider, password);
+      const { data } = await authApi.connectSso(provider.name, password);
       window.location.assign(data.url);
     } catch (err) {
       if (!wrongPassword(err)) throw err;
@@ -256,24 +249,15 @@ export function ConnectDialog({
 
   return (
     <FormDialog
-      title="Connect single sign-on"
+      title={`Connect ${provider.displayName}`}
       description="You sign in there once, and come back here."
       submitLabel="Connect"
       busyLabel="Connecting…"
       failed="Could not connect it"
-      dirty={password !== '' || provider !== providers[0].name}
+      dirty={password !== ''}
       onSubmit={connect}
       onClose={onClose}
     >
-      {providers.length > 1 && (
-        <FormField
-          label="Sign-in service"
-          type="select"
-          value={provider}
-          onChange={(e) => setProvider(e.target.value)}
-          options={providers.map((p) => ({ value: p.name, label: p.displayName }))}
-        />
-      )}
       <PasswordField
         label="Current password"
         value={password}
@@ -285,7 +269,8 @@ export function ConnectDialog({
   );
 }
 
-export function DisconnectDialog({ provider, notify, onClose }: DialogProps & { provider: string }) {
+/** Removes one connection. The others stay. */
+export function DisconnectDialog({ connection, notify, onClose }: DialogProps & { connection: SsoConnection }) {
   const { checkAuth } = useAuth();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
@@ -297,21 +282,21 @@ export function DisconnectDialog({ provider, notify, onClose }: DialogProps & { 
       return false;
     }
     try {
-      await authApi.disconnectSso(password);
+      await authApi.disconnectSso(connection.id, password);
     } catch (err) {
       if (!wrongPassword(err)) throw err;
       setError(wrongPassword(err));
       return false;
     }
     await checkAuth();
-    notify('Single sign-on is disconnected');
+    notify(`${connection.displayName} is disconnected`);
     onClose();
   };
 
   return (
     <FormDialog
-      title={`Disconnect ${provider}?`}
-      description="You will sign in with your username and password."
+      title={`Disconnect ${connection.displayName}?`}
+      description="You will sign in with your password or another provider."
       submitLabel="Disconnect"
       busyLabel="Disconnecting…"
       failed="Could not disconnect it"

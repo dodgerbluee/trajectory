@@ -13,6 +13,7 @@ import type { AdminConfig, OAuthProviderConfig } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
 import { CallbackWarning } from './CallbackAddress';
 import ProviderDialog from './ProviderDialog';
+import RemoveProviderDialog from './RemoveProviderDialog';
 import styles from './AdminSignIn.module.css';
 
 function AdminSignIn() {
@@ -185,23 +186,15 @@ function AdminSignIn() {
         />
       )}
       {removing && (
-        <ConfirmDialog
-          title={`Remove ${removing.displayName}?`}
-          confirmLabel="Remove provider"
-          busyLabel="Removing…"
-          danger
-          failed="Could not remove it"
-          onCancel={() => setRemoving(null)}
-          onConfirm={async () => {
-            await oauthProvidersApi.remove(removing.id);
+        <RemoveProviderDialog
+          provider={removing}
+          onClose={() => setRemoving(null)}
+          onRemoved={() => {
             notify(`${removing.displayName} was removed`);
             setRemoving(null);
             load();
           }}
-        >
-          People who sign in with it need a password instead, which you can set in Users. Their accounts stay. To pause it,
-          turn it off in Edit.
-        </ConfirmDialog>
+        />
       )}
       {opening && (
         <ConfirmDialog

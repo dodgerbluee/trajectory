@@ -9,13 +9,13 @@ import FormDialog from '@shared/components/FormDialog';
 import FormField from '@shared/components/FormField';
 import PasswordField from '@shared/components/PasswordField';
 import SettingRow from '@shared/components/SettingRow';
+import SsoConnections from '@shared/components/SsoConnections';
 import type { Notify } from '@shared/hooks';
 import { adminUsersApi, errorMessage } from '@lib/api';
 import { formatDateTime } from '@lib/date-utils';
 import { fieldProblem } from '@lib/problems';
 import { PASSWORD_HINT, passwordProblem } from '@lib/validation';
-import type { AdminUser, Deletion } from '@shared/types/api';
-import ui from '@shared/styles/ui.module.css';
+import type { AdminUser, Deletion, SsoConnection } from '@shared/types/api';
 import { useCanConfirm } from '../hooks/useCanConfirm';
 import OwnPassword from './OwnPassword';
 
@@ -47,8 +47,8 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
   /** The server wants the password although it did not look needed here: the account changed meanwhile. */
   const [asked, setAsked] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [connected, setConnected] = useState(Boolean(user?.sso));
-  const [disconnecting, setDisconnecting] = useState(false);
+  const [connections, setConnections] = useState(user?.sso_connections ?? []);
+  const [disconnecting, setDisconnecting] = useState<SsoConnection | null>(null);
 
   // Your own sign-in asks for the same here as in Settings
   const changesOwnSignIn =
@@ -169,17 +169,6 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
             />
           </SettingRow>
           {!underPassword && confirmation}
-          {user && !isMe && connected && (
-            <SettingRow
-              title="Single sign-on"
-              badge={<span className={`${ui.badge} ${ui.badgeGood}`}>Connected</span>}
-              detail={user.has_password ? 'They can also sign in with their password' : 'Set a password first, or they can’t get in'}
-            >
-              <Button type="button" variant="secondary" disabled={!user.has_password} onClick={() => setDisconnecting(true)}>
-                Disconnect
-              </Button>
-            </SettingRow>
-          )}
           {user && !isMe && (
             <SettingRow title="Disabled" detail="They are signed out and can’t sign in. Their unused invites stop working. Everything else stays.">
               <Switch
@@ -189,21 +178,29 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
               />
             </SettingRow>
           )}
+          {user && !isMe && connections.length > 0 && (
+            <SsoConnections
+              detail={user.has_password ? 'They can also sign in with their password' : 'Set a password first, or they can’t get in'}
+              connections={connections}
+              canDisconnect={user.has_password}
+              onDisconnect={setDisconnecting}
+            />
+          )}
         </div>
       </FormDialog>
       {disconnecting && user && (
         <ConfirmDialog
-          title={`Disconnect single sign-on for ${user.display_name || user.username}?`}
+          title={`Disconnect ${disconnecting.displayName} for ${user.display_name || user.username}?`}
           confirmLabel="Disconnect"
           busyLabel="Disconnecting…"
           danger
           failed="Could not disconnect it"
-          onCancel={() => setDisconnecting(false)}
+          onCancel={() => setDisconnecting(null)}
           onConfirm={async () => {
-            await adminUsersApi.disconnectSso(user.id);
-            setDisconnecting(false);
-            setConnected(false);
-            notify(`Single sign-on is disconnected for ${user.username}`);
+            await adminUsersApi.disconnectSso(user.id, disconnecting.id);
+            setConnections((all) => all.filter((c) => c.id !== disconnecting.id));
+            setDisconnecting(null);
+            notify(`${disconnecting.displayName} is disconnected for ${user.username}`);
             onChanged();
           }}
         >

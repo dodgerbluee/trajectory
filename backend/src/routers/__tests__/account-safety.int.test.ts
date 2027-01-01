@@ -360,7 +360,7 @@ describe('changing where people sign in', () => {
   const rows = async () => (await pool.query('SELECT * FROM oauth_providers ORDER BY id')).rows;
   type Act = (admin: TestUser, url: string, body: object) => request.Test;
   const changes: [string, Act, object?][] = [
-    ['adding a provider', (admin, _url, body) => admin.post(PROVIDERS, { ...settings, name: 'second', ...body })],
+    ['adding a provider', (admin, _url, body) => admin.post(PROVIDERS, { ...settings, name: 'second', displayName: 'Second', ...body })],
     ['a new address', (admin, url, body) => admin.put(url, { issuerUrl: 'https://other.example.com', clientSecret: 'x', ...body })],
     ['a new client ID', (admin, url, body) => admin.put(url, { clientId: 'other', ...body })],
     ['a new client secret', (admin, url, body) => admin.put(url, { clientSecret: 'other', ...body })],
