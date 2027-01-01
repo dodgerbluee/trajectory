@@ -4,6 +4,7 @@
  * On startup: ensures migrations table exists, then applies all unapplied .sql files from backend/migrations/.
  */
 
+import { envProvider } from '../features/auth/service/oauth/env-provider.js';
 import { backUpBefore, upgradeFinished } from './backup.js';
 import { query, pool } from './connection.js';
 import { readFile, readdir } from 'fs/promises';
@@ -138,7 +139,13 @@ async function executeMigration(name: string, sql: string): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    
+
+    // The database can't see the environment, and 20270101-000003-sso-connections.sql has to know this.
+    const { name: provider, issuer } = envProvider();
+    await client.query("SELECT set_config('trajectory.env_provider', $1, TRUE), set_config('trajectory.env_issuer', $2, TRUE)", [
+      provider,
+      issuer,
+    ]);
     await client.query(sql);
     
     await client.query('INSERT INTO migrations (name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [name]);

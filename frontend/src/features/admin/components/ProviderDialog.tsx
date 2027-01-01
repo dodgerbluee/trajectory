@@ -49,6 +49,7 @@ function StepHead({ number, title, children }: { number: number; title: string; 
 function ProviderDialog({ provider, callback, onClose, onSaved }: ProviderDialogProps) {
   const [initial] = useState(() => ({ ...EMPTY, ...provider, clientSecret: '' }));
   const [form, setForm] = useState(initial);
+  const [nameError, setNameError] = useState<string>();
   const [secretError, setSecretError] = useState<string>();
   const [test, setTest] = useState<{ works?: boolean | null; text: string } | null>(null);
 
@@ -81,6 +82,7 @@ function ProviderDialog({ provider, callback, onClose, onSaved }: ProviderDialog
   const save = async () => {
     const { displayName, clientId, clientSecret, issuerUrl, scopes, autoRegister, enabled } = form;
     const shared = { displayName, clientId, issuerUrl, scopes, autoRegister, enabled };
+    setNameError(undefined);
     setSecretError(undefined);
     setPasswordError(undefined);
     if (needsPassword && !password) {
@@ -95,8 +97,9 @@ function ProviderDialog({ provider, callback, onClose, onSaved }: ProviderDialog
         await oauthProvidersApi.create({ ...shared, clientSecret, ...proof });
       }
     } catch (err) {
-      const [secret, own] = [fieldProblem(err, 'clientSecret'), fieldProblem(err, 'currentPassword')];
-      if (!secret && !own) throw err;
+      const [name, secret, own] = ['displayName', 'clientSecret', 'currentPassword'].map((field) => fieldProblem(err, field));
+      if (!name && !secret && !own) throw err;
+      setNameError(name);
       setSecretError(secret);
       setPasswordError(own);
       if (own) setAsked(true);
@@ -198,7 +201,14 @@ function ProviderDialog({ provider, callback, onClose, onSaved }: ProviderDialog
       <section className={`${styles.step} ${styles.last}`}>
         <StepHead number={3} title="Finish here" />
         <div className={styles.columns}>
-          <FormField label="Name on the button" type="text" required placeholder="Home login" {...text('displayName')} />
+          <FormField
+            label="Name on the button"
+            type="text"
+            required
+            placeholder="Home login"
+            error={nameError}
+            {...text('displayName')}
+          />
           {!underSwitch && confirmation}
         </div>
         <div className={styles.switches}>

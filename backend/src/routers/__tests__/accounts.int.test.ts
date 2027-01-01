@@ -26,7 +26,7 @@ describe('your profile', () => {
     const user = await createUser();
     const profile = { username: user.username, email: `${user.username}@example.com`, displayName: 'Greta Vale' };
     const saved = await user.put('/api/auth/profile', profile).expect(200);
-    expect(saved.body.data).toMatchObject({ displayName: 'Greta Vale', username: user.username, hasPassword: true, sso: null });
+    expect(saved.body.data).toMatchObject({ displayName: 'Greta Vale', username: user.username, hasPassword: true, ssoConnections: [] });
 
     const renamed = { ...profile, username: 'greta', email: '' };
     const refused = await user.put('/api/auth/profile', renamed).expect(400);

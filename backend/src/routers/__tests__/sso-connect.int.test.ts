@@ -80,6 +80,7 @@ const serve = async (answer: (url: string) => [number, string]) => {
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return { address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.close() };
 };
+const connectionsOf = async (user: TestUser) => (await mine(user)).ssoConnections as { id: number; provider: string }[];
 const mine = async (user: TestUser) => (await user.get('/api/auth/me').expect(200)).body.data;
 
 describe('connecting SSO while signed in', () => {
@@ -88,7 +89,9 @@ describe('connecting SSO while signed in', () => {
     await user.post('/api/auth/oauth/connect', { provider: 'home' }).expect(400);
     await user.post('/api/auth/oauth/connect', { provider: 'home', currentPassword: 'nope' }).expect(400);
     expect(await connect(user, 'greta-1')).toMatch(/\/settings\/account\?sso=connected$/);
-    expect((await mine(user)).sso).toEqual({ name: 'home', displayName: 'Home login' });
+    expect(await connectionsOf(user)).toEqual([
+      { id: expect.any(Number), providerId, provider: 'home', displayName: 'Home login', enabled: true, connectedAt: expect.any(String), lastUsedAt: null },
+    ]);
 
     const signedIn = await signIn({ sub: 'greta-1', preferred_username: 'someone-else' });
     expect((await arrive(signedIn)).user.id).toBe(user.id);
@@ -98,31 +101,33 @@ describe('connecting SSO while signed in', () => {
     const [user, second] = [await fresh(), await fresh()];
     await connect(user, 'greta-1');
     expect(await connect(second, 'greta-1')).toMatch(/\?sso=used$/);
-    expect((await mine(second)).sso).toBeNull();
-    expect((await mine(user)).sso).not.toBeNull();
+    expect(await connectionsOf(second)).toEqual([]);
+    expect(await connectionsOf(user)).toHaveLength(1);
   });
 
   it('does nothing in a browser that did not start it', async () => {
     const user = await fresh();
     const res = await user.post('/api/auth/oauth/connect', { provider: 'home', currentPassword: PASSWORD }).expect(200);
     await comeBack(sso.approve(res.body.data.url, { sub: 'greta-1' }), 'a=b');
-    expect((await mine(user)).sso).toBeNull();
+    expect(await connectionsOf(user)).toEqual([]);
   });
 
   it('can be undone, but not when it is the only way in', async () => {
     const user = await fresh();
     await connect(user, 'greta-1');
-    const undo = (body?: object) => user.del('/api/auth/oauth/connection', body);
+    const [{ id }] = await connectionsOf(user);
+    const undo = (body?: object, connection = id) => user.del(`/api/auth/oauth/connections/${connection}`, body);
     await undo({ currentPassword: 'nope' }).expect(400);
     vi.stubEnv('OAUTH_ALLOW_LOCAL_LOGIN', 'false');
     await undo({ currentPassword: PASSWORD }).expect(400);
     vi.unstubAllEnvs();
     await undo({ currentPassword: PASSWORD }).expect(204);
-    expect((await mine(user)).sso).toBeNull();
+    expect(await connectionsOf(user)).toEqual([]);
 
     await connect(user, 'greta-1');
     await pool.query('UPDATE users SET password_hash = NULL WHERE id = $1', [user.id]);
-    expect((await undo().expect(400)).body.error.message).toContain('only way into');
+    const [again] = await connectionsOf(user);
+    expect((await undo({}, again.id).expect(400)).body.error.message).toContain('can’t be disconnected');
   });
 
   it('keeps a disabled account out', async () => {
@@ -136,40 +141,43 @@ describe('connecting SSO while signed in', () => {
 });
 
 describe('disconnecting someone else’s SSO', () => {
-  const path = (user: { id: number }) => `/api/users/${user.id}/sso`;
+  const path = (user: { id: number }, connection = 1) => `/api/users/${user.id}/sso/${connection}`;
+  const idOf = async (user: TestUser) => (await connectionsOf(user))[0].id;
 
   it('is for admins, signs the person out, and lets them connect again with their password', async () => {
     const user = await fresh();
-    await admin.del(path(user)).expect(400);
+    await admin.del(path(user)).expect(404);
     await connect(user, 'greta-1');
+    const id = await idOf(user);
     const { refreshToken } = await arrive(await signIn({ sub: 'greta-1' }));
-    await (await fresh()).del(path(user)).expect(403);
-    await admin.del(path(user)).expect(204);
+    await (await fresh()).del(path(user, id)).expect(403);
+    await admin.del(path(user, id)).expect(204);
 
     await request(app).post('/api/auth/refresh').send({ refreshToken }).expect(401);
     const { rows } = await pool.query(
-      `SELECT oauth_provider, oauth_issuer, oauth_provider_id,
-         (SELECT COUNT(*)::int FROM user_sessions WHERE user_id = users.id) AS sessions FROM users WHERE id = $1`,
+      `SELECT (SELECT COUNT(*)::int FROM sso_connections WHERE user_id = $1) AS connections,
+         (SELECT COUNT(*)::int FROM user_sessions WHERE user_id = $1) AS sessions`,
       [user.id]
     );
-    expect(rows[0]).toEqual({ oauth_provider: null, oauth_issuer: null, oauth_provider_id: null, sessions: 0 });
+    expect(rows[0]).toEqual({ connections: 0, sessions: 0 });
     await connect(user, 'greta-1');
   });
 
   it('is refused for your own account and for someone without a password', async () => {
     await connect(admin, 'boss');
-    const own = await admin.del(path(admin)).expect(400);
+    const own = await admin.del(path(admin, await idOf(admin))).expect(400);
     expect(JSON.stringify(own.body)).toContain('Settings, under Account');
 
     const user = await fresh();
     await connect(user, 'greta-1');
+    const id = await idOf(user);
     vi.stubEnv('OAUTH_ALLOW_LOCAL_LOGIN', 'false');
-    await admin.del(path(user)).expect(400);
+    await admin.del(path(user, id)).expect(400);
     vi.unstubAllEnvs();
     await pool.query('UPDATE users SET password_hash = NULL WHERE id = $1', [user.id]);
-    const refused = await admin.del(path(user)).expect(400);
+    const refused = await admin.del(path(user, id)).expect(400);
     expect(JSON.stringify(refused.body)).toContain('Set a password first');
-    const { rows } = await pool.query('SELECT id FROM users WHERE oauth_provider IS NOT NULL ORDER BY id');
+    const { rows } = await pool.query('SELECT user_id AS id FROM sso_connections ORDER BY user_id');
     expect(rows.map((row) => row.id)).toEqual([admin.id, user.id]);
   });
 });
@@ -185,15 +193,6 @@ describe('who an SSO account belongs to', () => {
     expect(arrived.username).toBe('mallory');
     expect(arrived.id).not.toBe(user.id);
   });
-
-  it('carries over from before issuers were stored, however the address is written', async () => {
-    const user = await fresh();
-    await pool.query("UPDATE users SET oauth_provider = 'home', oauth_provider_id = 'greta-1' WHERE id = $1", [user.id]);
-    await reloadOAuthProviders();
-    await admin.put(`${PROVIDERS}/${providerId}`, { issuerUrl: sso.issuer }).expect(200);
-    const res = await signIn({ sub: 'greta-1' });
-    expect((await arrive(res)).user.id).toBe(user.id);
-  });
 });
 
 it('names a provider after its button, without taking a name that is in use', async () => {
@@ -201,9 +200,8 @@ it('names a provider after its button, without taking a name that is in use', as
     const body = { ...settings(), displayName, name: undefined, providerType: undefined };
     return (await admin.post(PROVIDERS, body).expect(201)).body.data;
   };
-  await pool.query("UPDATE users SET oauth_provider = 'old-login', oauth_provider_id = 'x' WHERE id = $1", [admin.id]);
   expect(await add('Home')).toMatchObject({ name: 'home-2', providerType: 'generic_oidc' });
-  expect((await add('Old login!')).name).toBe('old-login-2');
+  expect((await add('Old login!')).name).toBe('old-login');
   expect((await add('家')).name).toBe('sso');
 });
 
@@ -315,10 +313,26 @@ describe('testing a provider', () => {
 });
 
 it('does not let an admin remove the only way they sign in', async () => {
-  await pool.query("UPDATE users SET password_hash = NULL, oauth_provider = 'home' WHERE id = $1", [admin.id]);
+  await connect(admin, 'boss');
+  await pool.query('UPDATE users SET password_hash = NULL WHERE id = $1', [admin.id]);
   await admin.put(`${PROVIDERS}/${providerId}`, { enabled: false }).expect(400);
   await admin.del(`${PROVIDERS}/${providerId}`).expect(400);
   await admin.put(`${PROVIDERS}/${providerId}`, { displayName: 'Home' }).expect(200);
+
+  // With another provider they still get in
+  await pool.query(
+    `INSERT INTO oauth_providers (name, display_name, provider_type, client_id, client_secret, issuer_url)
+     VALUES ('work', 'Work', 'generic_oidc', $1, $2, $3)`,
+    [CLIENT.id, seal(CLIENT.secret), other.issuer]
+  );
+  await reloadOAuthProviders();
+  await pool.query("INSERT INTO sso_connections (user_id, provider_id, issuer, subject) SELECT $1, id, $2, 'boss' FROM oauth_providers WHERE name = 'work'", [
+    admin.id,
+    other.issuer,
+  ]);
+  await admin.del(`${PROVIDERS}/${providerId}`).expect(204);
+  const { id } = (await admin.get(PROVIDERS)).body.data[0];
+  await admin.del(`${PROVIDERS}/${id}`).expect(400);
 });
 
 describe('an account without a password', () => {
@@ -389,7 +403,7 @@ it('drops connecting under way when the password is reset or the session ends', 
   const first = await begin();
   await admin.put(`/api/users/${user.id}`, { password: 'reset by the admin', currentPassword: PASSWORD }).expect(200);
   await comeBack(sso.approve(first.body.data.url, { sub: 'mallory-1' }), cookieOf(first));
-  expect((await mine(user)).sso).toBeNull();
+  expect(await connectionsOf(user)).toEqual([]);
 });
 
 it('sends someone to a page that explains it when the provider does not answer', async () => {
@@ -455,7 +469,7 @@ describe('signing in with SSO when the username is taken', () => {
       await link(cookie).expect(400);
     }
     await request(app).post('/api/auth/oauth/link').send({ linkToken: 'from-the-link', password: PASSWORD }).expect(400);
-    expect((await mine(user)).sso).toBeNull();
+    expect(await connectionsOf(user)).toEqual([]);
   });
 
   it('runs out after ten minutes, and ends when it is cancelled or the account is disabled', async () => {
@@ -472,7 +486,7 @@ describe('signing in with SSO when the username is taken', () => {
     await admin.put(`/api/users/${user.id}`, { disabled: true }).expect(200);
     await admin.put(`/api/users/${user.id}`, { disabled: false }).expect(200);
     await link(ended.cookie).expect(400);
-    expect((await mine(user)).sso).toBeNull();
+    expect(await connectionsOf(user)).toEqual([]);
   });
 
   it('ends when the provider is turned off', async () => {
@@ -489,18 +503,20 @@ describe('signing in with SSO when the username is taken', () => {
     expect([cookie, error]).toEqual(['', expect.stringContaining('turned off')]);
   });
 
-  it('does not replace another login until its owner disconnects it', async () => {
+  it('does not replace another login at that provider until an administrator disconnects it', async () => {
     const user = await fresh();
     const waiting = await offer(user, 'new-1');
     await connect(user, 'old-1');
     await link(waiting.cookie).expect(403);
 
     const { cookie, error } = await offer(user, 'new-2');
-    expect([cookie, error]).toEqual(['', expect.stringMatching(/disconnect the old one in Settings.*administrator/)]);
+    expect([cookie, error]).toEqual(['', expect.stringMatching(/connected to someone else at Home login. Ask your administrator/)]);
     expect((await arrive(await signIn({ sub: 'old-1' }))).user.id).toBe(user.id);
 
-    await user.del('/api/auth/oauth/connection', { currentPassword: PASSWORD }).expect(204);
+    await admin.del(`/api/users/${user.id}/sso/${(await connectionsOf(user))[0].id}`).expect(204);
     await link((await offer(user, 'new-2')).cookie).expect(200);
+    // In Settings, signed in and with the password, it can be replaced
+    expect(await connect(user, 'old-1')).toMatch(/sso=connected$/);
   });
 
   it('may replace one at an address the provider has left', async () => {

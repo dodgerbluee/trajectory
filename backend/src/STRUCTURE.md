@@ -49,5 +49,5 @@ Admin routes use `requireInstanceAdmin`. Being an administrator doesn't give acc
 - Anything that takes access away, such as a new password or disabling an account, ends that person's sessions in the same transaction.
 - Ask for proof before anything that could take an account over: `requireCurrentPassword`, or `requireOwner` for accounts that may have no password.
 - Start a session with `createSession`, and give it what the sign-in was checked against.
-- Single sign-on accounts are matched on the provider's address and its user id, never on email.
+- Who signs in with single sign-on is in `sso_connections`: one row for each person and provider. Read and change it through `features/auth/service/sso-connections.ts`. People are matched on the provider, its address and its user id, never on email.
 - Log with `log` or `logAction` from `middleware/error-logger.ts`, so that it also shows in Admin > Logs. Changes and refused requests are logged by themselves. Don't log request bodies, query strings or medical data.

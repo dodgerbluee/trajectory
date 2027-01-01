@@ -65,8 +65,8 @@ export interface User {
   avatar?: string | null;
   /** False for someone who can only sign in with single sign-on. */
   hasPassword?: boolean;
-  /** The provider they connected. */
-  sso?: SsoProvider | null;
+  /** The single sign-on providers they connected. */
+  ssoConnections?: SsoConnection[];
   createdAt?: string;
   isInstanceAdmin?: boolean;
   onboardingCompleted?: boolean;
@@ -90,6 +90,19 @@ export interface UserPreferences {
 export interface SsoProvider {
   name: string;
   displayName: string;
+}
+
+/** One provider that someone connected to their account. */
+export interface SsoConnection {
+  id: number;
+  /** The `name` of the provider. */
+  provider: string;
+  displayName: string;
+  /** False while an administrator has turned the provider off. */
+  enabled: boolean;
+  /** Null for connections from before this was recorded. */
+  connectedAt: string | null;
+  lastUsedAt: string | null;
 }
 
 // ============================================================================
@@ -131,6 +144,13 @@ export interface OAuthProviderConfig {
   hasClientSecret: boolean;
 }
 
+/** What removing a provider means for people. */
+export interface OAuthProviderRemoval {
+  connected: number;
+  /** Those of them with no other way to sign in. */
+  stranded: number;
+}
+
 export interface OAuthProviderInput
   extends Omit<OAuthProviderConfig, 'id' | 'name' | 'providerType' | 'hasClientSecret'> {
   /** Left out to keep the saved one. */
@@ -148,7 +168,7 @@ export interface AdminUser {
   is_instance_admin: boolean;
   disabled: boolean;
   has_password: boolean;
-  sso: string | null;
+  sso_connections: SsoConnection[];
   created_at: string;
   last_login_at: string | null;
 }

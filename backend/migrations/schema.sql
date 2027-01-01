@@ -283,6 +283,61 @@ CREATE TABLE IF NOT EXISTS user_sessions (
     ip_address VARCHAR(45)
 );
 
+-- Single sign-on (OpenID Connect)
+CREATE TABLE IF NOT EXISTS oauth_providers (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    display_name VARCHAR(255) NOT NULL,
+    provider_type VARCHAR(50) NOT NULL,
+    client_id TEXT NOT NULL,
+    client_secret TEXT NOT NULL,
+    issuer_url TEXT NOT NULL,
+    scopes TEXT NOT NULL DEFAULT 'openid,profile,email',
+    auto_register BOOLEAN NOT NULL DEFAULT TRUE,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Who signs in with what. provider_id is empty for the provider from OAUTH_PROVIDER, which has no row.
+-- The dates are empty for connections from before they were recorded.
+CREATE TABLE IF NOT EXISTS sso_connections (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider_id INTEGER REFERENCES oauth_providers(id) ON DELETE CASCADE,
+    issuer TEXT NOT NULL,
+    subject VARCHAR(255) NOT NULL,
+    connected_at TIMESTAMPTZ,
+    last_used_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sso_connections_user ON sso_connections (user_id, COALESCE(provider_id, 0));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sso_connections_subject ON sso_connections (COALESCE(provider_id, 0), issuer, subject);
+
+-- Trips to a provider under way, each good for one answer within ten minutes
+CREATE TABLE IF NOT EXISTS oauth_states (
+    id SERIAL PRIMARY KEY,
+    state VARCHAR(255) NOT NULL UNIQUE,
+    code_verifier TEXT NOT NULL,
+    nonce VARCHAR(255) NOT NULL,
+    redirect_uri TEXT,
+    provider_id INTEGER REFERENCES oauth_providers(id) ON DELETE CASCADE,
+    link_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    session_id INTEGER REFERENCES user_sessions(id) ON DELETE CASCADE,
+    confirms BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Logins whose username or email an account already has, until its password is entered. The browser holds the token.
+CREATE TABLE IF NOT EXISTS oauth_pending_connections (
+    token_hash VARCHAR(255) PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider_id INTEGER REFERENCES oauth_providers(id) ON DELETE CASCADE,
+    issuer TEXT NOT NULL,
+    subject VARCHAR(255) NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_pending_connections_user ON oauth_pending_connections(user_id);
+
 -- Global instance settings (e.g. log_level for admin)
 CREATE TABLE IF NOT EXISTS instance_settings (
     key VARCHAR(255) PRIMARY KEY,

@@ -19,6 +19,8 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 
 const providers = { providers: [{ name: 'home', displayName: 'Home login' }], allowLocalLogin: true };
+const home = { id: 7, provider: 'home', displayName: 'Home login', enabled: true, connectedAt: null, lastUsedAt: null };
+const work = { ...home, id: 8, provider: 'work', displayName: 'Work login', connectedAt: '2030-01-02T10:00:00.000Z' };
 const server = (routes: Parameters<typeof fakeServer>[0] = {}) =>
   fakeServer({
     'GET /api/auth/session': () => ok({ expiresAt: '2030-01-02T10:00:00.000Z' }),
@@ -44,7 +46,8 @@ beforeEach(() => {
     avatar: null,
     hasPassword: true,
     hasSelfRecord: false,
-    sso: null,
+    isInstanceAdmin: false,
+    ssoConnections: [],
   });
 });
 
@@ -69,12 +72,54 @@ it('asks for the password only when the username or email changes', async () => 
 });
 
 it('explains why there is no password or Disconnect for someone who only uses single sign-on', async () => {
-  Object.assign(user, { hasPassword: false, sso: { name: 'home', displayName: 'Home login' } });
+  Object.assign(user, { hasPassword: false, ssoConnections: [home] });
   server();
   open();
-  expect(await screen.findByText(/It is the only way into your account/)).toBeInTheDocument();
+  expect(screen.getByText('You can’t sign in with a password, so you can’t disconnect these.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Change password' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Disconnect Home login' })).toBeDisabled();
+});
+
+it('lists what is connected in a table, with the other providers under it', async () => {
+  Object.assign(user, { ssoConnections: [home, { ...work, enabled: false }] });
+  const actor = userEvent.setup();
+  const calls = server({
+    'GET /api/auth/oauth/providers': () =>
+      ok({ ...providers, providers: [...providers.providers, { name: 'club', displayName: 'Club login' }] }),
+    'DELETE /api/auth/oauth/connections/8': () => new Response(null, { status: 204 }),
+    'POST /api/auth/oauth/connect': () => fail(400, 'Current password is incorrect', 'currentPassword'),
+  });
+  open();
+  const table = screen.getByRole('table', { name: 'Single sign-on' });
+  expect(within(table).getAllByRole('row').map((row) => row.textContent)).toEqual([
+    'ProviderConnectedLast usedDisconnect',
+    'Home loginBefore this was recordedNot yetDisconnect',
+    expect.stringMatching(/^Work loginOffJan 2, 2030.*Not yetDisconnect$/),
+  ]);
+  const connect = await screen.findByRole('button', { name: 'Connect Club login' });
+  expect(screen.queryByRole('button', { name: 'Connect Home login' })).toBeNull();
+
+  await actor.click(screen.getByRole('button', { name: 'Disconnect Work login' }));
+  const question = screen.getByRole('dialog', { name: 'Disconnect Work login?' });
+  expect(within(question).getByText('You will sign in with your password or another provider.')).toBeInTheDocument();
+  await actor.type(within(question).getByLabelText('Current password'), 'secret');
+  await actor.click(within(question).getByRole('button', { name: 'Disconnect' }));
+  expect(await screen.findByText('Work login is disconnected')).toBeInTheDocument();
+  expect(sentTo(calls, 'DELETE /api/auth/oauth/connections/8')).toEqual([{ currentPassword: 'secret' }]);
+
+  await actor.click(connect);
+  await actor.type(screen.getByLabelText('Current password'), 'nope');
+  await actor.click(within(screen.getByRole('dialog', { name: 'Connect Club login' })).getByRole('button', { name: 'Connect' }));
+  expect(await screen.findByText('Current password is incorrect')).toBeInTheDocument();
+  expect(sentTo(calls, 'POST /api/auth/oauth/connect')).toEqual([{ provider: 'club', currentPassword: 'nope' }]);
+});
+
+it('says when nothing is connected, and leaves single sign-on out when there is none', async () => {
+  server();
+  open();
+  expect(screen.queryByText('Single sign-on')).toBeNull();
+  expect(await screen.findByText('You have not connected any yet.')).toBeInTheDocument();
+  expect(screen.getByText('Sign in with these instead of your password.')).toBeInTheDocument();
 });
 
 it('says how connecting ended, once, in its own words', async () => {
@@ -140,7 +185,7 @@ it('offers an export and wants the username typed when only their own record goe
 });
 
 it('has someone without a password sign in again before deleting', async () => {
-  Object.assign(user, { hasPassword: false, sso: { name: 'home', displayName: 'Home login' } });
+  Object.assign(user, { hasPassword: false, ssoConnections: [home] });
   const actor = userEvent.setup();
   const calls = server({
     'GET /api/me/deletion': () => ok(nothing),
@@ -152,6 +197,19 @@ it('has someone without a password sign in again before deleting', async () => {
   await actor.click(await screen.findByRole('button', { name: 'Sign in again' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('cannot be reached');
   expect(sentTo(calls, 'DELETE /api/me')).toEqual([]);
+});
+
+it('lets them choose which of several to sign in with again', async () => {
+  Object.assign(user, { hasPassword: false, ssoConnections: [home, work, { ...home, id: 9, provider: 'off', displayName: 'Off login', enabled: false }] });
+  const actor = userEvent.setup();
+  const calls = server({ 'GET /api/me/deletion': () => ok(nothing), 'POST /api/auth/oauth/confirm': () => fail(502) });
+  openData();
+  await actor.click(screen.getByRole('button', { name: 'Delete account' }));
+  const choice = await screen.findByLabelText('Sign in with');
+  expect(within(choice).getAllByRole('option').map((option) => option.textContent)).toEqual(['Home login', 'Work login']);
+  await actor.selectOptions(choice, 'Work login');
+  await actor.click(screen.getByRole('button', { name: 'Sign in again' }));
+  await waitFor(() => expect(sentTo(calls, 'POST /api/auth/oauth/confirm')).toEqual([{ provider: 'work' }]));
 });
 
 it('goes on with deleting after that, and says when it was someone else', async () => {
@@ -169,10 +227,10 @@ it('goes on with deleting after that, and says when it was someone else', async 
 });
 
 it.each([
-  ['Connect', null],
-  ['Disconnect', { name: 'home', displayName: 'Home login' }],
-])('asks before losing what was typed: %s', async (button, sso) => {
-  Object.assign(user, { sso });
+  ['Connect Home login', []],
+  ['Disconnect Home login', [home]],
+])('asks before losing what was typed: %s', async (button, ssoConnections) => {
+  Object.assign(user, { ssoConnections });
   const actor = userEvent.setup();
   server();
   open();

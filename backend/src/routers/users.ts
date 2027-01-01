@@ -13,8 +13,9 @@ import { endUserSessions } from '../features/auth/service/sessions.js';
 import { revokeInvitesBy } from '../features/families/service/membership.js';
 import { limitAdminPasswords } from '../middleware/rate-limit.js';
 import { getIsInstanceAdmin } from '../features/admin/service/instance-admin.js';
-import { unlinkOAuth } from '../db/oauth.js';
 import { isLocalLoginAllowed } from '../features/auth/service/oauth/index.js';
+import { connectionsByUser, connectionsOf, disconnect, type SsoConnection } from '../features/auth/service/sso-connections.js';
+import { logAction } from '../middleware/error-logger.js';
 import { hashPassword } from '../features/auth/service/auth.js';
 import { isContributorCode } from '../features/shared/service/contributor-code.js';
 import {
@@ -41,14 +42,12 @@ interface UserListRow {
   is_instance_admin: boolean;
   disabled: boolean;
   has_password: boolean;
-  /** The SSO provider they sign in with, if they connected one. */
-  sso: string | null;
   created_at: Date;
   last_login_at: Date | null;
 }
 
 const USER_LIST_COLUMNS = `id, email, username, display_name, avatar, is_instance_admin, disabled,
-  password_hash IS NOT NULL AS has_password, oauth_provider AS sso, created_at, last_login_at`;
+  password_hash IS NOT NULL AS has_password, created_at, last_login_at`;
 
 interface PreferencesRow {
   theme: string | null;
@@ -73,6 +72,10 @@ function toPreferences(row: PreferencesRow) {
     units: row.units,
   };
 }
+
+/** With the single sign-on providers they connected. */
+type UserWithSso = UserListRow & { sso_connections: SsoConnection[] };
+const withSso = async (user: UserListRow): Promise<UserWithSso> => ({ ...user, sso_connections: await connectionsOf(user.id) });
 
 export const usersRouter = Router();
 
@@ -228,7 +231,8 @@ usersRouter.use(requireInstanceAdmin);
 usersRouter.get('/', async (_req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const result = await query<UserListRow>(`SELECT ${USER_LIST_COLUMNS} FROM users ORDER BY id`);
-    res.json(createResponse(result.rows));
+    const connections = await connectionsByUser();
+    res.json(createResponse(result.rows.map((user) => ({ ...user, sso_connections: connections.get(user.id) ?? [] }))));
   } catch (error) {
     next(error);
   }
@@ -282,7 +286,7 @@ usersRouter.get('/:id', async (req: AuthRequest, res: Response, next: NextFuncti
 
     res.json(
       createResponse({
-        ...user,
+        ...(await withSso(user)),
         total_kids: totalKids,
         total_visits: totalVisits,
         total_illnesses: totalIllnesses,
@@ -404,7 +408,7 @@ usersRouter.post(
         [username, displayName ?? null, email ?? null, passwordHash, admin ?? false]
       );
     });
-    res.status(201).json(createResponse(created.rows[0]));
+    res.status(201).json(createResponse(await withSso(created.rows[0])));
   })
 );
 
@@ -419,7 +423,7 @@ usersRouter.put(
   limitAdminPasswords,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const id = validatePositiveInteger(req.params.id, 'id');
-    res.json(createResponse(await changeUser(req, id, parseUserChanges(req.body))));
+    res.json(createResponse(await withSso(await changeUser(req, id, parseUserChanges(req.body)))));
   })
 );
 
@@ -432,28 +436,32 @@ usersRouter.get(
 );
 
 /**
- * DELETE /api/users/:id/sso
- * Disconnects someone's single sign-on and signs them out everywhere. Instance admin only. Refused when
- * they could not sign in with a password afterwards. Your own goes through DELETE /api/auth/oauth/connection,
- * which asks for the password.
+ * DELETE /api/users/:id/sso/:connectionId
+ * Removes one of someone's single sign-on connections and signs them out everywhere. Instance admin only.
+ * Refused when they could not sign in with a password afterwards. Your own goes through
+ * DELETE /api/auth/oauth/connections/:id, which asks for the password.
  */
 usersRouter.delete(
-  '/:id/sso',
+  '/:id/sso/:connectionId',
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const id = validatePositiveInteger(req.params.id, 'id');
+    const connectionId = validatePositiveInteger(req.params.connectionId, 'connectionId');
     if (id === req.userId) throw new BadRequestError('Disconnect your own single sign-on in Settings, under Account.');
-    await transaction(async (db) => {
+    const gone = await transaction(async (db) => {
       const found = await db.query<UserListRow>(`SELECT ${USER_LIST_COLUMNS} FROM users WHERE id = $1 FOR UPDATE`, [id]);
       const user = found.rows[0];
       if (!user) throw new NotFoundError('User');
-      if (!user.sso) throw new BadRequestError('This account has no single sign-on to disconnect.');
+      const connection = (await connectionsOf(id, db)).find((c) => c.id === connectionId);
+      if (!connection) throw new NotFoundError('Single sign-on connection');
       if (!user.has_password) throw new BadRequestError('Set a password first, or they can’t get in.');
       if (!user.is_instance_admin && !isLocalLoginAllowed()) {
         throw new BadRequestError('Only administrators can sign in with a password here, so they could not get in any more.');
       }
-      await unlinkOAuth(id, db);
+      await disconnect(db, connectionId);
       await endUserSessions(db, id);
+      return { username: user.username, provider: connection.displayName };
     });
+    logAction(req, req.username!, `disconnected ${gone.provider} for ${gone.username}`);
     res.status(204).send();
   })
 );

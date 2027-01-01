@@ -10,6 +10,8 @@ import crypto from 'crypto';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 
 export interface OAuthProviderConfig {
+  /** Its row, or null for the one from OAUTH_PROVIDER, which has none. */
+  id?: number | null;
   name: string;
   displayName?: string;
   clientId: string;
@@ -85,6 +87,7 @@ class ProviderRefusal extends Error {
 }
 
 export abstract class BaseProvider {
+  readonly id: number | null;
   readonly name: string;
   readonly displayName: string;
   readonly clientId: string;
@@ -97,6 +100,7 @@ export abstract class BaseProvider {
   private jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
 
   constructor(config: OAuthProviderConfig) {
+    this.id = config.id ?? null;
     this.name = config.name;
     this.displayName = config.displayName || config.name;
     this.clientId = config.clientId;
@@ -189,6 +193,11 @@ export abstract class BaseProvider {
       return { works: false, reason: `The sign-in address gave an answer that makes no sense, with status ${error.status}` };
     }
     return { works: false, reason: 'The sign-in address accepted a code that does not exist, so something is wrong with it' };
+  }
+
+  /** Whether this is what the provider calls itself. Some say so in the answer (RFC 9207). */
+  async isIssuer(name: string): Promise<boolean> {
+    return (await this.discover()).issuer === name;
   }
 
   private buildDiscoveryUrl(): string {

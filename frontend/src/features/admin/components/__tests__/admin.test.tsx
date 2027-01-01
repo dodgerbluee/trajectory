@@ -23,7 +23,7 @@ const account = {
   is_instance_admin: false,
   disabled: false,
   has_password: true,
-  sso: null,
+  sso_connections: [],
   created_at: '2024-01-01T00:00:00.000Z',
   last_login_at: null,
 };
@@ -300,31 +300,76 @@ it('shows the callback address in the provider form, and says so when it can’t
   expect(await dialog.findByText(/Could not copy/)).toBeInTheDocument();
 });
 
-it('disconnects someone’s single sign-on, but not your own or without a password', async () => {
+const connection = (id: number, displayName: string) => ({
+  id, provider: displayName.toLowerCase(), displayName, enabled: true, connectedAt: null, lastUsedAt: null,
+});
+
+it('disconnects one of someone’s providers, but not your own or without a password', async () => {
   const user = userEvent.setup();
   const calls = fakeServer({
     'GET /api/users': () =>
       ok([
-        { ...account, id: 1, username: 'demo', sso: 'home' },
-        { ...account, id: 2, username: 'robin', sso: 'home' },
-        { ...account, id: 3, username: 'sam', sso: 'home', has_password: false },
+        { ...account, id: 1, username: 'demo', sso_connections: [connection(1, 'Home')] },
+        { ...account, id: 2, username: 'robin', sso_connections: [connection(2, 'Home'), connection(3, 'Work')] },
+        { ...account, id: 3, username: 'sam', sso_connections: [connection(4, 'Home')], has_password: false },
       ]),
-    'DELETE /api/users/2/sso': () => new Response(null, { status: 204 }),
+    'DELETE /api/users/2/sso/3': () => new Response(null, { status: 204 }),
   });
   open(<AdminUsers />);
   await user.click(await screen.findByRole('button', { name: /demo/ }));
-  expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Disconnect/ })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
   await user.click(screen.getByRole('button', { name: /sam/ }));
-  expect(screen.getByRole('button', { name: 'Disconnect' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Disconnect Home' })).toBeDisabled();
   expect(screen.getByText(/Set a password first/)).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
   await user.click(screen.getByRole('button', { name: /robin/ }));
-  await user.click(screen.getByRole('button', { name: 'Disconnect' }));
-  const question = await screen.findByRole('dialog', { name: 'Disconnect single sign-on for robin?' });
+  await user.click(screen.getByRole('button', { name: 'Disconnect Work' }));
+  const question = await screen.findByRole('dialog', { name: 'Disconnect Work for robin?' });
   await user.click(within(question).getByRole('button', { name: 'Disconnect' }));
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull());
-  expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual(['/api/users/2/sso']);
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Disconnect Work' })).toBeNull());
+  expect(screen.getByRole('button', { name: 'Disconnect Home' })).toBeEnabled();
+  expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual(['/api/users/2/sso/3']);
+});
+
+it.each([
+  [0, 0, 'Nobody is connected to it. To pause it, turn it off in Edit.'],
+  [1, 0, '1 person is connected. Their connection is deleted, and they sign in with their password or another provider. Their accounts stay. To pause it, turn it off in Edit.'],
+  [4, 1, '4 people are connected. Their connections are deleted, and they sign in with their password or another provider. Their accounts stay. To pause it, turn it off in Edit. 1 of them has no other way to sign in. Set a password for them in Users first.'],
+  [4, 2, '4 people are connected. Their connections are deleted, and they sign in with their password or another provider. Their accounts stay. To pause it, turn it off in Edit. 2 of them have no other way to sign in. Set a password for them in Users first.'],
+])('says what removing a provider means with %i connected and %i locked out', async (connected, stranded, text) => {
+  const user = userEvent.setup();
+  const calls = fakeServer({
+    'GET /api/auth/oauth/providers': () => ok({ providers: [], allowLocalLogin: true }),
+    'GET /api/admin/oauth-providers': () =>
+      ok([{ id: 5, name: 'home', displayName: 'Home login', issuerUrl: 'https://auth.example.com', enabled: true, hasClientSecret: true }]),
+    'GET /api/admin/config': () => ok({ log_level: 'info', registration_open: false, sso_callback_url: 'http://localhost:3000/cb' }),
+    'GET /api/admin/oauth-providers/5/removal': () => ok({ connected, stranded }),
+    'DELETE /api/admin/oauth-providers/5': () => new Response(null, { status: 204 }),
+  });
+  open(<AdminSignIn />);
+  await user.click(await screen.findByRole('button', { name: 'Remove Home login' }));
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Remove provider' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1);
+});
+
+it('says beside the name that another provider has it', async () => {
+  const user = userEvent.setup();
+  fakeServer({
+    'GET /api/auth/oauth/providers': () => ok({ providers: [], allowLocalLogin: true }),
+    'GET /api/admin/oauth-providers': () => ok([]),
+    'GET /api/admin/config': () => ok({ log_level: 'info', registration_open: false, sso_callback_url: 'http://localhost:3000/cb' }),
+    'POST /api/admin/oauth-providers': () => fail(409, 'Another provider already has that name', 'displayName'),
+  });
+  open(<AdminSignIn />);
+  await user.click(await screen.findByRole('button', { name: 'Add provider' }));
+  await user.type(screen.getByLabelText(/^Name on the button/), 'Home');
+  await user.type(screen.getByLabelText('Your current password'), 'secret');
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add provider' }));
+  expect(await screen.findByText('Another provider already has that name')).toBeInTheDocument();
+  expect(screen.getByLabelText(/^Name on the button/)).toHaveAttribute('aria-invalid', 'true');
 });

@@ -12,6 +12,7 @@ import { validateRequired } from '../../../middleware/validation.js';
 import { checkPassword } from './account-lock.js';
 import { accessSecret } from './auth.js';
 import { readCookie } from './cookies.js';
+import { getUserByIdentity, type SsoIdentity } from './sso-connections.js';
 
 const COOKIE = 'trajectory_confirmed';
 const COOKIE_PATH = '/api';
@@ -56,16 +57,14 @@ export async function requireAdminPassword(req: AuthRequest): Promise<void> {
 export async function requireOwner(req: AuthRequest): Promise<void> {
   const user = await ownAccount(req);
   if (user.password_hash !== null) await requireCurrentPassword(req);
-  else if (!hasConfirmed(req, user)) {
+  else if (!(await hasConfirmed(req, user.id))) {
     throw new ValidationError('Sign in again with single sign-on first.', 'confirmation');
   }
 }
 
-interface Confirmation {
+interface Confirmation extends SsoIdentity {
   userId: number;
   sessionId: number;
-  issuer: string;
-  subject: string;
 }
 
 /** Remember, in this browser only, that the owner has just signed in again. */
@@ -79,20 +78,16 @@ export function rememberConfirmation(req: Request, res: Response, confirmation: 
   });
 }
 
-/** Only for the session that asked, and only while the account still belongs to that login. */
-function hasConfirmed(req: AuthRequest, user: OAuthUserRow): boolean {
+/** Only for the session that asked, and only while the account is still connected to that login. */
+async function hasConfirmed(req: AuthRequest, userId: number): Promise<boolean> {
   let found: Confirmation;
   try {
     found = jwt.verify(readCookie(req, COOKIE) ?? '', accessSecret(), { audience: AUDIENCE }) as Confirmation & JwtPayload;
   } catch {
     return false;
   }
-  return (
-    found.userId === user.id &&
-    found.sessionId === req.sessionId &&
-    found.issuer === user.oauth_issuer &&
-    found.subject === user.oauth_provider_id
-  );
+  if (found.userId !== userId || found.sessionId !== req.sessionId) return false;
+  return (await getUserByIdentity(found))?.id === userId;
 }
 
 export const forgetConfirmation = (res: Response): void => {
