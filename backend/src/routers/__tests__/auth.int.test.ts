@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
@@ -111,6 +112,50 @@ describe('later accounts', () => {
     await setRegistrationOpen(true);
     const { rows } = await pool.query('SELECT username FROM users');
     await signup({ username: rows[0].username.toUpperCase() }).expect(409);
+  });
+});
+
+describe('how long a session lasts', () => {
+  const refresh = (refreshToken: string) => api.post('/api/auth/refresh').send({ refreshToken });
+  const begin = async () => {
+    const user = await createUser();
+    return (await login(user.username).expect(200)).body.data as { refreshToken: string; accessToken: string };
+  };
+  const hoursLeft = async () =>
+    Number((await pool.query('SELECT EXTRACT(EPOCH FROM expires_at - NOW()) / 3600 AS hours FROM user_sessions')).rows[0].hours);
+
+  it('is 12 hours, and using it moves that forward', async () => {
+    const { refreshToken } = await begin();
+    expect(await hoursLeft()).toBeCloseTo(12, 1);
+    await pool.query("UPDATE user_sessions SET created_at = NOW() - INTERVAL '1 day', expires_at = NOW() + INTERVAL '1 minute'");
+    await refresh(refreshToken).expect(200);
+    expect(await hoursLeft()).toBeCloseTo(12, 1);
+  });
+
+  it('is never more than 7 days from signing in, however much it is used', async () => {
+    const { refreshToken, accessToken } = await begin();
+    await pool.query("UPDATE user_sessions SET created_at = NOW() - INTERVAL '167 hours'");
+    const next = (await refresh(refreshToken).expect(200)).body.data.refreshToken;
+    expect(await hoursLeft()).toBeCloseTo(1, 1);
+    await pool.query("UPDATE user_sessions SET created_at = created_at - INTERVAL '1 hour', expires_at = expires_at - INTERVAL '1 hour'");
+    await refresh(next).expect(401);
+    await api.get('/api/auth/me').set('Authorization', `Bearer ${accessToken}`).expect(401);
+  });
+
+  it('is cut to the same limits for sessions from before, which keep working until then', async () => {
+    const old = await begin();
+    const limits = readFileSync(new URL('../../../migrations/20270101-000002-session-limits.sql', import.meta.url), 'utf8');
+    // Used an hour ago, six and a half days after signing in
+    await pool.query(`UPDATE user_sessions SET created_at = NOW() - INTERVAL '157 hours',
+      last_used_at = NOW() - INTERVAL '1 hour', expires_at = NOW() + INTERVAL '167 hours'`);
+    await pool.query(limits);
+    expect(await hoursLeft()).toBeCloseTo(11, 1);
+    await refresh(old.refreshToken).expect(200);
+    expect(await hoursLeft()).toBeCloseTo(11, 1);
+
+    await pool.query("UPDATE user_sessions SET last_used_at = NOW() - INTERVAL '13 hours', expires_at = NOW() + INTERVAL '155 hours'");
+    await pool.query(limits);
+    expect(await hoursLeft()).toBeCloseTo(-1, 1);
   });
 });
 

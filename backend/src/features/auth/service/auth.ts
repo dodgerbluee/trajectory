@@ -87,7 +87,7 @@ export function generateRefreshToken(userId: number, email: string): string {
   return jwt.sign(
     { userId, email, type: 'refresh' },
     getSecrets().refresh,
-    // The id keeps two tokens made in the same second apart.
+    // The session in the database usually ends sooner. The id keeps two tokens made in the same second apart.
     { expiresIn: '7d', jwtid: crypto.randomUUID() }
   );
 }

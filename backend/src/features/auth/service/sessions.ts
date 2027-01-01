@@ -1,6 +1,7 @@
 /**
  * Sign-in sessions. A session is one refresh token, stored hashed, that is
- * replaced each time it is used.
+ * replaced each time it is used. It ends after 12 hours without use, and 7 days after signing in
+ * however much it is used.
  */
 
 import type { Request } from 'express';
@@ -8,7 +9,9 @@ import { query, type Queryable } from '../../../db/connection.js';
 import { UnauthorizedError } from '../../../middleware/error-handler.js';
 import { generateAccessToken, generateRefreshToken, hashToken } from './auth.js';
 
-const LIFETIME = "INTERVAL '7 days'";
+const IDLE = "INTERVAL '12 hours'";
+/** In hours, because a day can be longer when the clock changes. */
+const LONGEST = "INTERVAL '168 hours'";
 
 export interface Tokens {
   accessToken: string;
@@ -37,7 +40,7 @@ export async function createSession(
        FOR SHARE
      )
      INSERT INTO user_sessions (user_id, token_hash, expires_at, user_agent, ip_address)
-     SELECT id, $2, NOW() + ${LIFETIME}, $3, $4 FROM owner RETURNING id`,
+     SELECT id, $2, NOW() + ${IDLE}, $3, $4 FROM owner RETURNING id`,
     [
       user.id,
       hashToken(refreshToken),
@@ -64,7 +67,7 @@ export async function rotateSession(refreshToken: string): Promise<(Tokens & { u
   const next = generateRefreshToken(row.user_id, row.email ?? '');
   const updated = await query(
     `UPDATE user_sessions
-     SET token_hash = $1, expires_at = NOW() + ${LIFETIME}, last_used_at = NOW()
+     SET token_hash = $1, expires_at = LEAST(created_at + ${LONGEST}, NOW() + ${IDLE}), last_used_at = NOW()
      WHERE id = $2 AND token_hash = $3`,
     [hashToken(next), row.id, hashToken(refreshToken)]
   );
