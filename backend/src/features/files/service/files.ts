@@ -68,8 +68,9 @@ export async function deleteFiles(kind: FileKind, names: string[]): Promise<void
 /** The page crops photos to a square of at most this many pixels. */
 const MAX_AVATAR_SIDE = 2048;
 
-async function requireAvatarSize(file: string): Promise<void> {
-  const size = imageSize(await fs.readFile(file));
+async function requireAvatarSize(name: string): Promise<void> {
+  const file = storedPath('avatar', name);
+  const size = file && imageSize(await fs.readFile(file));
   if (!size || size.width < 1 || size.height < 1) throw new ValidationError('That file is not a photo that can be used here.');
   if (Math.max(size.width, size.height) > MAX_AVATAR_SIDE) {
     throw new ValidationError(`Photos can be up to ${MAX_AVATAR_SIDE} by ${MAX_AVATAR_SIDE} pixels.`);
@@ -110,8 +111,8 @@ export function receiveFile(kind: FileKind, field: string): RequestHandler {
       } else if (!req.file) {
         next(new ValidationError('No file uploaded'));
       } else if (kind === 'avatar') {
-        const { filename, path: file } = req.file;
-        requireAvatarSize(file).then(
+        const { filename } = req.file;
+        requireAvatarSize(filename).then(
           () => next(),
           (refused: unknown) => void deleteFiles('avatar', [filename]).then(() => next(refused))
         );

@@ -66,7 +66,7 @@ const rawCookie = (res: request.Response, name: string) =>
 const sent = (res: request.Response, name: string) => rawCookie(res, name).split(';')[0];
 /** What the page gets when it picks up the session the callback started. */
 const arrive = async (res: request.Response) =>
-  (await request(app).post('/api/auth/oauth/complete').set('Cookie', sent(res, 'trajectory_oauth_session')).expect(200)).body.data as {
+  (await request(app).post('/api/auth/oauth/complete').set('Cookie', sent(res, 'trajectory_sso_session')).expect(200)).body.data as {
     user: { id: number; username: string };
     accessToken: string;
     refreshToken: string;
@@ -131,7 +131,7 @@ describe('connecting SSO while signed in', () => {
     await admin.put(`/api/users/${user.id}`, { disabled: true }).expect(200);
     const res = await signIn({ sub: 'greta-1' });
     expect(decodeURIComponent(res.headers.location)).toContain('turned off');
-    expect(sent(res, 'trajectory_oauth_session')).toBe('');
+    expect(sent(res, 'trajectory_sso_session')).toBe('');
   });
 });
 
@@ -404,7 +404,7 @@ it('sends someone to a page that explains it when the provider does not answer',
 it('hands the page the account once, out of reach of scripts and of the address', async () => {
   const res = await signIn({ sub: 'greta-1', preferred_username: 'greta' });
   expect(new URL(res.headers.location).search).toBe('');
-  expect(rawCookie(res, 'trajectory_oauth_session')).toMatch(/HttpOnly; SameSite=Strict/);
+  expect(rawCookie(res, 'trajectory_sso_session')).toMatch(/HttpOnly; SameSite=Strict/);
   const { user } = await arrive(res);
   expect(user).toEqual({
     id: expect.any(Number),
@@ -413,7 +413,7 @@ it('hands the page the account once, out of reach of scripts and of the address'
     isInstanceAdmin: false,
     onboardingCompleted: false,
   });
-  await request(app).post('/api/auth/oauth/complete').set('Cookie', sent(res, 'trajectory_oauth_session')).expect(401);
+  await request(app).post('/api/auth/oauth/complete').set('Cookie', sent(res, 'trajectory_sso_session')).expect(401);
   await request(app).post('/api/auth/oauth/complete').expect(401);
 });
 

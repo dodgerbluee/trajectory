@@ -64,7 +64,7 @@ const STATE_COOKIE = 'trajectory_oauth_state';
 const STATE_COOKIE_PATH = '/api/auth/oauth';
 
 /** The session of someone who just signed in, for the page that finishes it. Scripts can't read it, and it works once. */
-const SESSION_COOKIE = 'trajectory_oauth_session';
+const SESSION_COOKIE = 'trajectory_sso_session';
 
 const UNREACHABLE = 'The sign-in service cannot be reached. Try again later.';
 
