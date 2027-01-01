@@ -151,7 +151,7 @@ export function createAuthRouter(): express.Router {
     '/register',
     limitAttempts,
     asyncHandler(async (req: Request, res: Response) => {
-      const username = validateRequired(req.body.username, 'username');
+      const username = parseUsername(req.body.username);
       const password = validateRequired(req.body.password, 'password');
       const email = parseEmail(req.body.email);
       requireStrongPassword(password, 'password');
@@ -159,15 +159,17 @@ export function createAuthRouter(): express.Router {
       const inviteToken = validateOptionalString(req.body.inviteToken);
       const localLogin = isLocalLoginAllowed();
       const open = localLogin && (await isRegistrationOpen());
-      if (localLogin && !open && (await hasAnyUsers()) && !(await isUsableInvite(inviteToken))) throw registrationClosed();
+      const needsSetupCode = new UnauthorizedError('The first account needs the setup code from the server log.');
+      // Hashing takes a lot of memory, so refuse what can be refused before it. The transaction checks again.
+      if (!(await hasAnyUsers())) {
+        if (!isSetupCode(req.body.registrationCode)) throw needsSetupCode;
+      } else if (!localLogin || (!open && !(await isUsableInvite(inviteToken)))) throw registrationClosed();
       const passwordHash = await hashPassword(password);
 
       const { userId, family } = await transaction(async (db) => {
         await lockFirstUser(db);
         const isFirstUser = !(await hasAnyUsers(db));
-        if (isFirstUser && !isSetupCode(req.body.registrationCode)) {
-          throw new UnauthorizedError('The first account needs the setup code from the server log.');
-        }
+        if (isFirstUser && !isSetupCode(req.body.registrationCode)) throw needsSetupCode;
         if (!isFirstUser && !localLogin) throw registrationClosed();
 
         await requireUnused(db, { username, email });

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { readFileSync } from 'fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
@@ -57,6 +58,22 @@ describe('the first account', () => {
       signup({ registrationCode, username: 'two' }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([201, 403]);
+  });
+});
+
+describe('signing up', () => {
+  it.each(['a', 'x'.repeat(256), 'gre\u0000ta', 'gre\tta', 'greta\u0085x'])('refuses the username %j', async (username) => {
+    const res = await signup({ username, registrationCode: readSetupCode() }).expect(400);
+    expect(res.body.error.field).toBe('username');
+  });
+
+  it('hashes nothing for someone who is refused', async () => {
+    const hash = vi.spyOn(crypto, 'argon2');
+    await signup({ registrationCode: 'AAAA-AAAA-AAAA' }).expect(401);
+    await createUser();
+    await signup().expect(403);
+    expect(hash).not.toHaveBeenCalled();
+    hash.mockRestore();
   });
 });
 
