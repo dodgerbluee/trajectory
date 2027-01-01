@@ -142,7 +142,7 @@ describe('disconnecting someone else’s SSO', () => {
     const user = await fresh();
     await admin.del(path(user)).expect(400);
     await connect(user, 'greta-1');
-    const { refreshToken } = tokensOf(await signIn({ sub: 'greta-1' }));
+    const { refreshToken } = await arrive(await signIn({ sub: 'greta-1' }));
     await (await fresh()).del(path(user)).expect(403);
     await admin.del(path(user)).expect(204);
 
