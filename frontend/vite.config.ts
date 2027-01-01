@@ -67,8 +67,8 @@ export default defineConfig({
       workbox: {
         // Precache the app shell (HTML, JS, CSS, fonts, icons).
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
-        // 3 MB that only someone picking a HEIC photo needs
-        globIgnores: ['**/heic-to-*.js'],
+        // Only someone picking a HEIC photo needs it
+        globIgnores: ['**/heic.worker-*.js'],
         // Allow precaching the lazy-loaded route chunks too.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // SPA navigation fallback so deep links work offline.
@@ -138,6 +138,7 @@ export default defineConfig({
       '@lib': resolve(import.meta.dirname, 'src/shared/lib'),
     },
   },
+  worker: { format: 'es' },
   build: {
     outDir: 'dist',
     sourcemap: true,

@@ -45,8 +45,7 @@ export function createApp(): express.Application {
           defaultSrc: ["'self'"],
           styleSrc: ["'self'", "'unsafe-inline'"],
           imgSrc: ["'self'", 'data:', 'blob:'],
-          // The HEIC photo converter runs in a worker made from a blob.
-          workerSrc: ["'self'", 'blob:'],
+          workerSrc: ["'self'"],
           fontSrc: ["'self'", 'data:'],
           frameAncestors: ["'none'"],
           // Plain HTTP on a home network has to keep working.

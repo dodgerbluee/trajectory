@@ -18,7 +18,7 @@
     "@hugeicons/core-free-icons": "^3.1.1",
     "@hugeicons/react": "^1.1.11",
     "@radix-ui/themes": "^3.3.0",
-    "heic-to": "^1.6.7",
+    "@stacksjs/ts-heic": "0.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-easy-crop": "^5.5.6",

@@ -6,3 +6,4 @@ Trajectory includes work by others, which keeps its own licence:
 - Lucide icons, through react-icons: ISC and MIT
 - Hugeicons free icons: MIT
 - Growth chart figures: published by the World Health Organization and the US Centers for Disease Control and Prevention
+- HEIC photo decoder, from @stacksjs/ts-heic: MIT
