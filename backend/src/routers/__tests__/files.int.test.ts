@@ -100,6 +100,19 @@ describe('avatars', () => {
   });
 });
 
+describe('a photo that is no good', () => {
+  it('is refused and not kept, for a person or an account', async () => {
+    const huge = Buffer.from(PNG);
+    huge.writeUInt32BE(30_000, 16);
+    for (const url of [`/api/people/${scene.personId}/avatar`, '/api/me/avatar']) {
+      const res = await scene.owner.upload(url, 'avatar', huge, 'me.png', 'image/png').expect(400);
+      expect(res.body.error.message).toContain('2048 by 2048');
+      await scene.owner.upload(url, 'avatar', Buffer.from('<script>'), 'me.png', 'image/png').expect(400);
+    }
+    expect(stored('AVATAR_DIR')).toEqual([]);
+  });
+});
+
 describe('export', () => {
   const download = (user = scene.owner) =>
     user.get('/api/export').buffer(true).parse((stream, done) => {

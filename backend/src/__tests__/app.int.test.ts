@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp, parseTrustProxy } from '../app.js';
 import { getLogBuffer } from '../middleware/error-logger.js';
-import { as, createScene } from '../test/helpers.js';
+import { as, createScene, PASSWORD } from '../test/helpers.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trajectory-frontend-'));
 let api: ReturnType<typeof request>;
@@ -69,6 +69,33 @@ describe('the API', () => {
     spies.forEach((spy) => spy.mockRestore());
     expect(printed).toContain('/api/visits');
     expect(printed).not.toContain('PRIVATE');
+  });
+});
+
+describe('the log', () => {
+  it('says who did what and how it went, once each, and leaves out reading and its own page', async () => {
+    const spies = (['log', 'warn'] as const).map((level) => vi.spyOn(console, level).mockReturnValue());
+    vi.stubEnv('NODE_ENV', 'development');
+    const { owner, viewer, familyId } = await createScene();
+    const logged = createApp();
+    const [who, reader] = [as(owner.id, owner.username, logged), as(viewer.id, viewer.username, logged)];
+    const before = getLogBuffer({}).total;
+    await request(logged).post('/api/auth/login').send({ username: owner.username, password: PASSWORD }).expect(200);
+    await request(logged).post('/api/auth/login').send({ username: 'typed-by-mistake', password: 'x' }).expect(401);
+    await who.get('/api/families').expect(200);
+    await who.patch(`/api/families/${familyId}`, { name: 'PRIVATE' }).expect(204);
+    await reader.patch(`/api/families/${familyId}`, { name: 'PRIVATE' }).expect(403);
+    await who.get('/api/admin/logs').expect(403);
+    const { entries, total } = getLogBuffer({});
+    spies.forEach((spy) => spy.mockRestore());
+    const added = entries.slice(0, total - before).reverse();
+    expect(added.map(({ level, message }) => `${level} ${message}`)).toEqual([
+      `INFO ${owner.username} signed in`,
+      'WARN POST /api/auth/login (401): Invalid username or password',
+      expect.stringMatching(new RegExp(`^INFO ${owner.username}: PATCH /api/families/${familyId} \\(20\\d\\)$`)),
+      expect.stringContaining(`WARN ${viewer.username}: PATCH /api/families/${familyId} (403): `),
+      expect.stringContaining(`WARN ${owner.username}: GET /api/admin/logs (403): `),
+    ]);
   });
 });
 

@@ -2,7 +2,8 @@
  * Image-cropping pipeline shared by every avatar upload entry point.
  *
  * The pipeline:
- *   1. Convert HEIC/HEIF (iPhone, many Androids) to JPEG (lazy-loaded).
+ *   1. Convert HEIC/HEIF (iPhone, many Androids) to JPEG, where the
+ *      browser can't open it.
  *   2. Decode through an Image element using URL.createObjectURL — universally
  *      compatible across Android browsers, no data-URL memory pressure.
  *   3. Validate decoded dimensions and downscale to MAX_SOURCE_DIM if needed,
@@ -13,6 +14,9 @@
  *
  * Callers handle UI loading/error states. This module is pure async functions.
  */
+
+import type { Pixels } from './heic';
+import type { HeicJob, HeicResult } from './heic.worker';
 
 // Many Android devices cap canvas surfaces around 4096px and fail silently
 // (black image) near that limit. 2048px is plenty for an avatar and stays
@@ -25,16 +29,49 @@ export function isHeic(file: File): boolean {
   return t === 'image/heic' || t === 'image/heif' || HEIC_EXT_RE.test(file.name);
 }
 
+/** Safari opens these itself. Elsewhere our own decoder does, which takes longer. */
 async function convertHeicIfNeeded(file: File): Promise<Blob> {
-  if (!isHeic(file)) return file;
+  if (!isHeic(file) || (await canOpen(file))) return file;
   try {
-    // This build runs without eval, which the server's content security policy forbids
-    const { heicTo } = await import('heic-to/csp');
-    return await heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 });
+    return await toJpeg(await decodeInWorker(await file.arrayBuffer()));
   } catch (err) {
     console.error('[image-crop] HEIC conversion failed', err);
     throw new Error('Couldn’t convert this HEIC photo. Try a different image.', { cause: err });
   }
+}
+
+async function canOpen(file: File): Promise<boolean> {
+  const url = URL.createObjectURL(file);
+  try {
+    return (await loadImage(url)).naturalWidth > 0;
+  } catch {
+    return false;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function decodeInWorker(file: ArrayBuffer): Promise<Pixels> {
+  const worker = new Worker(new URL('./heic.worker.ts', import.meta.url), { type: 'module' });
+  const job: HeicJob = { file, longest: MAX_SOURCE_DIM };
+  return new Promise<Pixels>((resolve, reject) => {
+    worker.onmessage = ({ data }: MessageEvent<HeicResult>) =>
+      'pixels' in data ? resolve(data.pixels) : reject(new Error(data.problem));
+    worker.onerror = (event) => reject(new Error(event.message || 'The decoder did not start'));
+    worker.postMessage(job, [file]);
+  }).finally(() => worker.terminate());
+}
+
+function toJpeg({ data, width, height }: Pixels): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context unavailable on this device.');
+  ctx.putImageData(new ImageData(data, width, height), 0, 0);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Canvas failed to encode'))), 'image/jpeg', 0.92);
+  });
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {

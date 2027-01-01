@@ -7,9 +7,9 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { asyncHandler, AppError, BadRequestError, ForbiddenError, UnauthorizedError } from '../middleware/error-handler.js';
 import { createAuthLimiters, createPasswordLimiter } from '../middleware/rate-limit.js';
+import { log, logAction } from '../middleware/error-logger.js';
 import { createResponse } from '../types/api.js';
-import { pool, transaction } from '../db/connection.js';
-import { signLinkToken, verifyLinkToken, type LinkToken } from '../features/auth/service/auth.js';
+import { transaction } from '../db/connection.js';
 import { readCookie } from '../features/auth/service/cookies.js';
 import { checkSignIn, rememberDevice } from '../features/auth/service/known-device.js';
 import { baseUrl, callbackUrl, issuerOf } from '../features/auth/service/oauth/addresses.js';
@@ -21,7 +21,14 @@ import {
   requireOwner,
 } from '../features/auth/service/reauth.js';
 import { hasAnyUsers, lockFirstUser } from '../features/auth/service/registration.js';
-import { createSession } from '../features/auth/service/sessions.js';
+import { createSession, rotateSession } from '../features/auth/service/sessions.js';
+import {
+  cancelConnection,
+  finishConnection,
+  offerConnection,
+  pendingConnection,
+  requireConnectable,
+} from '../features/auth/service/sso-connect.js';
 import {
   BaseProvider,
   NoSignInTime,
@@ -55,6 +62,9 @@ export const oauthRouter = express.Router();
 /** Ties a sign-in to the browser that started it, so a callback link sent to someone else is useless. */
 const STATE_COOKIE = 'trajectory_oauth_state';
 const STATE_COOKIE_PATH = '/api/auth/oauth';
+
+/** The session of someone who just signed in, for the page that finishes it. Scripts can't read it, and it works once. */
+const SESSION_COOKIE = 'trajectory_sso_session';
 
 const UNREACHABLE = 'The sign-in service cannot be reached. Try again later.';
 
@@ -120,7 +130,7 @@ async function startFlow(req: Request, res: Response, providerName: string, erra
       signInAgain: errand?.confirms,
     });
   } catch (error) {
-    console.error('Could not start single sign-on:', error instanceof Error ? error.message : error);
+    log.error(`Could not start single sign-on with ${provider.displayName}: ${error instanceof Error ? error.message : String(error)}`);
     throw new AppError(502, UNREACHABLE);
   }
   res.cookie(STATE_COOKIE, state, {
@@ -195,8 +205,8 @@ oauthRouter.delete(
 
 /**
  * GET /api/auth/oauth/callback
- * Provider callback. Exchanges code, resolves user, issues session tokens via cookies,
- * then redirects to the frontend completion page.
+ * Provider callback. Exchanges code, resolves user and starts a session, which the page it redirects
+ * to picks up with POST /complete.
  */
 oauthRouter.get(
   '/callback',
@@ -230,7 +240,8 @@ oauthRouter.get(
         msg = 'Sign-in service configuration error. Please contact your administrator.';
       else if (oauthError === 'server_error' || oauthError === 'temporarily_unavailable')
         msg = 'Sign-in service is temporarily unavailable. Please try again later.';
-      console.warn(`OAuth callback error: ${oauthError} - ${msg}`);
+      // Only the code: anyone can put words in the description
+      log.warn(`Single sign-on was not finished: the provider answered ${/^[a-z_]{1,40}$/.test(oauthError) ? oauthError : 'with an error'}`);
       redirectError(msg, oauthError === 'access_denied' ? 'cancelled' : 'failed');
       return;
     }
@@ -284,58 +295,31 @@ oauthRouter.get(
 
       const result = await resolveOAuthUser(providerName, normalizedUser);
 
-      if ('linkRequired' in result) {
-        const linkToken = signLinkToken({
-          providerName,
-          issuer: issuerOf(provider.issuerUrl),
-          oauthId: normalizedUser.id,
-          targetUserId: result.existingUser.id,
-        });
-        const params = new URLSearchParams({
-          linkRequired: 'true',
-          linkToken,
-          username: result.existingUser.username,
-        });
-        res.redirect(`${completeUrl}?${params.toString()}`);
+      if ('connect' in result) {
+        await offerConnection(req, res, result.connect, identity);
+        res.redirect(`${frontendBase}/auth/oauth/connect`);
         return;
       }
 
-      const { accessToken, refreshToken } = await createSession(result, req, identity);
+      const { refreshToken } = await createSession(result, req, identity);
       await updateLastLogin(result.id);
-      const account = await getUserById(result.id);
-      if (!account) throw new UnauthorizedError('This account was deleted.');
-
-      // Short-lived cookies bridge the redirect flow. The frontend
-      // OAuthCallback page reads them, persists to localStorage, and clears them.
-      const cookieOpts = {
-        httpOnly: false,
+      res.cookie(SESSION_COOKIE, refreshToken, {
+        httpOnly: true,
         secure: req.secure,
-        sameSite: 'lax' as const,
+        sameSite: 'strict',
+        path: STATE_COOKIE_PATH,
         maxAge: 60 * 1000,
-      };
-      res.cookie('trajectory_access_token', accessToken, cookieOpts);
-      res.cookie('trajectory_refresh_token', refreshToken, cookieOpts);
-      res.cookie(
-        'trajectory_user',
-        JSON.stringify({
-          id: account.id,
-          email: account.email,
-          username: account.username,
-          isInstanceAdmin: account.is_instance_admin,
-          onboardingCompleted: account.onboarding_completed,
-        }),
-        cookieOpts
-      );
-
+      });
       res.redirect(completeUrl);
     } catch (error: unknown) {
       if (error instanceof AppError) {
+        log.warn(`Single sign-on with ${provider.displayName} was refused: ${error.message}`);
         redirectError(error.message, 'used');
         return;
       }
       if (error instanceof NoSignInTime) return redirectError(error.message, 'untimed');
       const raw = error instanceof Error ? error.message : String(error);
-      console.error('OAuth callback failed:', raw);
+      log.error(`Single sign-on with ${provider.displayName} failed: ${raw}`);
       let userMessage = 'Authentication failed. Please try again or contact your administrator.';
       if (raw.includes('Token exchange failed')) {
         userMessage =
@@ -351,36 +335,61 @@ oauthRouter.get(
   })
 );
 
+/** POST /api/auth/oauth/complete: the session of whoever just came back from the provider in this browser. */
+oauthRouter.post(
+  '/complete',
+  asyncHandler(async (req: Request, res: Response) => {
+    const refreshToken = readCookie(req, SESSION_COOKIE);
+    res.clearCookie(SESSION_COOKIE, { path: STATE_COOKIE_PATH });
+    const session = refreshToken ? await rotateSession(refreshToken) : null;
+    const user = session && (await getUserById(session.userId));
+    if (!session || !user) throw new UnauthorizedError('Sign-in did not complete. Please try again.');
+    logAction(req, user.username, 'signed in with single sign-on');
+    const { accessToken, refreshToken: next } = session;
+    res.json(createResponse({ user: toResolved(user), accessToken, refreshToken: next }));
+  })
+);
+
+/** GET /api/auth/oauth/pending: the account that waits in this browser to be connected. */
+oauthRouter.get(
+  '/pending',
+  asyncHandler(async (req: Request, res: Response) => {
+    const { user, providerName } = await pendingConnection(req, res);
+    res.json(createResponse({ username: user.username, provider: providerName }));
+  })
+);
+
+/** DELETE /api/auth/oauth/pending */
+oauthRouter.delete(
+  '/pending',
+  asyncHandler(async (req: Request, res: Response) => {
+    await cancelConnection(req, res);
+    res.status(204).send();
+  })
+);
+
 /**
- * POST /api/auth/oauth/link
- * Completes account linking when a user signs in with OAuth but their existing
- * account has a password — they confirm by providing the password.
+ * POST /api/auth/oauth/link: { password }
+ * Connects the login that waits in this browser to the account it found, and signs in. A wrong
+ * password leaves it waiting; the sign-in limits count those.
  */
 oauthRouter.post(
   '/link',
   createAuthLimiters(),
   asyncHandler(async (req: Request, res: Response) => {
-    const { linkToken, password } = req.body as { linkToken?: unknown; password?: unknown };
-    if (typeof linkToken !== 'string' || typeof password !== 'string' || !linkToken || !password) {
-      throw new BadRequestError('Link token and password are required');
-    }
+    const { password } = req.body as { password?: unknown };
+    if (typeof password !== 'string' || !password) throw new BadRequestError('Password is required');
 
-    let link: LinkToken;
-    try {
-      link = verifyLinkToken(linkToken);
-    } catch {
-      throw new BadRequestError('This linking session has expired. Please try signing in with SSO again.');
-    }
-
-    const user = await getUserById(link.targetUserId);
+    const { user, providerName } = await pendingConnection(req, res);
+    await requireConnectable(user);
     // Passwords are saved without surrounding spaces, so compare the same way.
-    const hash = await checkSignIn(req, user?.disabled ? null : user, password.trim());
-    if (!user || hash === null) throw new UnauthorizedError('Incorrect password');
-    const identity = { provider: link.providerName, issuer: link.issuer, subject: link.oauthId };
-    if (!(await linkOAuthToUser(pool, user.id, identity, hash))) throw new UnauthorizedError('Incorrect password');
+    const hash = await checkSignIn(req, user, password.trim());
+    if (hash === null) throw new UnauthorizedError('Incorrect password');
+    await finishConnection(req, res, hash);
     const tokens = await createSession(user, req, { passwordHash: hash });
     rememberDevice(req, res, user.id, hash);
     await updateLastLogin(user.id);
+    logAction(req, user.username, `connected ${providerName} and signed in`);
 
     res.json(createResponse({ user: toResolved(user), ...tokens }));
   })
@@ -394,9 +403,9 @@ interface ResolvedOAuthUser {
   onboardingCompleted: boolean;
 }
 
-interface LinkRequiredResult {
-  linkRequired: true;
-  existingUser: { id: number; username: string };
+/** The account that has to be connected first, with its password. */
+interface ConnectFirst {
+  connect: number;
 }
 
 const identityOf = (provider: BaseProvider, subject: string): OAuthIdentity => ({
@@ -446,7 +455,7 @@ async function confirmOwner(
 export async function resolveOAuthUser(
   providerName: string,
   identity: NormalizedOAuthUser
-): Promise<ResolvedOAuthUser | LinkRequiredResult> {
+): Promise<ResolvedOAuthUser | ConnectFirst> {
   const provider = getProvider(providerName);
   if (!provider) throw new BadRequestError(`OAuth provider '${providerName}' is not configured`);
   const sso = identityOf(provider, identity.id);
@@ -458,13 +467,8 @@ export async function resolveOAuthUser(
     (identity.email ? await getUserByEmailForOAuth(identity.email) : null) ??
     (await getUserByUsernameForOAuth(identity.username));
   if (existing) {
-    // An account linked before may be linked again: providers give out new ids after a reinstall.
-    if (!existing.password_hash) {
-      throw new ForbiddenError(
-        'An account with this email or username already uses another sign-in. Ask your administrator to set a password for it, then try again.'
-      );
-    }
-    return { linkRequired: true, existingUser: { id: existing.id, username: existing.username } };
+    await requireConnectable(existing);
+    return { connect: existing.id };
   }
 
   if (!getProviderSettings(providerName).autoRegister) {

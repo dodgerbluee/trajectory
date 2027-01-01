@@ -65,7 +65,7 @@ export async function consumeOAuthState(state: string): Promise<StoredOAuthState
     `DELETE FROM oauth_states
      WHERE state = $1 AND created_at > NOW() - INTERVAL '${OAUTH_STATE_TTL_MINUTES} minutes'
      RETURNING state, code_verifier, nonce, redirect_uri, provider_name, link_user_id, session_id, confirms,
-       clock_timestamp() - (NOW()::timestamp - created_at) AS started_at`,
+       created_at AS started_at`,
     [state]
   );
   if (result.rows.length === 0) return null;

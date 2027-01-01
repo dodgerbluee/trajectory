@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { pool } from '../../db/connection.js';
-import { signLinkToken } from '../../features/auth/service/auth.js';
+import { hashToken } from '../../features/auth/service/auth.js';
 import { reloadOAuthProviders } from '../../features/auth/service/oauth/index.js';
 import { app, createUser, PASSWORD } from '../../test/helpers.js';
 import { resolveOAuthUser } from '../oauth.js';
@@ -42,7 +42,7 @@ describe('signing in with SSO', () => {
     const user = await createUser({ admin: true });
     const value = field === 'email' ? `${user.username}@example.com` : user.username;
     const result = await resolveOAuthUser('generic_oidc', { ...(identity as object), [field]: value } as never);
-    expect(result).toMatchObject({ linkRequired: true, existingUser: { id: user.id } });
+    expect(result).toEqual({ connect: user.id });
   });
 
   it('never takes over an account without a password', async () => {
@@ -50,29 +50,39 @@ describe('signing in with SSO', () => {
     await expect(resolveOAuthUser('generic_oidc', identity)).rejects.toThrow(/another sign-in/);
   });
 
-  it('asks for the password again when the provider gives out a new id', async () => {
+  it('does not connect a new id from the same provider while the old one is connected', async () => {
     const user = await createUser();
     await pool.query("UPDATE users SET oauth_provider = 'generic_oidc', oauth_provider_id = 'old' WHERE id = $1", [user.id]);
-    const result = await resolveOAuthUser('generic_oidc', { ...(identity as object), username: user.username } as never);
-    expect(result).toMatchObject({ linkRequired: true });
+    const again = () => resolveOAuthUser('generic_oidc', { ...(identity as object), username: user.username } as never);
+    await expect(again()).rejects.toThrow(/another single sign-on/);
+    await reloadOAuthProviders(); // stores the issuer
+    await expect(again()).rejects.toThrow(/another single sign-on/);
   });
 
-  it('refuses to link a locked account, and counts failures towards the lock', async () => {
+  /** As the callback leaves it, for a login that waits for the account's password. */
+  const waiting = async (userId: number) => {
+    await pool.query(
+      `INSERT INTO oauth_pending_connections (token_hash, user_id, provider_name, issuer, subject, expires_at)
+       VALUES ($1, $2, 'generic_oidc', $3, 'sso-1', NOW() + INTERVAL '1 minute')`,
+      [hashToken('token'), userId, ISSUER]
+    );
+    return (password: string) =>
+      request(app).post('/api/auth/oauth/link').set('Cookie', 'trajectory_connect=token').send({ password });
+  };
+
+  it('refuses to connect a locked account, and counts failures towards the lock', async () => {
     const user = await createUser();
-    const linkToken = signLinkToken({ providerName: 'generic_oidc', issuer: ISSUER, oauthId: 'sso-1', targetUserId: user.id });
-    const link = (password: string) => request(app).post('/api/auth/oauth/link').send({ linkToken, password });
+    const link = await waiting(user.id);
     await pool.query('UPDATE users SET failed_login_attempts = 9 WHERE id = $1', [user.id]);
     await link('nope').expect(401);
     await link(PASSWORD).expect(401);
   });
 
-  it('links after the right password only', async () => {
+  it('connects once when two answers arrive together', async () => {
     const user = await createUser();
-    const linkToken = signLinkToken({ providerName: 'generic_oidc', issuer: ISSUER, oauthId: 'sso-1', targetUserId: user.id });
-    const link = (body: object) => request(app).post('/api/auth/oauth/link').send(body);
-    await link({ linkToken, password: 'nope' }).expect(401);
-    await link({ linkToken: 'forged', password: PASSWORD }).expect(400);
-    await link({ linkToken, password: PASSWORD }).expect(200);
+    const link = await waiting(user.id);
+    const both = await Promise.all([link(PASSWORD), link(PASSWORD)]);
+    expect(both.map((res) => res.status).sort()).toEqual([200, 400]);
     expect(await resolveOAuthUser('generic_oidc', identity)).toMatchObject({ id: user.id });
   });
 

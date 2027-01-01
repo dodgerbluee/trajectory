@@ -49,3 +49,8 @@ docker-compose.override.yml
 
 # Internal checklists and planning (vibe/)
 vibe/
+
+# What the browser tests leave behind
+frontend/e2e/.auth/
+frontend/e2e/.data/
+frontend/e2e/.results/

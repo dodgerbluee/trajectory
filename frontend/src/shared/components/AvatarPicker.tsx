@@ -46,6 +46,7 @@ function AvatarPicker({ children, label, onCropped }: AvatarPickerProps) {
           title="Crop the photo"
           submitLabel="Use photo"
           canSubmit={photo.ready}
+          dirty={photo.ready}
           failed="Could not save the photo."
           onSubmit={async () => {
             await onCropped(await photo.getFile());

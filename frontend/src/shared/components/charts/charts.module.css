@@ -185,7 +185,7 @@
 .person {
   display: flex;
   align-items: center;
-  min-height: 32px;
+  min-height: var(--size-target-min);
   padding: 0 var(--spacing-6);
   border: 0;
   border-radius: var(--radius-sm);

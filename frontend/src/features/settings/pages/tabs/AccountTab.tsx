@@ -130,7 +130,7 @@ function AccountTab() {
         title="This device"
         detail={
           expiresAt
-            ? `Signed in until ${formatDateTime(expiresAt)}. Using Trajectory moves that forward.`
+            ? `Signed in until ${formatDateTime(expiresAt)}. Using Trajectory moves that forward, up to 7 days after signing in.`
             : 'You are signed in'
         }
       >

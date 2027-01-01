@@ -167,3 +167,18 @@ it('goes on with deleting after that, and says when it was someone else', async 
   await router.navigate('/settings/data?sso=used');
   expect(await screen.findByText(/not the login this account belongs to/)).toBeInTheDocument();
 });
+
+it.each([
+  ['Connect', null],
+  ['Disconnect', { name: 'home', displayName: 'Home login' }],
+])('asks before losing what was typed: %s', async (button, sso) => {
+  Object.assign(user, { sso });
+  const actor = userEvent.setup();
+  server();
+  open();
+  await actor.click(await screen.findByRole('button', { name: button }));
+  await actor.type(screen.getByLabelText('Current password'), 'secret');
+  await actor.click(screen.getByRole('button', { name: 'Cancel' }));
+  await actor.click(screen.getByRole('button', { name: 'Keep editing' }));
+  expect(screen.getByLabelText('Current password')).toHaveValue('secret');
+});

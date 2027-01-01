@@ -25,6 +25,8 @@ export function parseUsername(value: unknown, field = 'username'): string {
   const username = typeof value === 'string' ? value.trim() : '';
   if (username.length < 2) throw new ValidationError('Username must be at least 2 characters', field);
   if (username.length > 255) throw new ValidationError('That username is too long', field);
+  // They don't show, so two names could look the same
+  if (/\p{Cc}/u.test(username)) throw new ValidationError('That username has a character that can’t be used', field);
   return username;
 }
 

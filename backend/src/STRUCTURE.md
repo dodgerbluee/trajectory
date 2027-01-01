@@ -4,6 +4,7 @@
 src/
 ├── index.ts      Startup: connect, migrate, load settings, listen
 ├── app.ts        Builds the Express app and mounts the routers
+├── settings.ts  Checks the environment variables
 ├── cli.ts        `migrate` and `reset-password`, without starting the server
 ├── version.ts    The release number, from the image build
 ├── routers/      HTTP: one file per resource
@@ -49,4 +50,4 @@ Admin routes use `requireInstanceAdmin`. Being an administrator doesn't give acc
 - Ask for proof before anything that could take an account over: `requireCurrentPassword`, or `requireOwner` for accounts that may have no password.
 - Start a session with `createSession`, and give it what the sign-in was checked against.
 - Single sign-on accounts are matched on the provider's address and its user id, never on email.
-- Don't log request bodies, query strings or medical data.
+- Log with `log` or `logAction` from `middleware/error-logger.ts`, so that it also shows in Admin > Logs. Changes and refused requests are logged by themselves. Don't log request bodies, query strings or medical data.

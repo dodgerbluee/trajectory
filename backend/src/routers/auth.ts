@@ -42,6 +42,7 @@ import {
 import { validateRequired, validateOptionalString } from '../middleware/validation.js';
 import { createAuthLimiters, createPasswordLimiter } from '../middleware/rate-limit.js';
 import { authenticate, type AuthRequest } from '../middleware/auth.js';
+import { logAction } from '../middleware/error-logger.js';
 import { createResponse } from '../types/api.js';
 
 const BAD_LOGIN = 'Invalid username or password';
@@ -151,7 +152,7 @@ export function createAuthRouter(): express.Router {
     '/register',
     limitAttempts,
     asyncHandler(async (req: Request, res: Response) => {
-      const username = validateRequired(req.body.username, 'username');
+      const username = parseUsername(req.body.username);
       const password = validateRequired(req.body.password, 'password');
       const email = parseEmail(req.body.email);
       requireStrongPassword(password, 'password');
@@ -159,15 +160,17 @@ export function createAuthRouter(): express.Router {
       const inviteToken = validateOptionalString(req.body.inviteToken);
       const localLogin = isLocalLoginAllowed();
       const open = localLogin && (await isRegistrationOpen());
-      if (localLogin && !open && (await hasAnyUsers()) && !(await isUsableInvite(inviteToken))) throw registrationClosed();
+      const needsSetupCode = new UnauthorizedError('The first account needs the setup code from the server log.');
+      // Hashing takes a lot of memory, so refuse what can be refused before it. The transaction checks again.
+      if (!(await hasAnyUsers())) {
+        if (!isSetupCode(req.body.registrationCode)) throw needsSetupCode;
+      } else if (!localLogin || (!open && !(await isUsableInvite(inviteToken)))) throw registrationClosed();
       const passwordHash = await hashPassword(password);
 
       const { userId, family } = await transaction(async (db) => {
         await lockFirstUser(db);
         const isFirstUser = !(await hasAnyUsers(db));
-        if (isFirstUser && !isSetupCode(req.body.registrationCode)) {
-          throw new UnauthorizedError('The first account needs the setup code from the server log.');
-        }
+        if (isFirstUser && !isSetupCode(req.body.registrationCode)) throw needsSetupCode;
         if (!isFirstUser && !localLogin) throw registrationClosed();
 
         await requireUnused(db, { username, email });
@@ -187,6 +190,7 @@ export function createAuthRouter(): express.Router {
       const user = await getUser(userId);
       const tokens = await createSession(user, req, { passwordHash });
       rememberDevice(req, res, user.id, passwordHash);
+      logAction(req, user.username, 'created an account');
       res.status(201).json(createResponse({ user: formatUser(user), family, ...tokens }));
     })
   );
@@ -214,6 +218,7 @@ export function createAuthRouter(): express.Router {
 
       const tokens = await createSession(user, req, { passwordHash: hash });
       rememberDevice(req, res, user.id, hash);
+      logAction(req, user.username, 'signed in');
       await query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
       res.json(createResponse({ user: formatUser(user), ...tokens }));
     })
@@ -231,7 +236,7 @@ export function createAuthRouter(): express.Router {
       }
       const tokens = await rotateSession(refreshToken);
       if (!tokens) throw new UnauthorizedError('Invalid or expired refresh token');
-      res.json(createResponse(tokens));
+      res.json(createResponse({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }));
     })
   );
 

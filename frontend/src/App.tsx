@@ -17,6 +17,7 @@ const LoginPage = lazy(() => import('./features/auth/components/LoginPage'));
 const SignupPage = lazy(() => import('./features/auth/components/SignupPage'));
 const InvitePage = lazy(() => import('./features/auth/components/InvitePage'));
 const OAuthCallbackPage = lazy(() => import('./features/auth/components/OAuthCallbackPage'));
+const ConnectAccountPage = lazy(() => import('./features/auth/components/ConnectAccountPage'));
 const HomePage = lazy(() => import('./app/home/pages/HomePage'));
 const VisitsPage = lazy(() => import('./features/visits/pages/VisitsPage'));
 const IllnessesPage = lazy(() => import('./features/illnesses/pages/IllnessesPage'));
@@ -84,6 +85,7 @@ function App() {
           <Route path="/register" element={<SignupPage />} />
           <Route path="/invite" element={<InvitePage />} />
           <Route path="/auth/oauth/complete" element={<OAuthCallbackPage />} />
+          <Route path="/auth/oauth/connect" element={<ConnectAccountPage />} />
 
           {/* Protected routes */}
           <Route element={<ProtectedRoute />}>

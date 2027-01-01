@@ -1,6 +1,6 @@
 # Migrations
 
-The server runs these when it starts, or run `npm run migrate`. The `migrations` table records what has been applied. There are no down migrations.
+The server runs these when it starts, or run `npm run migrate`. The `migrations` table records what has been applied. There are no down migrations, so a database that is in use is copied first (`src/db/backup.ts`).
 
 - `schema.sql` is the whole current schema. It runs first on a new database, and is the only place the full schema is written down.
 - `YYYYMMDD-HHMMSS-name.sql` files run after it, in order, once each, on new and existing databases.

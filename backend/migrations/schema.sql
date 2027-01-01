@@ -28,11 +28,11 @@ CREATE TABLE IF NOT EXISTS users (
     contributor BOOLEAN NOT NULL DEFAULT FALSE,
     onboarding_completed BOOLEAN NOT NULL DEFAULT false,
     self_record_prompt_dismissed BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    last_login_at TIMESTAMP,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_login_at TIMESTAMPTZ,
     failed_login_attempts INTEGER NOT NULL DEFAULT 0,
-    locked_until TIMESTAMP
+    locked_until TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower_unique ON users (LOWER(username));
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
@@ -91,8 +91,8 @@ CREATE TABLE IF NOT EXISTS people (
     birth_weight DECIMAL(5,2),
     birth_weight_ounces INTEGER,
     birth_height DECIMAL(6,2),
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT people_user_id_unique UNIQUE (user_id),
     CONSTRAINT check_birth_weight_ounces CHECK (birth_weight_ounces IS NULL OR (birth_weight_ounces >= 0 AND birth_weight_ounces < 16))
 );
@@ -112,8 +112,8 @@ CREATE TABLE IF NOT EXISTS measurements (
     height_percentile DECIMAL(5,2),
     head_circumference_value DECIMAL(6,2),
     head_circumference_percentile DECIMAL(5,2),
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT check_has_measurement CHECK (
         weight_value IS NOT NULL OR height_value IS NOT NULL OR head_circumference_value IS NOT NULL
     ),
@@ -132,8 +132,8 @@ CREATE TABLE IF NOT EXISTS medical_events (
     start_date DATE NOT NULL,
     end_date DATE,
     description TEXT NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT check_date_range CHECK (end_date IS NULL OR end_date >= start_date)
 );
 
@@ -183,8 +183,8 @@ CREATE TABLE IF NOT EXISTS visits (
     prescriptions JSONB,
     tags TEXT,
     notes TEXT,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT check_visits_weight_ounces CHECK (weight_ounces IS NULL OR (weight_ounces >= 0 AND weight_ounces < 16)),
     CONSTRAINT check_visits_percentile CHECK (
         (weight_percentile IS NULL OR (weight_percentile >= 0 AND weight_percentile <= 100)) AND
@@ -221,8 +221,8 @@ CREATE TABLE IF NOT EXISTS illnesses (
     severity INTEGER CHECK (severity IS NULL OR (severity >= 1 AND severity <= 10)),
     visit_id INTEGER REFERENCES visits(id) ON DELETE SET NULL,
     notes TEXT,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT check_illnesses_end_date CHECK (end_date IS NULL OR end_date >= start_date)
 );
 
@@ -247,7 +247,7 @@ CREATE TABLE IF NOT EXISTS measurement_attachments (
     stored_filename VARCHAR(255) NOT NULL UNIQUE,
     file_type VARCHAR(100) NOT NULL,
     file_size INTEGER NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS visit_attachments (
@@ -257,7 +257,7 @@ CREATE TABLE IF NOT EXISTS visit_attachments (
     stored_filename VARCHAR(255) NOT NULL UNIQUE,
     file_type VARCHAR(100) NOT NULL,
     file_size INTEGER NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS person_attachments (
@@ -268,7 +268,7 @@ CREATE TABLE IF NOT EXISTS person_attachments (
     stored_filename VARCHAR(255) NOT NULL UNIQUE,
     file_type VARCHAR(100) NOT NULL,
     file_size INTEGER NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Sessions and auth support
@@ -276,9 +276,9 @@ CREATE TABLE IF NOT EXISTS user_sessions (
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     token_hash VARCHAR(255) NOT NULL UNIQUE,
-    expires_at TIMESTAMP NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    last_used_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_used_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     user_agent TEXT,
     ip_address VARCHAR(45)
 );
@@ -298,7 +298,7 @@ CREATE TABLE IF NOT EXISTS audit_events (
     entity_id INTEGER NOT NULL,
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     action VARCHAR(20) NOT NULL CHECK (action IN ('created', 'updated', 'deleted', 'moved')),
-    changed_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     request_id UUID,
     changes JSONB NOT NULL,
     summary TEXT

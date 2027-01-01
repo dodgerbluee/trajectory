@@ -12,8 +12,10 @@
   max-width: 760px;
 }
 
+/* The blank space makes it easier to hit without moving what is around it */
 .link {
-  padding: 0;
+  margin: -0.625rem 0;
+  padding: 0.625rem 0;
   border: 0;
   background: none;
   font: inherit;

@@ -66,6 +66,7 @@ function InviteDialog({ family, notify, onCreated, onClose }: InviteDialogProps)
       submitLabel="Create link"
       busyLabel="Creating…"
       failed="Could not create the invite"
+      dirty={role !== 'parent'}
       onSubmit={create}
       onClose={onClose}
     >

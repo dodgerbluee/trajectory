@@ -1,5 +1,6 @@
 import pg from 'pg';
 import 'dotenv/config';
+import { log } from '../middleware/error-logger.js';
 
 const { Pool, types } = pg;
 
@@ -25,7 +26,7 @@ pool.on('connect', (client) => {
 });
 
 pool.on('error', (err: Error) => {
-  console.error('Database pool error:', err.message || err);
+  log.error(`Lost a connection to the database: ${err.message}`);
 });
 
 /**
@@ -98,7 +99,7 @@ export async function query<T extends pg.QueryResultRow = pg.QueryResultRow>(
     const duration = Date.now() - start;
     
     if (duration > 1000) {
-      console.warn(`Slow query (${duration}ms):`, text.substring(0, 100));
+      log.warn(`Slow query (${duration}ms): ${text.substring(0, 100)}`);
     }
     
     return result;

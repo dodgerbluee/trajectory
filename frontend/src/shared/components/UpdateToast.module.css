@@ -67,7 +67,7 @@
   font-weight: var(--font-weight-medium);
   cursor: pointer;
   transition: background-color var(--transition-base), border-color var(--transition-base);
-  min-height: 36px;
+  min-height: var(--size-target-min);
 }
 
 .btnPrimary {

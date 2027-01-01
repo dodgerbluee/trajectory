@@ -60,11 +60,17 @@ const signIn = async (claims: { sub: string; preferred_username?: string }) => {
   const res = await request(app).get('/api/auth/oauth/login?provider=home').expect(302);
   return comeBack(sso.approve(res.headers.location, claims), cookieOf(res));
 };
-/** The tokens the callback leaves for the page. */
-const tokensOf = (res: request.Response) => {
-  const read = (name: string) => new RegExp(`${name}=([^;]+)`).exec(String(res.headers['set-cookie']))![1];
-  return { accessToken: read('trajectory_access_token'), refreshToken: read('trajectory_refresh_token') };
-};
+const rawCookie = (res: request.Response, name: string) =>
+  [res.headers['set-cookie'] ?? []].flat().find((cookie) => cookie.startsWith(`${name}=`)) ?? '';
+/** One cookie from an answer, as a browser would send it back. */
+const sent = (res: request.Response, name: string) => rawCookie(res, name).split(';')[0];
+/** What the page gets when it picks up the session the callback started. */
+const arrive = async (res: request.Response) =>
+  (await request(app).post('/api/auth/oauth/complete').set('Cookie', sent(res, 'trajectory_sso_session')).expect(200)).body.data as {
+    user: { id: number; username: string };
+    accessToken: string;
+    refreshToken: string;
+  };
 /** A server that answers whatever a test asks for. */
 const serve = async (answer: (url: string) => [number, string]) => {
   const server = createServer((req, res) => {
@@ -85,7 +91,7 @@ describe('connecting SSO while signed in', () => {
     expect((await mine(user)).sso).toEqual({ name: 'home', displayName: 'Home login' });
 
     const signedIn = await signIn({ sub: 'greta-1', preferred_username: 'someone-else' });
-    expect(String(signedIn.headers['set-cookie'])).toContain(encodeURIComponent(`"id":${user.id},`));
+    expect((await arrive(signedIn)).user.id).toBe(user.id);
   });
 
   it('never takes a login that belongs to someone else', async () => {
@@ -125,7 +131,7 @@ describe('connecting SSO while signed in', () => {
     await admin.put(`/api/users/${user.id}`, { disabled: true }).expect(200);
     const res = await signIn({ sub: 'greta-1' });
     expect(decodeURIComponent(res.headers.location)).toContain('turned off');
-    expect(String(res.headers['set-cookie'])).not.toContain('access_token');
+    expect(sent(res, 'trajectory_sso_session')).toBe('');
   });
 });
 
@@ -136,7 +142,7 @@ describe('disconnecting someone else’s SSO', () => {
     const user = await fresh();
     await admin.del(path(user)).expect(400);
     await connect(user, 'greta-1');
-    const { refreshToken } = tokensOf(await signIn({ sub: 'greta-1' }));
+    const { refreshToken } = await arrive(await signIn({ sub: 'greta-1' }));
     await (await fresh()).del(path(user)).expect(403);
     await admin.del(path(user)).expect(204);
 
@@ -175,8 +181,9 @@ describe('who an SSO account belongs to', () => {
     await admin.put(`${PROVIDERS}/${providerId}`, { issuerUrl: other.issuer, clientSecret: CLIENT.secret, currentPassword: PASSWORD }).expect(200);
     const res = await request(app).get('/api/auth/oauth/login?provider=home').expect(302);
     const back = await comeBack(other.approve(res.headers.location, { sub: 'greta-1', preferred_username: 'mallory' }), cookieOf(res));
-    expect(String(back.headers['set-cookie'])).toContain('mallory');
-    expect(String(back.headers['set-cookie'])).not.toContain(encodeURIComponent(`"id":${user.id},`));
+    const { user: arrived } = await arrive(back);
+    expect(arrived.username).toBe('mallory');
+    expect(arrived.id).not.toBe(user.id);
   });
 
   it('carries over from before issuers were stored, however the address is written', async () => {
@@ -185,7 +192,7 @@ describe('who an SSO account belongs to', () => {
     await reloadOAuthProviders();
     await admin.put(`${PROVIDERS}/${providerId}`, { issuerUrl: sso.issuer }).expect(200);
     const res = await signIn({ sub: 'greta-1' });
-    expect(String(res.headers['set-cookie'])).toContain(encodeURIComponent(`"id":${user.id},`));
+    expect((await arrive(res)).user.id).toBe(user.id);
   });
 });
 
@@ -317,7 +324,7 @@ it('does not let an admin remove the only way they sign in', async () => {
 describe('an account without a password', () => {
   /** Signs in for real, because the proof belongs to one session. */
   const newcomer = async (sub = 'greta-1') => {
-    const { accessToken, refreshToken } = tokensOf(await signIn({ sub, preferred_username: sub.replace(/-.*/, '') }));
+    const { accessToken, refreshToken } = await arrive(await signIn({ sub, preferred_username: sub.replace(/-.*/, '') }));
     const send = (method: 'post' | 'delete', url: string, cookie = '') => (body: object = {}) =>
       request(app)[method](url).set('Authorization', `Bearer ${accessToken}`).set('Cookie', cookie).send(body);
     return { accessToken, refreshToken, send };
@@ -394,14 +401,114 @@ it('sends someone to a page that explains it when the provider does not answer',
   expect(new URL(res.headers.location).searchParams.get('error')).toMatch(/cannot be reached/);
 });
 
-it('hands the page the account as it is after signing in', async () => {
+it('hands the page the account once, out of reach of scripts and of the address', async () => {
   const res = await signIn({ sub: 'greta-1', preferred_username: 'greta' });
-  const cookie = /trajectory_user=([^;]+)/.exec(String(res.headers['set-cookie']))![1];
-  expect(JSON.parse(decodeURIComponent(cookie))).toEqual({
+  expect(new URL(res.headers.location).search).toBe('');
+  expect(rawCookie(res, 'trajectory_sso_session')).toMatch(/HttpOnly; SameSite=Strict/);
+  const { user } = await arrive(res);
+  expect(user).toEqual({
     id: expect.any(Number),
     email: null,
     username: 'greta',
     isInstanceAdmin: false,
     onboardingCompleted: false,
+  });
+  await request(app).post('/api/auth/oauth/complete').set('Cookie', sent(res, 'trajectory_sso_session')).expect(401);
+  await request(app).post('/api/auth/oauth/complete').expect(401);
+});
+
+describe('signing in with SSO when the username is taken', () => {
+  // Every test comes from an address of its own, because the limits outlive them
+  let visitor = 0;
+  beforeEach(() => {
+    visitor++;
+    app.set('trust proxy', 1);
+  });
+  const offer = async (user: TestUser, sub = 'new-1') => {
+    const res = await signIn({ sub, preferred_username: user.username });
+    return { res, cookie: sent(res, 'trajectory_connect'), error: new URL(res.headers.location).searchParams.get('error') };
+  };
+  const link = (cookie: string, password = PASSWORD) =>
+    request(app).post('/api/auth/oauth/link').set('X-Forwarded-For', `192.0.2.${visitor}`).set('Cookie', cookie).send({ password });
+  const pending = (cookie: string) => request(app).get('/api/auth/oauth/pending').set('Cookie', cookie);
+
+  it('connects with the password, once, in the browser that signed in', async () => {
+    const user = await fresh();
+    const { res, cookie } = await offer(user);
+    expect(new URL(res.headers.location).pathname).toBe('/auth/oauth/connect');
+    expect((await pending(cookie).expect(200)).body.data).toEqual({ username: user.username, provider: 'Home login' });
+
+    await link(cookie, 'nope').expect(401);
+    expect((await link(cookie).expect(200)).body.data.user.id).toBe(user.id);
+    await link(cookie).expect(400);
+    expect((await arrive(await signIn({ sub: 'new-1' }))).user.id).toBe(user.id);
+  });
+
+  it('puts nothing in the address that someone else could be sent', async () => {
+    const user = await fresh();
+    const { res } = await offer(user);
+    expect(new URL(res.headers.location).search).toBe('');
+    expect(rawCookie(res, 'trajectory_connect')).toMatch(/Max-Age=600;.*HttpOnly; SameSite=Strict/);
+    // The owner opens the attacker's link and enters the right password
+    for (const cookie of ['', 'trajectory_connect=guess']) {
+      await pending(cookie).expect(400);
+      await link(cookie).expect(400);
+    }
+    await request(app).post('/api/auth/oauth/link').send({ linkToken: 'from-the-link', password: PASSWORD }).expect(400);
+    expect((await mine(user)).sso).toBeNull();
+  });
+
+  it('runs out after ten minutes, and ends when it is cancelled or the account is disabled', async () => {
+    const user = await fresh();
+    const late = await offer(user);
+    await pool.query("UPDATE oauth_pending_connections SET expires_at = expires_at - INTERVAL '10 minutes'");
+    await link(late.cookie).expect(400);
+
+    const cancelled = await offer(user);
+    await request(app).delete('/api/auth/oauth/pending').set('Cookie', cancelled.cookie).expect(204);
+    await link(cancelled.cookie).expect(400);
+
+    const ended = await offer(user);
+    await admin.put(`/api/users/${user.id}`, { disabled: true }).expect(200);
+    await admin.put(`/api/users/${user.id}`, { disabled: false }).expect(200);
+    await link(ended.cookie).expect(400);
+    expect((await mine(user)).sso).toBeNull();
+  });
+
+  it('ends when the provider is turned off', async () => {
+    const user = await fresh();
+    const { cookie } = await offer(user);
+    await admin.put(`${PROVIDERS}/${providerId}`, { enabled: false }).expect(200);
+    await link(cookie).expect(400);
+  });
+
+  it('says so when the account is turned off', async () => {
+    const user = await fresh();
+    await admin.put(`/api/users/${user.id}`, { disabled: true }).expect(200);
+    const { cookie, error } = await offer(user);
+    expect([cookie, error]).toEqual(['', expect.stringContaining('turned off')]);
+  });
+
+  it('does not replace another login until its owner disconnects it', async () => {
+    const user = await fresh();
+    const waiting = await offer(user, 'new-1');
+    await connect(user, 'old-1');
+    await link(waiting.cookie).expect(403);
+
+    const { cookie, error } = await offer(user, 'new-2');
+    expect([cookie, error]).toEqual(['', expect.stringMatching(/disconnect the old one in Settings.*administrator/)]);
+    expect((await arrive(await signIn({ sub: 'old-1' }))).user.id).toBe(user.id);
+
+    await user.del('/api/auth/oauth/connection', { currentPassword: PASSWORD }).expect(204);
+    await link((await offer(user, 'new-2')).cookie).expect(200);
+  });
+
+  it('may replace one at an address the provider has left', async () => {
+    const user = await fresh();
+    await connect(user, 'old-1');
+    await admin.put(`${PROVIDERS}/${providerId}`, { issuerUrl: other.issuer, clientSecret: CLIENT.secret, currentPassword: PASSWORD }).expect(200);
+    const res = await request(app).get('/api/auth/oauth/login?provider=home').expect(302);
+    const back = await comeBack(other.approve(res.headers.location, { sub: 'new-1', preferred_username: user.username }), cookieOf(res));
+    await link(sent(back, 'trajectory_connect')).expect(200);
   });
 });

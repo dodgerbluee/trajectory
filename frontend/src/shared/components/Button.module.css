@@ -6,6 +6,7 @@
 
 /* Twice, to win over Radix whichever stylesheet loads last */
 .root.root {
+  min-height: var(--size-target-min);
   font-weight: var(--font-weight-semibold);
 }
 
@@ -23,7 +24,7 @@
 /* 44px touch targets on phones */
 @media (max-width: 767.98px) {
   .root.root {
-    min-height: 44px;
+    min-height: var(--size-touch-min);
   }
 }
 

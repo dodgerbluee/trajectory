@@ -13,6 +13,8 @@ import multer from 'multer';
 import type { RequestHandler } from 'express';
 import type { Queryable } from '../../../db/connection.js';
 import { AppError, ValidationError } from '../../../middleware/error-handler.js';
+import { log } from '../../../middleware/error-logger.js';
+import { imageSize } from './image-size.js';
 
 export type FileKind = 'attachment' | 'avatar';
 
@@ -58,9 +60,21 @@ export async function deleteFiles(kind: FileKind, names: string[]): Promise<void
     names.map(async (name) => {
       const file = storedPath(kind, name);
       if (!file) return;
-      await fs.rm(file, { force: true }).catch((error: Error) => console.error(`Could not delete ${name}: ${error.message}`));
+      await fs.rm(file, { force: true }).catch((error: Error) => log.error(`Could not delete ${name}: ${error.message}`));
     })
   );
+}
+
+/** The page crops photos to a square of at most this many pixels. */
+const MAX_AVATAR_SIDE = 2048;
+
+async function requireAvatarSize(name: string): Promise<void> {
+  const file = storedPath('avatar', name);
+  const size = file && imageSize(await fs.readFile(file));
+  if (!size || size.width < 1 || size.height < 1) throw new ValidationError('That file is not a photo that can be used here.');
+  if (Math.max(size.width, size.height) > MAX_AVATAR_SIDE) {
+    throw new ValidationError(`Photos can be up to ${MAX_AVATAR_SIDE} by ${MAX_AVATAR_SIDE} pixels.`);
+  }
 }
 
 /** Accept one file from form field `field`. Authorize the request before this runs. */
@@ -96,6 +110,12 @@ export function receiveFile(kind: FileKind, field: string): RequestHandler {
         next(error);
       } else if (!req.file) {
         next(new ValidationError('No file uploaded'));
+      } else if (kind === 'avatar') {
+        const { filename } = req.file;
+        requireAvatarSize(filename).then(
+          () => next(),
+          (refused: unknown) => void deleteFiles('avatar', [filename]).then(() => next(refused))
+        );
       } else {
         next();
       }

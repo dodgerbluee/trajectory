@@ -59,9 +59,8 @@ describe('your profile', () => {
   it('says until when this device is signed in', async () => {
     const { accessToken } = await login((await createUser()).username);
     const res = await api.get('/api/auth/session').set('Authorization', `Bearer ${accessToken}`).expect(200);
-    const days = (Date.parse(res.body.data.expiresAt) - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(6.9);
-    expect(days).toBeLessThan(7.1);
+    const hours = (Date.parse(res.body.data.expiresAt) - Date.now()) / 3_600_000;
+    expect(hours).toBeCloseTo(12, 1);
   });
 });
 

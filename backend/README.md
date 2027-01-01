@@ -31,6 +31,8 @@ In development the scripts read `.env` in the root of the repository. Copy it fr
 | `APP_PORT` | `5017` | Port to listen on. Development uses `5018`, where Vite expects the API. |
 | `HOST` | `0.0.0.0` | Address to listen on |
 | `UPLOAD_DIR`, `AVATAR_DIR` | `/app/uploads`, `/app/avatars` | Where files are stored |
+| `BACKUP_DIR` | `database-backups` in `UPLOAD_DIR` | Where the database is copied before migrations change it. Needs `pg_dump`; without it only development goes on. |
+| `UPGRADE_BACKUP` | on | `off` runs migrations without that copy |
 | `FRONTEND_DIR` | not set | Folder with the built frontend to serve |
 | `TRUST_PROXY` | not set | Number of reverse proxies in front |
 | `TZ` | `UTC` | Time zone for the server and its database sessions |

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs Trajectory from deploy/ the way the README says, on an empty database, then
-# signs up, saves a visit, restarts, and restores a backup.
+# signs up, saves a visit, restarts, restores a backup, and undoes an update.
 #
 #   .github/scripts/install-test.sh <image tag already present on this machine>
 set -euo pipefail
@@ -58,3 +58,28 @@ docker compose exec -T trajectory-db pg_restore -U trajectory_user -d trajectory
 up
 [ "$(api GET "/api/visits/$visit" "$token" | field .notes)" = kept ]
 echo "ok   backup restored"
+
+# Makes the newest migration pending, as an update would
+sql() { docker compose exec -T trajectory-db psql -U trajectory_user -d "$1" -Atc "$2"; }
+newest="(SELECT MAX(name) FROM migrations WHERE name <> 'schema.sql')"
+sql trajectory "DELETE FROM migrations WHERE name = $newest" >/dev/null
+docker compose restart trajectory >/dev/null 2>&1 && up
+copy=$(docker compose exec -T trajectory ls /app/uploads/database-backups | grep '\.dump$')
+api DELETE "/api/people/$person" "$token"
+docker compose stop trajectory >/dev/null 2>&1
+docker compose exec -T trajectory-db sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose run --rm -T trajectory sh -c "pg_restore --no-owner -d \"\$DATABASE_URL\" /app/uploads/database-backups/$copy" 2>restore.log || true
+# PostgreSQL 16 does not know one setting of the newer pg_restore
+[ "$(grep -c '^pg_restore: error' restore.log)" -le 1 ] || { cat restore.log; exit 1; }
+up
+[ "$(api GET "/api/visits/$visit" "$token" | field .notes)" = kept ]
+echo "ok   copied before an update, and put back"
+
+# No copy can be made: the update must not run
+sql trajectory "DELETE FROM migrations WHERE name = $newest" >/dev/null
+before=$(sql trajectory 'SELECT COUNT(*) FROM migrations')
+docker compose stop trajectory >/dev/null 2>&1
+refusal=$(docker compose run --rm -T -e BACKUP_DIR=/proc/none trajectory 2>&1) || true
+grep -q 'The database was not updated' <<<"$refusal"
+[ "$(sql trajectory 'SELECT COUNT(*) FROM migrations')" = "$before" ]
+echo "ok   no update without a copy"

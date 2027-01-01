@@ -5,13 +5,15 @@
 
 import type { Request, Response, NextFunction } from 'express';
 import { verifyToken, type VerifiedToken } from '../features/auth/service/auth.js';
-import { isSessionActive } from '../features/auth/service/sessions.js';
+import { activeUser } from '../features/auth/service/sessions.js';
 import { UnauthorizedError, ForbiddenError } from './error-handler.js';
 import { getIsInstanceAdmin } from '../features/admin/service/instance-admin.js';
 
 export interface AuthRequest extends Request {
   userId?: number;
   userEmail?: string;
+  /** For the log. */
+  username?: string;
   sessionId?: number;
 }
 
@@ -31,7 +33,9 @@ export async function authenticate(
   }
   try {
     // A failing database must not look like a sign-out, so only a clear "no" is a 401.
-    if (!(await isSessionActive(token.userId, token.sessionId))) return next(rejected);
+    const username = await activeUser(token.userId, token.sessionId);
+    if (username === null) return next(rejected);
+    req.username = username;
   } catch (error) {
     return next(error);
   }

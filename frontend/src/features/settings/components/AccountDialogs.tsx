@@ -261,6 +261,7 @@ export function ConnectDialog({
       submitLabel="Connect"
       busyLabel="Connecting…"
       failed="Could not connect it"
+      dirty={password !== '' || provider !== providers[0].name}
       onSubmit={connect}
       onClose={onClose}
     >
@@ -314,6 +315,7 @@ export function DisconnectDialog({ provider, notify, onClose }: DialogProps & { 
       submitLabel="Disconnect"
       busyLabel="Disconnecting…"
       failed="Could not disconnect it"
+      dirty={password !== ''}
       onSubmit={disconnect}
       onClose={onClose}
     >
