@@ -31,9 +31,10 @@ Known, and not a vulnerability:
 
 | Area | What the app does |
 |---|---|
-| Passwords | bcrypt, 12 rounds |
+| Passwords | argon2id, 19 MiB and 2 passes, at least 10 characters. Older bcrypt hashes are replaced at the next sign-in. |
 | Sessions | 15-minute access token and a single-use 7-day refresh token, stored hashed. Sent in the `Authorization` header, never in a URL. |
-| CSRF | The app doesn't authenticate with cookies, so another site can't act as a signed-in user. If that ever changes, it needs CSRF protection. |
+| Single sign-on | PKCE, state and nonce. An account is matched by the provider's address and its id for the person, never by email or username. Connecting one to an account that was here first takes that account's password, within 10 minutes, in the browser that signed in. |
+| CSRF | The app doesn't authenticate with cookies, so another site can't act as a signed-in user. If that ever changes, it needs CSRF protection. The short-lived cookies that finish single sign-on are `HttpOnly` and `SameSite=Strict`. |
 | Browser | Security headers with a content security policy. CORS is not enabled. |
 | Sign-in attempts | 5 failures per address and account, and 50 per address, in 15 minutes. An account locks for 15 minutes after 10 failures in a row. |
 | Registration | The first account needs a code from the server log. After that it is closed, except for invites, unless an administrator opens it. |
