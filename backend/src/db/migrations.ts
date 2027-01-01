@@ -24,7 +24,7 @@ async function ensureMigrationsTable(): Promise<void> {
     CREATE TABLE IF NOT EXISTS migrations (
       id SERIAL PRIMARY KEY,
       name VARCHAR(255) NOT NULL UNIQUE,
-      applied_at TIMESTAMP NOT NULL DEFAULT NOW()
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
 }
