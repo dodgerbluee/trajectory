@@ -178,11 +178,12 @@ it('says that a client could not be checked, and what a new address means for pe
     id: 5, name: 'home', displayName: 'Home login', providerType: 'generic_oidc', clientId: 'trajectory',
     issuerUrl: 'https://auth.example.com', scopes: 'openid', autoRegister: false, enabled: true, hasClientSecret: true,
   };
+  let answer: object = { works: null, reason: 'Not checked' };
   fakeServer({
     'GET /api/auth/oauth/providers': () => ok({ providers: [], allowLocalLogin: false }),
     'GET /api/admin/oauth-providers': () => ok([provider]),
     'GET /api/admin/config': () => ok({ log_level: 'info', registration_open: false, sso_callback_url: 'http://localhost:3000/cb' }),
-    'POST /api/admin/oauth-providers/test': () => ok({ works: null, reason: 'Not checked' }),
+    'POST /api/admin/oauth-providers/test': () => ok(answer),
   });
   open(<AdminSignIn />);
   expect(await screen.findByText(/Only administrators can use one/)).toBeInTheDocument();
@@ -191,6 +192,9 @@ it('says that a client could not be checked, and what a new address means for pe
   await user.click(screen.getByRole('button', { name: 'Test' }));
   expect(await screen.findByText('Not checked')).toBeInTheDocument();
   expect(screen.queryByText('It works')).toBeNull();
+  answer = { works: true };
+  await user.click(screen.getByRole('button', { name: 'Test' }));
+  expect((await screen.findByText('It works')).className).toMatch(/badgeGood/);
 });
 
 it('asks for your own password before adding an administrator, and not for anyone else', async () => {

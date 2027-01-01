@@ -152,7 +152,11 @@ function ProviderDialog({ provider, callback, onClose, onSaved }: ProviderDialog
             Test
           </Button>
           <span role="status" className={test?.works === false ? styles.bad : ui.muted}>
-            {test?.text ?? 'Tries these settings without saving'}
+            {test?.works ? (
+              <span className={`${ui.badge} ${ui.badgeGood}`}>{test.text}</span>
+            ) : (
+              (test?.text ?? 'Tries these settings without saving')
+            )}
           </span>
         </div>
       }
