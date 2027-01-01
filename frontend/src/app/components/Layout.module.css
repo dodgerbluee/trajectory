@@ -50,7 +50,7 @@
   gap: var(--spacing-sm);
   width: 100%;
   max-width: 420px;
-  height: 38px;
+  height: var(--size-target-min);
   margin-left: auto;
   padding: 0 var(--spacing-sm-plus);
   border: 0;

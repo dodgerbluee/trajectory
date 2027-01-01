@@ -72,10 +72,13 @@ function AccountMenu({ compact = false }: { compact?: boolean }) {
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content side={compact ? 'bottom' : 'top'} align={compact ? 'end' : 'start'} variant="soft" color="gray" className={styles.accountMenu}>
-        <DropdownMenu.Label className={styles.menuUser}>
-          <b>{name}</b>
-          <ContributorBadge />
-        </DropdownMenu.Label>
+        {/* The row that opens it on larger screens already says the name */}
+        {(compact || contributor) && (
+          <DropdownMenu.Label className={styles.menuUser}>
+            {compact && <b>{name}</b>}
+            <ContributorBadge />
+          </DropdownMenu.Label>
+        )}
         <DropdownMenu.Item onSelect={toggleTheme}>
           {isDark ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
           {isDark ? 'Light mode' : 'Dark mode'}

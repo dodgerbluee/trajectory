@@ -156,7 +156,17 @@ select.form-input option {
   }
 }
 
-/* 44px touch targets on phones, for the Radix controls that have no component of ours around them */
+/* Large enough to hit, for the Radix controls that have no component of ours around them */
+.radix-themes .rt-IconButton {
+  min-width: var(--size-target-min);
+  min-height: var(--size-target-min);
+}
+
+.radix-themes .rt-SegmentedControlRoot,
+.radix-themes .rt-BaseMenuItem {
+  min-height: var(--size-target-min);
+}
+
 @media (max-width: 767.98px) {
   .radix-themes .rt-IconButton {
     min-width: var(--size-touch-min);

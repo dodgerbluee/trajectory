@@ -21,6 +21,7 @@
   --color-link: color-mix(in srgb, var(--accent-11) 84%, black);
   /* The contributor's logo, whatever the accent */
   --color-gold: #c98a00;
+  --color-on-contributor: #0b1015;
   /* Charts: one accent hue, light to dark */
   --chart-line: var(--color-link);
   --chart-bar: var(--accent-11);
@@ -115,6 +116,8 @@
 
   /* Sizes */
   --size-touch-min: 2.75rem;
+  /* With a mouse */
+  --size-target-min: 2.5rem;
   --size-dot: 0.5rem;
 
   /* Border radius */

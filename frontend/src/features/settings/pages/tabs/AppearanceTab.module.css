@@ -1,28 +1,33 @@
 .swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-sm-plus);
-  padding: 4px;
+  gap: 0;
+  margin: 0 -6px;
 }
 
 .swatch {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--size-target-min);
+  height: var(--size-target-min);
   padding: 0;
-  border: 0;
+  /* Part of the target, around the 28px that show */
+  border: 6px solid transparent;
   border-radius: 50%;
   color: var(--accent-contrast);
   background-color: var(--accent-9);
+  background-clip: padding-box;
   cursor: pointer;
 }
 
-.swatch[aria-pressed='true'] {
-  box-shadow:
-    0 0 0 2px var(--color-background),
-    0 0 0 4px var(--color-text-primary);
+.swatch[aria-pressed='true']::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--color-text-primary);
+  border-radius: 50%;
 }
 
 @media (max-width: 767.98px) {
@@ -37,7 +42,14 @@
     font-size: 0.8125rem;
   }
 
+  .swatches {
+    gap: var(--spacing-sm-plus);
+    margin: 0;
+    padding: 4px;
+  }
+
   .swatch {
+    border-width: 0;
     width: var(--size-touch-min);
     height: var(--size-touch-min);
   }

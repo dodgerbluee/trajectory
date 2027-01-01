@@ -87,6 +87,12 @@ describe('Sidebar', () => {
     expect(screen.getByText('Contributor')).toBeInTheDocument();
   });
 
+  it('shows the username once, in the row or on a phone in the menu', async () => {
+    renderSidebar();
+    await openMenu();
+    expect(screen.getAllByText('jordan')).toHaveLength(1);
+  });
+
   it.each([
     [true, 'var(--color-gold)'],
     [false, 'var(--color-link)'],
