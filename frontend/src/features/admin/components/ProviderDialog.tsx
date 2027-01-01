@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Switch } from '@radix-ui/themes';
 import Button from '@shared/components/Button';
 import FormDialog from '@shared/components/FormDialog';
@@ -9,29 +9,44 @@ import { errorMessage, oauthProvidersApi } from '@lib/api';
 import { fieldProblem } from '@lib/problems';
 import type { OAuthProviderConfig } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
-import styles from './AdminSignIn.module.css';
 import { useCanConfirm } from '../hooks/useCanConfirm';
+import CallbackAddress from './CallbackAddress';
 import OwnPassword from './OwnPassword';
+import styles from './ProviderDialog.module.css';
 
 interface ProviderDialogProps {
   /** null adds a new one. */
   provider: OAuthProviderConfig | null;
+  /** Where the provider sends people back to. */
+  callback: string;
   onClose: () => void;
   onSaved: () => void;
 }
 
 const EMPTY = {
-  name: '',
   displayName: '',
-  providerType: 'authentik' as OAuthProviderConfig['providerType'],
   clientId: '',
   issuerUrl: '',
   scopes: 'openid,profile,email',
-  autoRegister: true,
+  autoRegister: false,
   enabled: true,
 };
 
-function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
+function StepHead({ number, title, children }: { number: number; title: string; children?: ReactNode }) {
+  return (
+    <div className={styles.stepHead}>
+      <span className={styles.number} aria-hidden="true">
+        {number}
+      </span>
+      <div>
+        <h3>{title}</h3>
+        {children && <p>{children}</p>}
+      </div>
+    </div>
+  );
+}
+
+function ProviderDialog({ provider, callback, onClose, onSaved }: ProviderDialogProps) {
   const [initial] = useState(() => ({ ...EMPTY, ...provider, clientSecret: '' }));
   const [form, setForm] = useState(initial);
   const [secretError, setSecretError] = useState<string>();
@@ -57,15 +72,15 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
     setTest(null);
     setForm((f) => ({ ...f, [key]: value }));
   };
-  const text = (key: 'name' | 'displayName' | 'clientId' | 'issuerUrl' | 'scopes' | 'clientSecret') => ({
+  const text = (key: 'displayName' | 'clientId' | 'issuerUrl' | 'scopes' | 'clientSecret') => ({
     value: form[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value),
     autoComplete: 'off',
   });
 
   const save = async () => {
-    const { displayName, providerType, clientId, clientSecret, issuerUrl, scopes, autoRegister, enabled } = form;
-    const shared = { displayName, providerType, clientId, issuerUrl, scopes, autoRegister, enabled };
+    const { displayName, clientId, clientSecret, issuerUrl, scopes, autoRegister, enabled } = form;
+    const shared = { displayName, clientId, issuerUrl, scopes, autoRegister, enabled };
     setSecretError(undefined);
     setPasswordError(undefined);
     if (needsPassword && !password) {
@@ -77,7 +92,7 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
       if (provider) {
         await oauthProvidersApi.update(provider.id, { ...shared, clientSecret: clientSecret || undefined, ...proof });
       } else {
-        await oauthProvidersApi.create({ ...shared, name: form.name.trim(), clientSecret, ...proof });
+        await oauthProvidersApi.create({ ...shared, clientSecret, ...proof });
       }
     } catch (err) {
       const [secret, own] = [fieldProblem(err, 'clientSecret'), fieldProblem(err, 'currentPassword')];
@@ -92,11 +107,10 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
 
   const runTest = async () => {
     setTest({ text: 'Testing…' });
-    const { providerType, issuerUrl, clientId, clientSecret } = form;
+    const { issuerUrl, clientId, clientSecret } = form;
     try {
       const { data } = await oauthProvidersApi.test({
         id: provider?.id,
-        providerType,
         issuerUrl,
         clientId,
         clientSecret: clientSecret || undefined,
@@ -114,6 +128,7 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
       onChange={setPassword}
       error={passwordError}
       inRows={underSwitch}
+      fromStart={!provider}
     />
   );
 
@@ -121,80 +136,81 @@ function ProviderDialog({ provider, onClose, onSaved }: ProviderDialogProps) {
     <FormDialog
       title={provider ? `Edit ${provider.displayName}` : 'Add provider'}
       description="A sign-in service that speaks OpenID Connect."
-      size="regular"
+      size="wide"
       submitLabel={provider ? 'Save provider' : 'Add provider'}
       dirty={password !== '' || JSON.stringify(form) !== JSON.stringify(initial)}
       failed="Could not save the provider"
       canSubmit={!needsPassword || canConfirm}
       onSubmit={save}
       onClose={onClose}
+      extraAction={
+        <div className={styles.test}>
+          <Button type="button" variant="secondary" onClick={() => void runTest()} disabled={!form.issuerUrl.trim()}>
+            Test
+          </Button>
+          <span role="status" className={test?.works === false ? styles.bad : ui.muted}>
+            {test?.text ?? 'Tries these settings without saving'}
+          </span>
+        </div>
+      }
     >
-      <FormField label="Name on the button" type="text" required placeholder="Home login" {...text('displayName')} />
-      <FormField
-        label="Identifier"
-        type="text"
-        required
-        placeholder="authentik"
-        hint={provider ? 'Can’t be changed' : 'A short lowercase name that can’t be changed later'}
-        {...text('name')}
-        disabled={provider !== null}
-      />
-      <FormField
-        label="Type"
-        type="select"
-        value={form.providerType}
-        onChange={(e) => set('providerType', e.target.value as typeof form.providerType)}
-        options={[
-          { value: 'authentik', label: 'Authentik' },
-          { value: 'generic_oidc', label: 'Other OpenID Connect' },
-        ]}
-      />
-      <FormField
-        label="Address"
-        type="url"
-        required
-        placeholder="https://auth.example.com/application/o/trajectory/"
-        hint={
-          provider
-            ? 'The issuer URL. Changing it needs the client secret again, and disconnects everyone. They connect again with their password. Set one in Users for people who have none, or they can’t get in.'
-            : 'The issuer URL from your provider'
-        }
-        {...text('issuerUrl')}
-      />
-      <FormField label="Client ID" type="text" required {...text('clientId')} />
-      <PasswordField
-        label="Client secret"
-        required={!provider?.hasClientSecret}
-        error={secretError}
-        hint={
-          provider?.hasClientSecret
-            ? 'Saved. Leave blank to keep it.'
-            : provider
-              ? 'The saved one can’t be read any more. Enter it again.'
-              : undefined
-        }
-        {...text('clientSecret')}
-        autoComplete="new-password"
-      />
-      {!underSwitch && confirmation}
-      <FormField label="Scopes" type="text" hint="Separated by commas" {...text('scopes')} />
-      <div>
-        <SettingRow title="Create accounts" detail="Give new people an account the first time they sign in">
-          <Switch checked={form.autoRegister} onCheckedChange={(v) => set('autoRegister', v)} aria-label="Create accounts" />
-        </SettingRow>
-        <SettingRow title="On" detail="Show it on the sign-in page">
-          <Switch checked={form.enabled} onCheckedChange={(v) => set('enabled', v)} aria-label="On" />
-        </SettingRow>
+      <div className={styles.steps}>
+        <section className={`${styles.step} ${styles.filled}`}>
+          <StepHead number={1} title="Set up at your provider">
+            {provider ? 'The app there needs this address' : 'Create an app there with this address'}
+          </StepHead>
+          <CallbackAddress address={callback} />
+          <FormField label="Scopes" type="text" hint="Separated by commas" {...text('scopes')} />
+        </section>
+        <section className={styles.step}>
+          <StepHead number={2} title="Bring back from your provider">
+            It shows these once the app exists
+          </StepHead>
+          <FormField
+            label="Address"
+            type="url"
+            required
+            placeholder="https://auth.example.com/application/o/trajectory/"
+            hint={
+              provider
+                ? 'The issuer URL. A new one needs the client secret again, and everyone connects again with their password.'
+                : 'The issuer URL from your provider'
+            }
+            {...text('issuerUrl')}
+          />
+          <FormField label="Client ID" type="text" required {...text('clientId')} />
+          <PasswordField
+            label="Client secret"
+            required={!provider?.hasClientSecret}
+            error={secretError}
+            hint={
+              provider?.hasClientSecret
+                ? 'Saved. Leave blank to keep it.'
+                : provider
+                  ? 'The saved one can’t be read any more. Enter it again.'
+                  : undefined
+            }
+            {...text('clientSecret')}
+            autoComplete="new-password"
+          />
+        </section>
+      </div>
+      <section className={`${styles.step} ${styles.last}`}>
+        <StepHead number={3} title="Finish here" />
+        <div className={styles.columns}>
+          <FormField label="Name on the button" type="text" required placeholder="Home login" {...text('displayName')} />
+          {!underSwitch && confirmation}
+        </div>
+        <div className={styles.switches}>
+          <SettingRow title="Create accounts" detail="Anyone your provider lets in gets an account">
+            <Switch checked={form.autoRegister} onCheckedChange={(v) => set('autoRegister', v)} aria-label="Create accounts" />
+          </SettingRow>
+          <SettingRow title="On" detail="Show it on the sign-in page">
+            <Switch checked={form.enabled} onCheckedChange={(v) => set('enabled', v)} aria-label="On" />
+          </SettingRow>
+        </div>
         {underSwitch && confirmation}
-      </div>
-      <div className={styles.test}>
-        <Button type="button" variant="secondary" onClick={() => void runTest()} disabled={!form.issuerUrl.trim()}>
-          Test
-        </Button>
-        <span role="status" className={test?.works === false ? styles.bad : ui.muted}>
-          {test?.text ?? 'Tries these settings without saving them'}
-        </span>
-      </div>
+      </section>
     </FormDialog>
   );
 }

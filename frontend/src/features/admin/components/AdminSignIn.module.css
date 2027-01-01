@@ -17,16 +17,3 @@
   color: var(--color-text-primary);
   user-select: all;
 }
-
-.test {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-sm) var(--spacing-md);
-  font-size: var(--font-size-sm);
-}
-
-.bad {
-  flex: 1 1 200px;
-  color: var(--color-danger);
-}

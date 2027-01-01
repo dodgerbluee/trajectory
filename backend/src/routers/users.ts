@@ -13,6 +13,8 @@ import { endUserSessions } from '../features/auth/service/sessions.js';
 import { revokeInvitesBy } from '../features/families/service/membership.js';
 import { limitAdminPasswords } from '../middleware/rate-limit.js';
 import { getIsInstanceAdmin } from '../features/admin/service/instance-admin.js';
+import { unlinkOAuth } from '../db/oauth.js';
+import { isLocalLoginAllowed } from '../features/auth/service/oauth/index.js';
 import { hashPassword } from '../features/auth/service/auth.js';
 import { isContributorCode } from '../features/shared/service/contributor-code.js';
 import {
@@ -426,6 +428,33 @@ usersRouter.get(
   '/:id/deletion',
   asyncHandler(async (req: AuthRequest, res: Response) => {
     res.json(createResponse(await planDeletion(pool, validatePositiveInteger(req.params.id, 'id'))));
+  })
+);
+
+/**
+ * DELETE /api/users/:id/sso
+ * Disconnects someone's single sign-on and signs them out everywhere. Instance admin only. Refused when
+ * they could not sign in with a password afterwards. Your own goes through DELETE /api/auth/oauth/connection,
+ * which asks for the password.
+ */
+usersRouter.delete(
+  '/:id/sso',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const id = validatePositiveInteger(req.params.id, 'id');
+    if (id === req.userId) throw new BadRequestError('Disconnect your own single sign-on in Settings, under Account.');
+    await transaction(async (db) => {
+      const found = await db.query<UserListRow>(`SELECT ${USER_LIST_COLUMNS} FROM users WHERE id = $1 FOR UPDATE`, [id]);
+      const user = found.rows[0];
+      if (!user) throw new NotFoundError('User');
+      if (!user.sso) throw new BadRequestError('This account has no single sign-on to disconnect.');
+      if (!user.has_password) throw new BadRequestError('Set a password first, or they can’t get in.');
+      if (!user.is_instance_admin && !isLocalLoginAllowed()) {
+        throw new BadRequestError('Only administrators can sign in with a password here, so they could not get in any more.');
+      }
+      await unlinkOAuth(id, db);
+      await endUserSessions(db, id);
+    });
+    res.status(204).send();
   })
 );
 

@@ -13,6 +13,7 @@ import {
   getAllOAuthProviders,
   getOAuthProviderById,
   createOAuthProviderRow,
+  newProviderName,
   updateOAuthProviderRow,
   deleteOAuthProviderRow,
   type OAuthProviderRow,
@@ -131,21 +132,19 @@ async function requireOwnWayIn(req: AuthRequest, provider: OAuthProviderRow): Pr
   }
 }
 
-/** POST /api/admin/oauth-providers. Takes your own currentPassword, because a provider decides who people are. */
+/** POST /api/admin/oauth-providers. Without a name or type it makes them itself. Takes your own currentPassword, because a provider decides who people are. */
 oauthAdminRouter.post(
   '/',
   limitAdminPasswords,
   asyncHandler(async (req: AuthRequest, res: Response) => {
     const body = parseInput(req.body);
-    const name = (body.name ?? '').trim();
     const displayName = (body.displayName ?? '').trim();
-    const providerType = (body.providerType ?? '').trim().toLowerCase();
+    const providerType = (body.providerType ?? 'generic_oidc').trim().toLowerCase();
     const clientId = (body.clientId ?? '').trim();
     const clientSecret = body.clientSecret ?? '';
     const issuerUrl = parseIssuer(body.issuerUrl);
     const scopes = (body.scopes ?? 'openid,profile,email').trim();
 
-    if (!name) throw new BadRequestError('name is required');
     if (!displayName) throw new BadRequestError('displayName is required');
     if (!SUPPORTED_TYPES.has(providerType))
       throw new BadRequestError('providerType must be one of: authentik, generic_oidc');
@@ -153,7 +152,7 @@ oauthAdminRouter.post(
     if (!clientSecret) throw new BadRequestError('clientSecret is required');
     await requireAdminPassword(req);
     const row = await createOAuthProviderRow({
-      name,
+      name: body.name?.trim() || (await newProviderName(displayName)),
       displayName,
       providerType,
       clientId,

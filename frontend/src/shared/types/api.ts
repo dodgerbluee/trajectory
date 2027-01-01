@@ -132,7 +132,7 @@ export interface OAuthProviderConfig {
 }
 
 export interface OAuthProviderInput
-  extends Omit<OAuthProviderConfig, 'id' | 'name' | 'hasClientSecret'> {
+  extends Omit<OAuthProviderConfig, 'id' | 'name' | 'providerType' | 'hasClientSecret'> {
   /** Left out to keep the saved one. */
   clientSecret?: string;
   /** Your own, to add a provider, change its address or client, or turn it on. */
