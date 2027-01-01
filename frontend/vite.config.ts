@@ -170,5 +170,6 @@ export default defineConfig({
     setupFiles: './src/test/setup.ts',
     globals: true,
     css: true,
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 });

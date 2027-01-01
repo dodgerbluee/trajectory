@@ -12,6 +12,7 @@ The Trajectory web app: React, TypeScript and Vite, with Radix Themes and CSS mo
 | `npm run build` | Type-check and build to `dist/` |
 | `npm run preview` | Serve the build |
 | `npm run test:run` | Run the tests once. `npm test` keeps watching. |
+| `npm run test:e2e` | Open every page in Chromium: accessibility, size of the controls, phone and desktop, light and dark. Needs `npm run build` here and in `backend`, `npx playwright install chromium`, and the address of an empty database in `E2E_DATABASE_URL`. |
 | `npm run lint` | ESLint |
 
 ## Where things go
