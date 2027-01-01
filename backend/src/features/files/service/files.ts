@@ -13,6 +13,7 @@ import multer from 'multer';
 import type { RequestHandler } from 'express';
 import type { Queryable } from '../../../db/connection.js';
 import { AppError, ValidationError } from '../../../middleware/error-handler.js';
+import { log } from '../../../middleware/error-logger.js';
 import { imageSize } from './image-size.js';
 
 export type FileKind = 'attachment' | 'avatar';
@@ -59,7 +60,7 @@ export async function deleteFiles(kind: FileKind, names: string[]): Promise<void
     names.map(async (name) => {
       const file = storedPath(kind, name);
       if (!file) return;
-      await fs.rm(file, { force: true }).catch((error: Error) => console.error(`Could not delete ${name}: ${error.message}`));
+      await fs.rm(file, { force: true }).catch((error: Error) => log.error(`Could not delete ${name}: ${error.message}`));
     })
   );
 }

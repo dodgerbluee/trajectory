@@ -40,6 +40,6 @@ Known, and not a vulnerability:
 | Registration | The first account needs a code from the server log. After that it is closed, except for invites, unless an administrator opens it. |
 | Secrets | In production the app won't start with JWT secrets that are missing, short, identical or copied from the example |
 | Records and files | Family membership and role are checked on the server for each request |
-| Logs | Request method, path and IP address. Never what was sent. |
+| Logs | Who signed in, and the username, method, path, result and IP address of each change and each refused request. Never what was sent. Administrators can read the last 2,000 entries. |
 
 The [security guide](https://trajectoryapp.github.io/trajectory-docs/security) covers what to do when you run it.

@@ -175,6 +175,7 @@ export interface AdminLogEntry {
   timestamp: string;
   level: 'ERROR' | 'WARN' | 'INFO' | 'DEBUG';
   message: string;
+  user?: string;
   error?: { name: string; message: string; stack?: string; statusCode?: number };
   request?: { method: string; path: string; params?: Record<string, unknown>; query?: Record<string, unknown>; ip?: string };
 }

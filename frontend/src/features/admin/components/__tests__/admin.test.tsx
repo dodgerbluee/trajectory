@@ -113,7 +113,8 @@ it('opens a log entry with its details', async () => {
   const entry = {
     timestamp: '2024-01-01T10:00:00.000Z',
     level: 'ERROR',
-    message: 'Request failed',
+    message: 'demo: POST /api/visits (500): Disk full',
+    user: 'demo',
     error: { name: 'Error', message: 'Disk full', stack: 'at save' },
     request: { method: 'POST', path: '/api/visits' },
   };
@@ -121,9 +122,19 @@ it('opens a log entry with its details', async () => {
   open(<AdminLogs />);
   await user.click(await screen.findByRole('button', { name: /Disk full/ }));
   expect(within(screen.getByRole('dialog')).getByText('POST /api/visits')).toBeInTheDocument();
+  expect(within(screen.getByRole('dialog')).getByText('demo')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Close' }));
   await user.click(screen.getByRole('radio', { name: 'Warnings' }));
   await waitFor(() => expect(calls.at(-1)!.path).toMatch(/level=warn.*level=error/));
+});
+
+it('names the filter when there is nothing to show', async () => {
+  const user = userEvent.setup();
+  fakeServer({ 'GET /api/admin/logs': () => ok({ entries: [], total: 0, limit: 500, offset: 0 }) });
+  open(<AdminLogs />);
+  expect(await screen.findByText('Nothing has been logged since the app started')).toBeInTheDocument();
+  await user.click(screen.getByRole('radio', { name: 'Errors' }));
+  expect(screen.getByText('No errors since the app started')).toBeInTheDocument();
 });
 
 it('asks for your own password before changing your own sign-in', async () => {

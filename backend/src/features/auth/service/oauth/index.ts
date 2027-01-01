@@ -9,6 +9,7 @@ import { BaseProvider, type OAuthProviderConfig } from './BaseProvider.js';
 import { AuthentikProvider } from './AuthentikProvider.js';
 import { GenericOIDCProvider } from './GenericOIDCProvider.js';
 import { fillInIssuer, getAllOAuthProviders, sealSavedSecrets, type OAuthProviderRow } from '../../../../db/oauth.js';
+import { log } from '../../../../middleware/error-logger.js';
 import { unseal } from '../secret-box.js';
 import { issuerOf } from './addresses.js';
 
@@ -78,25 +79,25 @@ async function initializeFromDB(rows: OAuthProviderRow[]): Promise<void> {
     await fillInIssuer(row.name, issuerOf(row.issuer_url));
     if (!row.enabled) continue;
     if (!row.client_id || !row.client_secret || !row.issuer_url) {
-      console.warn(`OAuth provider '${row.name}' is missing required fields, skipping`);
+      log.warn(`OAuth provider '${row.name}' is missing required fields, skipping`);
       continue;
     }
     try {
       new URL(row.issuer_url);
     } catch {
-      console.warn(`OAuth provider '${row.name}' has invalid issuer URL, skipping`);
+      log.warn(`OAuth provider '${row.name}' has invalid issuer URL, skipping`);
       continue;
     }
 
     const clientSecret = unseal(row.client_secret);
     if (clientSecret === null) {
-      console.warn(`The client secret of '${row.name}' cannot be read, because JWT_SECRET changed. Enter it again in Admin > Sign-in.`);
+      log.warn(`The client secret of '${row.name}' cannot be read, because JWT_SECRET changed. Enter it again in Admin > Sign-in.`);
       continue;
     }
 
     const ProviderClass = resolveProviderClass(row.provider_type);
     if (!ProviderClass) {
-      console.warn(`Unknown OAuth provider type '${row.provider_type}' for '${row.name}', skipping`);
+      log.warn(`Unknown OAuth provider type '${row.provider_type}' for '${row.name}', skipping`);
       continue;
     }
 
@@ -127,14 +128,14 @@ async function initializeFromEnv(): Promise<void> {
   const clientSecret = process.env.OAUTH_CLIENT_SECRET || '';
   const issuerUrl = process.env.OAUTH_ISSUER_URL || '';
   if (!clientId || !clientSecret || !issuerUrl) {
-    console.warn('OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET, OAUTH_ISSUER_URL must all be set to enable env-var OAuth');
+    log.warn('OAUTH_PROVIDER is set, but single sign-on from it is off: OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET and OAUTH_ISSUER_URL must all be set');
     return;
   }
 
   try {
     new URL(issuerUrl);
   } catch {
-    console.warn('OAUTH_ISSUER_URL is not a valid URL, skipping env-var provider');
+    log.warn('Single sign-on from OAUTH_PROVIDER is off: OAUTH_ISSUER_URL is not a valid address');
     return;
   }
 
@@ -145,7 +146,7 @@ async function initializeFromEnv(): Promise<void> {
 
   const ProviderClass = resolveProviderClass(providerType);
   if (!ProviderClass) {
-    console.warn(`OAUTH_PROVIDER '${providerType}' is unsupported. Use: authentik, generic_oidc`);
+    log.warn(`Single sign-on is off: OAUTH_PROVIDER is '${providerType}'. Use authentik or generic_oidc`);
     return;
   }
 
@@ -172,7 +173,7 @@ export async function initializeOAuthProviders(): Promise<void> {
     await initializeFromDB(await getAllOAuthProviders());
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
-    console.warn(`Could not load OAuth providers from DB, falling back to env: ${msg}`);
+    log.warn(`Could not load OAuth providers from DB, falling back to env: ${msg}`);
   }
 
   await initializeFromEnv();

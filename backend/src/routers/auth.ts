@@ -42,6 +42,7 @@ import {
 import { validateRequired, validateOptionalString } from '../middleware/validation.js';
 import { createAuthLimiters, createPasswordLimiter } from '../middleware/rate-limit.js';
 import { authenticate, type AuthRequest } from '../middleware/auth.js';
+import { logAction } from '../middleware/error-logger.js';
 import { createResponse } from '../types/api.js';
 
 const BAD_LOGIN = 'Invalid username or password';
@@ -189,6 +190,7 @@ export function createAuthRouter(): express.Router {
       const user = await getUser(userId);
       const tokens = await createSession(user, req, { passwordHash });
       rememberDevice(req, res, user.id, passwordHash);
+      logAction(req, user.username, 'created an account');
       res.status(201).json(createResponse({ user: formatUser(user), family, ...tokens }));
     })
   );
@@ -216,6 +218,7 @@ export function createAuthRouter(): express.Router {
 
       const tokens = await createSession(user, req, { passwordHash: hash });
       rememberDevice(req, res, user.id, hash);
+      logAction(req, user.username, 'signed in');
       await query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
       res.json(createResponse({ user: formatUser(user), ...tokens }));
     })

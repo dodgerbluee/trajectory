@@ -15,14 +15,14 @@ import ui from '@shared/styles/ui.module.css';
 import styles from './AdminLogs.module.css';
 
 const LIMIT = 500;
-const REFRESH_MS = 4000;
+const REFRESH_MS = 2000;
 
 /** Warnings are shown with the errors, which are worse. */
 const FILTERS = {
-  everything: { label: 'Everything', levels: [] },
-  warnings: { label: 'Warnings', levels: ['warn', 'error'] },
-  errors: { label: 'Errors', levels: ['error'] },
-} satisfies Record<string, { label: string; levels: string[] }>;
+  everything: { label: 'Everything', levels: [], empty: 'Nothing has been logged since the app started' },
+  warnings: { label: 'Warnings', levels: ['warn', 'error'], empty: 'No warnings or errors since the app started' },
+  errors: { label: 'Errors', levels: ['error'], empty: 'No errors since the app started' },
+} satisfies Record<string, { label: string; levels: string[]; empty: string }>;
 
 type Filter = keyof typeof FILTERS;
 
@@ -133,7 +133,7 @@ function AdminLogs() {
         <Card>
           {logs.entries.length === 0 ? (
             <p className={ui.empty}>
-              {filter === 'everything' ? 'Nothing has been logged since the server started.' : 'No problems since the server started.'}
+              {FILTERS[filter].empty}
             </p>
           ) : (
             <ol className={`${ui.rows} ${styles.list}`} aria-label="Log entries" tabIndex={0}>
@@ -170,7 +170,7 @@ function LogRow({ entry, onOpen }: { entry: AdminLogEntry; onOpen: () => void })
       <button type="button" className={styles.entry} onClick={onOpen}>
         <time dateTime={entry.timestamp}>{formatTime(entry.timestamp)}</time>
         <span className={level.className ?? styles.level}>{level.label}</span>
-        <span className={styles.message}>{entry.error?.message ?? entry.message}</span>
+        <span className={styles.message}>{entry.message}</span>
       </button>
     </li>
   );
@@ -180,6 +180,7 @@ function LogDialog({ entry, onClose }: { entry: AdminLogEntry; onClose: () => vo
   const { request, error } = entry;
   const facts = [
     ['Message', entry.message],
+    ['User', entry.user],
     ['Request', request && `${request.method} ${request.path}`],
     ['From', request?.ip],
     ['Error', error && `${error.name}: ${error.message}`],

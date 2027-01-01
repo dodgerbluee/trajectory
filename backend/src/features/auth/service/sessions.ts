@@ -75,14 +75,14 @@ export async function rotateSession(refreshToken: string): Promise<(Tokens & { u
   return { accessToken: generateAccessToken(row.user_id, row.email ?? '', row.id), refreshToken: next, userId: row.user_id };
 }
 
-/** Whether the account may still be used, and the session has not been ended since the token was made. */
-export async function isSessionActive(userId: number, sessionId: number | undefined): Promise<boolean> {
-  const result = await query(
-    `SELECT 1 FROM users u WHERE u.id = $1 AND NOT u.disabled AND ($2::int IS NULL OR EXISTS (
+/** The username, or null when the account may no longer be used or the session was ended since the token was made. */
+export async function activeUser(userId: number, sessionId: number | undefined): Promise<string | null> {
+  const result = await query<{ username: string }>(
+    `SELECT u.username FROM users u WHERE u.id = $1 AND NOT u.disabled AND ($2::int IS NULL OR EXISTS (
        SELECT 1 FROM user_sessions s WHERE s.id = $2 AND s.user_id = u.id AND s.expires_at > NOW()))`,
     [userId, sessionId ?? null]
   );
-  return result.rows.length > 0;
+  return result.rows[0]?.username ?? null;
 }
 
 /** When the session runs out if it is not used again. */

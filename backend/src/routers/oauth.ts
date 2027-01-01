@@ -7,6 +7,7 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { asyncHandler, AppError, BadRequestError, ForbiddenError, UnauthorizedError } from '../middleware/error-handler.js';
 import { createAuthLimiters, createPasswordLimiter } from '../middleware/rate-limit.js';
+import { log, logAction } from '../middleware/error-logger.js';
 import { createResponse } from '../types/api.js';
 import { transaction } from '../db/connection.js';
 import { readCookie } from '../features/auth/service/cookies.js';
@@ -129,7 +130,7 @@ async function startFlow(req: Request, res: Response, providerName: string, erra
       signInAgain: errand?.confirms,
     });
   } catch (error) {
-    console.error('Could not start single sign-on:', error instanceof Error ? error.message : error);
+    log.error(`Could not start single sign-on with ${provider.displayName}: ${error instanceof Error ? error.message : String(error)}`);
     throw new AppError(502, UNREACHABLE);
   }
   res.cookie(STATE_COOKIE, state, {
@@ -239,7 +240,8 @@ oauthRouter.get(
         msg = 'Sign-in service configuration error. Please contact your administrator.';
       else if (oauthError === 'server_error' || oauthError === 'temporarily_unavailable')
         msg = 'Sign-in service is temporarily unavailable. Please try again later.';
-      console.warn(`OAuth callback error: ${oauthError} - ${msg}`);
+      // Only the code: anyone can put words in the description
+      log.warn(`Single sign-on was not finished: the provider answered ${/^[a-z_]{1,40}$/.test(oauthError) ? oauthError : 'with an error'}`);
       redirectError(msg, oauthError === 'access_denied' ? 'cancelled' : 'failed');
       return;
     }
@@ -311,12 +313,13 @@ oauthRouter.get(
       res.redirect(completeUrl);
     } catch (error: unknown) {
       if (error instanceof AppError) {
+        log.warn(`Single sign-on with ${provider.displayName} was refused: ${error.message}`);
         redirectError(error.message, 'used');
         return;
       }
       if (error instanceof NoSignInTime) return redirectError(error.message, 'untimed');
       const raw = error instanceof Error ? error.message : String(error);
-      console.error('OAuth callback failed:', raw);
+      log.error(`Single sign-on with ${provider.displayName} failed: ${raw}`);
       let userMessage = 'Authentication failed. Please try again or contact your administrator.';
       if (raw.includes('Token exchange failed')) {
         userMessage =
@@ -341,6 +344,7 @@ oauthRouter.post(
     const session = refreshToken ? await rotateSession(refreshToken) : null;
     const user = session && (await getUserById(session.userId));
     if (!session || !user) throw new UnauthorizedError('Sign-in did not complete. Please try again.');
+    logAction(req, user.username, 'signed in with single sign-on');
     const { accessToken, refreshToken: next } = session;
     res.json(createResponse({ user: toResolved(user), accessToken, refreshToken: next }));
   })
@@ -376,7 +380,7 @@ oauthRouter.post(
     const { password } = req.body as { password?: unknown };
     if (typeof password !== 'string' || !password) throw new BadRequestError('Password is required');
 
-    const { user } = await pendingConnection(req, res);
+    const { user, providerName } = await pendingConnection(req, res);
     await requireConnectable(user);
     // Passwords are saved without surrounding spaces, so compare the same way.
     const hash = await checkSignIn(req, user, password.trim());
@@ -385,6 +389,7 @@ oauthRouter.post(
     const tokens = await createSession(user, req, { passwordHash: hash });
     rememberDevice(req, res, user.id, hash);
     await updateLastLogin(user.id);
+    logAction(req, user.username, `connected ${providerName} and signed in`);
 
     res.json(createResponse({ user: toResolved(user), ...tokens }));
   })

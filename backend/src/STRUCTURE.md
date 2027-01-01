@@ -49,4 +49,4 @@ Admin routes use `requireInstanceAdmin`. Being an administrator doesn't give acc
 - Ask for proof before anything that could take an account over: `requireCurrentPassword`, or `requireOwner` for accounts that may have no password.
 - Start a session with `createSession`, and give it what the sign-in was checked against.
 - Single sign-on accounts are matched on the provider's address and its user id, never on email.
-- Don't log request bodies, query strings or medical data.
+- Log with `log` or `logAction` from `middleware/error-logger.ts`, so that it also shows in Admin > Logs. Changes and refused requests are logged by themselves. Don't log request bodies, query strings or medical data.

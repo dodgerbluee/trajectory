@@ -17,7 +17,7 @@ import { oauthAdminRouter } from './routers/oauth-admin.js';
 import { meRouter } from './routers/me.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { createRequestLimiter } from './middleware/rate-limit.js';
-import { logRequest } from './middleware/error-logger.js';
+import { logRequests } from './middleware/error-logger.js';
 import { authenticate } from './middleware/auth.js';
 import { createResponse } from './types/api.js';
 import { VERSION } from './version.js';
@@ -61,18 +61,9 @@ export function createApp(): express.Application {
     res.json({ status: 'ok' });
   });
 
+  app.use(logRequests);
   app.use(createRequestLimiter());
   app.use(express.json({ limit: '1mb' }));
-
-  if (process.env.NODE_ENV !== 'test') {
-    app.use((req, _res, next) => {
-      if (req.path.startsWith('/api')) {
-        console.log(`${new Date().toISOString()} ${req.method} ${req.path}`);
-        logRequest(req);
-      }
-      next();
-    });
-  }
 
   app.use('/api', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
