@@ -154,8 +154,8 @@ export async function linkOAuthToUser(
   return !!linked.rowCount;
 }
 
-export async function unlinkOAuth(userId: number): Promise<void> {
-  await query('UPDATE users SET oauth_provider = NULL, oauth_issuer = NULL, oauth_provider_id = NULL WHERE id = $1', [userId]);
+export async function unlinkOAuth(userId: number, db: Queryable = pool): Promise<void> {
+  await db.query('UPDATE users SET oauth_provider = NULL, oauth_issuer = NULL, oauth_provider_id = NULL WHERE id = $1', [userId]);
 }
 
 /** Accounts from before issuers were stored belong to the one their provider has now. */
@@ -228,6 +228,21 @@ export async function getAllOAuthProviders(): Promise<OAuthProviderRow[]> {
 export async function getOAuthProviderById(id: number): Promise<OAuthProviderRow | null> {
   const result = await query<OAuthProviderRow>('SELECT * FROM oauth_providers WHERE id = $1', [id]);
   return result.rows[0] ?? null;
+}
+
+/**
+ * A short name for links and for the accounts of a provider, made from the name on its button. Skips
+ * names of accounts from before issuers were stored: they would become accounts of this provider.
+ */
+export async function newProviderName(displayName: string): Promise<string> {
+  const base = displayName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'sso';
+  const { rows } = await query<{ name: string }>(
+    'SELECT name FROM oauth_providers UNION SELECT oauth_provider FROM users WHERE oauth_provider IS NOT NULL AND oauth_issuer IS NULL'
+  );
+  const taken = new Set(rows.map((row) => row.name.toLowerCase()));
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
+  return name;
 }
 
 export async function createOAuthProviderRow(input: {

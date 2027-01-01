@@ -11,6 +11,7 @@ import { useNotify } from '@shared/hooks';
 import { adminApi, errorMessage, oauthProvidersApi } from '@lib/api';
 import type { AdminConfig, OAuthProviderConfig } from '@shared/types/api';
 import ui from '@shared/styles/ui.module.css';
+import { CallbackWarning } from './CallbackAddress';
 import ProviderDialog from './ProviderDialog';
 import styles from './AdminSignIn.module.css';
 
@@ -160,12 +161,7 @@ function AdminSignIn() {
           detail={
             <>
               Enter it at your provider: <code className={styles.address}>{callback}</code>
-              {!callback.startsWith(`${window.location.origin}/`) && (
-                <>
-                  <br />
-                  It does not start with the address you are using now. Behind a proxy, set TRUST_PROXY.
-                </>
-              )}
+              <CallbackWarning address={callback} />
             </>
           }
         >
@@ -179,6 +175,7 @@ function AdminSignIn() {
       {editing && (
         <ProviderDialog
           provider={editing === 'new' ? null : editing}
+          callback={callback}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -202,8 +199,8 @@ function AdminSignIn() {
             load();
           }}
         >
-          People who sign in with it need a password instead, which you can set in Users. Their accounts and records stay. To pause it, turn it off
-          in Edit.
+          People who sign in with it need a password instead, which you can set in Users. Their accounts stay. To pause it,
+          turn it off in Edit.
         </ConfirmDialog>
       )}
       {opening && (

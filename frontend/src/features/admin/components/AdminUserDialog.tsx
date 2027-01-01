@@ -15,6 +15,7 @@ import { formatDateTime } from '@lib/date-utils';
 import { fieldProblem } from '@lib/problems';
 import { PASSWORD_HINT, passwordProblem } from '@lib/validation';
 import type { AdminUser, Deletion } from '@shared/types/api';
+import ui from '@shared/styles/ui.module.css';
 import { useCanConfirm } from '../hooks/useCanConfirm';
 import OwnPassword from './OwnPassword';
 
@@ -46,6 +47,8 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
   /** The server wants the password although it did not look needed here: the account changed meanwhile. */
   const [asked, setAsked] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [connected, setConnected] = useState(Boolean(user?.sso));
+  const [disconnecting, setDisconnecting] = useState(false);
 
   // Your own sign-in asks for the same here as in Settings
   const changesOwnSignIn =
@@ -166,6 +169,17 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
             />
           </SettingRow>
           {!underPassword && confirmation}
+          {user && !isMe && connected && (
+            <SettingRow
+              title="Single sign-on"
+              badge={<span className={`${ui.badge} ${ui.badgeGood}`}>Connected</span>}
+              detail={user.has_password ? 'They can also sign in with their password' : 'Set a password first, or they can’t get in'}
+            >
+              <Button type="button" variant="secondary" disabled={!user.has_password} onClick={() => setDisconnecting(true)}>
+                Disconnect
+              </Button>
+            </SettingRow>
+          )}
           {user && !isMe && (
             <SettingRow title="Disabled" detail="They are signed out and can’t sign in. Their unused invites stop working. Everything else stays.">
               <Switch
@@ -177,6 +191,26 @@ function AdminUserDialog({ user, notify, onChanged, onClose }: AdminUserDialogPr
           )}
         </div>
       </FormDialog>
+      {disconnecting && user && (
+        <ConfirmDialog
+          title={`Disconnect single sign-on for ${user.display_name || user.username}?`}
+          confirmLabel="Disconnect"
+          busyLabel="Disconnecting…"
+          danger
+          failed="Could not disconnect it"
+          onCancel={() => setDisconnecting(false)}
+          onConfirm={async () => {
+            await adminUsersApi.disconnectSso(user.id);
+            setDisconnecting(false);
+            setConnected(false);
+            notify(`Single sign-on is disconnected for ${user.username}`);
+            onChanged();
+          }}
+        >
+          They are signed out and sign in with their password. They can connect again with that password. To keep someone
+          out, disable the account instead.
+        </ConfirmDialog>
+      )}
       {deleting && user && (
         <DeleteUser
           user={user}

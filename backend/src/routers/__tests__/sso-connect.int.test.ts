@@ -129,6 +129,45 @@ describe('connecting SSO while signed in', () => {
   });
 });
 
+describe('disconnecting someone else’s SSO', () => {
+  const path = (user: { id: number }) => `/api/users/${user.id}/sso`;
+
+  it('is for admins, signs the person out, and lets them connect again with their password', async () => {
+    const user = await fresh();
+    await admin.del(path(user)).expect(400);
+    await connect(user, 'greta-1');
+    const { refreshToken } = tokensOf(await signIn({ sub: 'greta-1' }));
+    await (await fresh()).del(path(user)).expect(403);
+    await admin.del(path(user)).expect(204);
+
+    await request(app).post('/api/auth/refresh').send({ refreshToken }).expect(401);
+    const { rows } = await pool.query(
+      `SELECT oauth_provider, oauth_issuer, oauth_provider_id,
+         (SELECT COUNT(*)::int FROM user_sessions WHERE user_id = users.id) AS sessions FROM users WHERE id = $1`,
+      [user.id]
+    );
+    expect(rows[0]).toEqual({ oauth_provider: null, oauth_issuer: null, oauth_provider_id: null, sessions: 0 });
+    await connect(user, 'greta-1');
+  });
+
+  it('is refused for your own account and for someone without a password', async () => {
+    await connect(admin, 'boss');
+    const own = await admin.del(path(admin)).expect(400);
+    expect(JSON.stringify(own.body)).toContain('Settings, under Account');
+
+    const user = await fresh();
+    await connect(user, 'greta-1');
+    vi.stubEnv('OAUTH_ALLOW_LOCAL_LOGIN', 'false');
+    await admin.del(path(user)).expect(400);
+    vi.unstubAllEnvs();
+    await pool.query('UPDATE users SET password_hash = NULL WHERE id = $1', [user.id]);
+    const refused = await admin.del(path(user)).expect(400);
+    expect(JSON.stringify(refused.body)).toContain('Set a password first');
+    const { rows } = await pool.query('SELECT id FROM users WHERE oauth_provider IS NOT NULL ORDER BY id');
+    expect(rows.map((row) => row.id)).toEqual([admin.id, user.id]);
+  });
+});
+
 describe('who an SSO account belongs to', () => {
   it('is the server that vouches for it, so the same id at another server is someone else', async () => {
     const user = await fresh();
@@ -148,6 +187,17 @@ describe('who an SSO account belongs to', () => {
     const res = await signIn({ sub: 'greta-1' });
     expect(String(res.headers['set-cookie'])).toContain(encodeURIComponent(`"id":${user.id},`));
   });
+});
+
+it('names a provider after its button, without taking a name that is in use', async () => {
+  const add = async (displayName: string) => {
+    const body = { ...settings(), displayName, name: undefined, providerType: undefined };
+    return (await admin.post(PROVIDERS, body).expect(201)).body.data;
+  };
+  await pool.query("UPDATE users SET oauth_provider = 'old-login', oauth_provider_id = 'x' WHERE id = $1", [admin.id]);
+  expect(await add('Home')).toMatchObject({ name: 'home-2', providerType: 'generic_oidc' });
+  expect((await add('Old login!')).name).toBe('old-login-2');
+  expect((await add('家')).name).toBe('sso');
 });
 
 describe('the client secret', () => {

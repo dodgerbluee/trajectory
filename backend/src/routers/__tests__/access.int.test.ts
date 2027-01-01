@@ -87,6 +87,7 @@ const ADMIN = [
   'PUT /api/users/:id',
   'GET /api/users/:id/deletion',
   'DELETE /api/users/:id',
+  'DELETE /api/users/:id/sso',
   'POST /api/users/:id/change-password',
   'PUT /api/users/:id/instance-admin',
   'GET /api/admin/config',
