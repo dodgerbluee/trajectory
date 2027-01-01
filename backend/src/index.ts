@@ -12,9 +12,10 @@ import { setRuntimeLogLevel } from './features/admin/service/admin-config.js';
 import { initializeOAuthProviders, isLocalLoginAllowed } from './features/auth/service/oauth/index.js';
 import { announceSetupCode, hasAnyUsers } from './features/auth/service/registration.js';
 import { loadSecrets } from './features/auth/service/secrets.js';
+import { log } from './middleware/error-logger.js';
+import { checkSettings } from './settings.js';
 import { VERSION } from './version.js';
 
-const PORT = parseInt(process.env.APP_PORT || '5017', 10);
 const HOST = process.env.HOST || '0.0.0.0'; // All interfaces, so Docker can reach it
 
 async function main() {
@@ -22,6 +23,7 @@ async function main() {
 
   try {
     loadSecrets(process.env);
+    const PORT = checkSettings(process.env).port;
 
     console.log('Connecting to database...');
     await testConnection();
@@ -80,7 +82,7 @@ async function main() {
         reason instanceof Error ? reason.message :
         typeof reason === 'string' ? reason :
         JSON.stringify(reason);
-      console.error('Unhandled promise rejection:', msg);
+      log.error(`Unhandled promise rejection: ${msg}`);
       // Don't exit - let the application continue if possible
     });
 

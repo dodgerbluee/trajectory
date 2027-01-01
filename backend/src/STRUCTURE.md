@@ -4,6 +4,7 @@
 src/
 ├── index.ts      Startup: connect, migrate, load settings, listen
 ├── app.ts        Builds the Express app and mounts the routers
+├── settings.ts  Checks the environment variables
 ├── cli.ts        `migrate` and `reset-password`, without starting the server
 ├── version.ts    The release number, from the image build
 ├── routers/      HTTP: one file per resource
