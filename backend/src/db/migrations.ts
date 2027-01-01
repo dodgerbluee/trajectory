@@ -4,6 +4,7 @@
  * On startup: ensures migrations table exists, then applies all unapplied .sql files from backend/migrations/.
  */
 
+import { backUpBefore, upgradeFinished } from './backup.js';
 import { query, pool } from './connection.js';
 import { readFile, readdir } from 'fs/promises';
 import { join, dirname } from 'path';
@@ -198,16 +199,22 @@ async function applyBaseSchema(): Promise<void> {
 }
 
 /**
- * Run database setup: apply schema.sql if not yet applied, then apply incremental migrations.
+ * Run database setup: apply schema.sql if not yet applied, then apply incremental migrations. A database
+ * that is in use is copied first.
  */
 export async function runMigrations(): Promise<void> {
   console.log('Running database migrations...\n');
 
   try {
     await ensureMigrationsTable();
+    const before = await getAppliedMigrations();
+    const next = (await getMigrationFiles()).find((file) => !before.includes(file));
+    if (before.length > 0 && next) await backUpBefore(next);
+
     await applyBaseSchema();
     await skipMigrationsAlreadyInSchema();
     await applyIncrementalMigrations();
+    await upgradeFinished();
 
     const appliedMigrations = await getAppliedMigrations();
     console.log(`Applied migrations: ${appliedMigrations.join(', ') || '(none)'}\n`);

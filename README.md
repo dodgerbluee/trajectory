@@ -63,6 +63,7 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in .env}
       TZ: ${TZ:-UTC}
       TRUST_PROXY: ${TRUST_PROXY:-}
+      UPGRADE_BACKUP: ${UPGRADE_BACKUP:-}
       OAUTH_PROVIDER: ${OAUTH_PROVIDER:-}
       OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID:-}
       OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET:-}
@@ -133,7 +134,17 @@ docker compose pull
 docker compose up -d
 ```
 
-The database is updated when the new version starts. It can't be updated backwards, so to return to an older version, restore the backup you made before upgrading. The account menu shows the version you run.
+The database is updated when the new version starts, after a copy of it is made in `data/uploads/database-backups`. If no good copy can be made, for example because the disk is full, the new version stops and says why in the log, and nothing has changed. The newest three copies are kept. They are no replacement for your own backup: they are on the same disk, and photos and attachments aren't in them.
+
+The database can't be updated backwards. To return to an older version, put the copy back with the new version, and only then set the older one in `.env`:
+
+```bash
+docker compose stop trajectory
+docker compose exec trajectory-db sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose run --rm trajectory sh -c 'pg_restore --no-owner -d "$DATABASE_URL" /app/uploads/database-backups/<file>'
+```
+
+With PostgreSQL 16 or older it reports one error about `transaction_timeout`, which does no harm. The account menu shows the version you run.
 
 Single sign-on secrets are encrypted with a key made from `JWT_SECRET`. If you change it, enter them again in Admin > Sign-in.
 
