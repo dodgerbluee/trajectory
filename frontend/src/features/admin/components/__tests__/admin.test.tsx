@@ -187,7 +187,7 @@ it('says that a client could not be checked, and what a new address means for pe
   open(<AdminSignIn />);
   expect(await screen.findByText(/Only administrators can use one/)).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Edit Home login' }));
-  expect(screen.getByText(/Set one in Users for people who have none/)).toBeInTheDocument();
+  expect(screen.getByText(/everyone connects again with their password/)).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Test' }));
   expect(await screen.findByText('Not checked')).toBeInTheDocument();
   expect(screen.queryByText('It works')).toBeNull();
@@ -277,4 +277,54 @@ it('asks for your own password to change a provider’s client or turn it on, bu
   await user.click(screen.getByRole('button', { name: 'Add provider' }));
   expect(screen.getByRole('alert')).toHaveTextContent(/to add a provider, and you have none/);
   expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add provider' })).toBeDisabled();
+});
+
+it('shows the callback address in the provider form, and says so when it can’t be copied', async () => {
+  const user = userEvent.setup();
+  const address = `${window.location.origin}/api/auth/oauth/callback`;
+  fakeServer({
+    'GET /api/auth/oauth/providers': () => ok({ providers: [], allowLocalLogin: true }),
+    'GET /api/admin/oauth-providers': () => ok([]),
+    'GET /api/admin/config': () => ok({ log_level: 'info', registration_open: false, sso_callback_url: address }),
+  });
+  open(<AdminSignIn />);
+  await user.click(await screen.findByRole('button', { name: 'Add provider' }));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText(address)).toBeInTheDocument();
+  await user.click(dialog.getByRole('button', { name: 'Copy callback address' }));
+  expect(await dialog.findByText('Callback address copied')).toBeInTheDocument();
+  expect(await navigator.clipboard.readText()).toBe(address);
+
+  vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('Not allowed'));
+  await user.click(dialog.getByRole('button', { name: 'Copy callback address' }));
+  expect(await dialog.findByText(/Could not copy/)).toBeInTheDocument();
+});
+
+it('disconnects someone’s single sign-on, but not your own or without a password', async () => {
+  const user = userEvent.setup();
+  const calls = fakeServer({
+    'GET /api/users': () =>
+      ok([
+        { ...account, id: 1, username: 'demo', sso: 'home' },
+        { ...account, id: 2, username: 'robin', sso: 'home' },
+        { ...account, id: 3, username: 'sam', sso: 'home', has_password: false },
+      ]),
+    'DELETE /api/users/2/sso': () => new Response(null, { status: 204 }),
+  });
+  open(<AdminUsers />);
+  await user.click(await screen.findByRole('button', { name: /demo/ }));
+  expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  await user.click(screen.getByRole('button', { name: /sam/ }));
+  expect(screen.getByRole('button', { name: 'Disconnect' })).toBeDisabled();
+  expect(screen.getByText(/Set a password first/)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  await user.click(screen.getByRole('button', { name: /robin/ }));
+  await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+  const question = await screen.findByRole('dialog', { name: 'Disconnect single sign-on for robin?' });
+  await user.click(within(question).getByRole('button', { name: 'Disconnect' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull());
+  expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual(['/api/users/2/sso']);
 });

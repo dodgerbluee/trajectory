@@ -25,17 +25,18 @@ export const adminUsersApi = {
   create: (input: AdminUserInput) => request<AdminUser>('/api/users', json('POST', input)),
   update: (id: number, input: AdminUserInput) => request<AdminUser>(`/api/users/${id}`, json('PUT', input)),
   getDeletion: (id: number) => request<Deletion>(`/api/users/${id}/deletion`),
+  disconnectSso: (id: number) => request<void>(`/api/users/${id}/sso`, { method: 'DELETE' }),
   remove: (id: number) => request<void>(`/api/users/${id}`, { method: 'DELETE' }),
 };
 
 export const oauthProvidersApi = {
   list: () => request<OAuthProviderConfig[]>('/api/admin/oauth-providers'),
-  create: (input: OAuthProviderInput & { name: string }) =>
+  create: (input: OAuthProviderInput) =>
     request<OAuthProviderConfig>('/api/admin/oauth-providers', json('POST', input)),
   update: (id: number, input: OAuthProviderInput) =>
     request<OAuthProviderConfig>(`/api/admin/oauth-providers/${id}`, json('PUT', input)),
   /** Tries settings before they are saved. `works` is null when the client ID and secret could not be checked. With an `id`, a blank secret means the saved one. */
-  test: (input: Pick<OAuthProviderInput, 'providerType' | 'issuerUrl' | 'clientId' | 'clientSecret'> & { id?: number }) =>
+  test: (input: Pick<OAuthProviderInput, 'issuerUrl' | 'clientId' | 'clientSecret'> & { id?: number }) =>
     request<{ works: boolean | null; reason: string | null }>('/api/admin/oauth-providers/test', json('POST', input)),
   remove: (id: number) => request<void>(`/api/admin/oauth-providers/${id}`, { method: 'DELETE' }),
 };

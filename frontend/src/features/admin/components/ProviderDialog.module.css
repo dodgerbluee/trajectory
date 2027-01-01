@@ -1,0 +1,132 @@
+/* Three steps: two side by side, the last one below them */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--spacing-md);
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm-plus);
+  min-width: 0;
+  padding: var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.filled {
+  border-color: transparent;
+  background-color: var(--color-background-card);
+}
+
+.last {
+  padding-block: var(--spacing-xs) 0;
+  border-color: transparent;
+}
+
+.stepHead {
+  display: flex;
+  gap: 0.625rem;
+}
+
+.stepHead h3 {
+  margin: 0;
+  font-size: var(--font-size-touch);
+  font-weight: var(--font-weight-bold);
+  line-height: 24px;
+}
+
+.stepHead p {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.number {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: var(--font-size-sm-tight);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-background);
+  background-color: var(--color-text-primary);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--spacing-md);
+}
+
+/* Side by side, so without the lines between rows */
+.switches {
+  composes: columns;
+  row-gap: 0;
+}
+
+.switches > * {
+  flex-wrap: nowrap;
+  padding-block: var(--spacing-xs);
+  border-bottom: 0;
+}
+
+.callback {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-6);
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.address {
+  padding: 0.5rem var(--spacing-sm-plus);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+  background-color: var(--color-background);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.note {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.note:empty {
+  display: none;
+}
+
+/* At the left of the buttons that close the window */
+.test {
+  flex: 1 1 240px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm-plus);
+  min-width: 0;
+  font-size: var(--font-size-sm);
+}
+
+.test button {
+  flex: none;
+}
+
+.bad {
+  font-size: var(--font-size-sm);
+  color: var(--color-danger);
+}
+
+@media (max-width: 767.98px) {
+  .test {
+    flex-basis: 100%;
+  }
+}

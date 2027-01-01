@@ -11,15 +11,18 @@ interface OwnPasswordProps {
   error?: string;
   /** Among setting rows, which have no space between them. */
   inRows?: boolean;
+  /** Part of the form when it opens, so the form should still open at its top. */
+  fromStart?: boolean;
 }
 
 /** Asks for your own password in a form, or says what to do if you have none. Scrolls into view when it appears. */
-function OwnPassword({ purpose, value, onChange, error, inRows = false }: OwnPasswordProps) {
+function OwnPassword({ purpose, value, onChange, error, inRows = false, fromStart = false }: OwnPasswordProps) {
   const canConfirm = useCanConfirm();
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (fromStart && !error) return;
     root.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [canConfirm, error]);
+  }, [canConfirm, error, fromStart]);
 
   return (
     <div ref={root} className={inRows ? styles.proof : undefined}>

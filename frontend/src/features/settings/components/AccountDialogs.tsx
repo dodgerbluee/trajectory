@@ -311,7 +311,7 @@ export function DisconnectDialog({ provider, notify, onClose }: DialogProps & { 
   return (
     <FormDialog
       title={`Disconnect ${provider}?`}
-      description="You then sign in with your username and password. You can connect it again."
+      description="You will sign in with your username and password."
       submitLabel="Disconnect"
       busyLabel="Disconnecting…"
       failed="Could not disconnect it"
