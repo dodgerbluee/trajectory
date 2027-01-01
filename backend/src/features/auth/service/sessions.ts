@@ -51,7 +51,7 @@ export async function createSession(
 }
 
 /** Swap a refresh token for new tokens, or return null if it is unknown, expired or already used. */
-export async function rotateSession(refreshToken: string): Promise<Tokens | null> {
+export async function rotateSession(refreshToken: string): Promise<(Tokens & { userId: number }) | null> {
   const session = await query<{ id: number; user_id: number; email: string | null }>(
     `SELECT s.id, s.user_id, u.email
      FROM user_sessions s JOIN users u ON u.id = s.user_id
@@ -69,7 +69,7 @@ export async function rotateSession(refreshToken: string): Promise<Tokens | null
     [hashToken(next), row.id, hashToken(refreshToken)]
   );
   if (!updated.rowCount) return null;
-  return { accessToken: generateAccessToken(row.user_id, row.email ?? '', row.id), refreshToken: next };
+  return { accessToken: generateAccessToken(row.user_id, row.email ?? '', row.id), refreshToken: next, userId: row.user_id };
 }
 
 /** Whether the account may still be used, and the session has not been ended since the token was made. */
@@ -96,6 +96,7 @@ export async function endSession(refreshToken: string): Promise<void> {
 /** End a user's sessions and any connecting of SSO under way, optionally keeping the session that a refresh token or an id belongs to. */
 export async function endUserSessions(db: Queryable, userId: number, except?: string | number): Promise<void> {
   await db.query('DELETE FROM oauth_states WHERE link_user_id = $1', [userId]);
+  await db.query('DELETE FROM oauth_pending_connections WHERE user_id = $1', [userId]);
   await db.query('DELETE FROM user_sessions WHERE user_id = $1 AND token_hash <> $2 AND id <> $3', [
     userId,
     typeof except === 'string' ? hashToken(except) : '',

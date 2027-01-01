@@ -231,7 +231,7 @@ export function createAuthRouter(): express.Router {
       }
       const tokens = await rotateSession(refreshToken);
       if (!tokens) throw new UnauthorizedError('Invalid or expired refresh token');
-      res.json(createResponse(tokens));
+      res.json(createResponse({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }));
     })
   );
 

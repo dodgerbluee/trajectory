@@ -141,6 +141,8 @@ Single sign-on secrets are encrypted with a key made from `JWT_SECRET`. If you c
 
 With single sign-on set up, `OAUTH_ALLOW_LOCAL_LOGIN=false` in `.env` turns password sign-in off for everyone but administrators. Administrators can always use a password, with **Administrator password** on the sign-in page, so that a provider that stops working can't lock everyone out. If your administrator has no password yet, make one with the command below.
 
+A provider that was reinstalled may give everyone a new id, and then nobody can sign in with it. They sign in with their password, disconnect it in Settings, under Account, and connect it again. Turn password sign-in back on for that.
+
 ## Forgotten password
 
 An administrator can set a new one in Admin > Users. If the only administrator is locked out, also when single sign-on fails, run this on the server. It prints a new password and signs that account out everywhere:

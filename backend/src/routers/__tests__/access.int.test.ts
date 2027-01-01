@@ -46,6 +46,9 @@ const PUBLIC = [
   'GET /api/auth/oauth/providers',
   'GET /api/auth/oauth/login',
   'GET /api/auth/oauth/callback',
+  'POST /api/auth/oauth/complete',
+  'GET /api/auth/oauth/pending',
+  'DELETE /api/auth/oauth/pending',
   'POST /api/auth/oauth/link',
 ];
 

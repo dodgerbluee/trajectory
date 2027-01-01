@@ -140,21 +140,3 @@ export function validateEmail(email: string): boolean {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   return emailRegex.test(email);
 }
-
-/** Signed proof that someone finished SSO as `oauthId` and may link it to `targetUserId` with that account's password. */
-export interface LinkToken {
-  providerName: string;
-  issuer: string;
-  oauthId: string;
-  targetUserId: number;
-}
-
-const LINK_AUDIENCE = 'trajectory-oauth-link';
-
-export function signLinkToken(payload: LinkToken): string {
-  return jwt.sign(payload, getSecrets().access, { expiresIn: '5m', audience: LINK_AUDIENCE });
-}
-
-export function verifyLinkToken(token: string): LinkToken {
-  return jwt.verify(token, getSecrets().access, { audience: LINK_AUDIENCE }) as LinkToken & JwtPayload;
-}

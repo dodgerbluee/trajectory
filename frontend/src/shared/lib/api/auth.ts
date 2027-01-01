@@ -37,8 +37,12 @@ export const authApi = {
 
   getSsoProviders: () =>
     requestPublic<{ providers: SsoProvider[]; allowLocalLogin: boolean }>('/api/auth/oauth/providers'),
-  linkSsoAccount: (linkToken: string, password: string) =>
-    requestPublic<Session>('/api/auth/oauth/link', json('POST', { linkToken, password })),
+  /** The session the provider's page brought back. Works once. */
+  completeSso: () => requestPublic<Session>('/api/auth/oauth/complete', { method: 'POST' }),
+  /** The account that a login, just used in this browser, waits to be connected to. */
+  getPendingSso: () => requestPublic<{ username: string; provider: string }>('/api/auth/oauth/pending'),
+  connectPendingSso: (password: string) => requestPublic<Session>('/api/auth/oauth/link', json('POST', { password })),
+  cancelPendingSso: () => requestPublic<void>('/api/auth/oauth/pending', { method: 'DELETE' }),
 
   getMe: () => request<User>('/api/auth/me'),
   /** The password is only needed to change the username or email. */

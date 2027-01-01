@@ -43,6 +43,12 @@ export function getProvider(name: string): BaseProvider | null {
   return providers.get(name) ?? null;
 }
 
+/** Whether a provider here, turned on or not, is at this address. */
+export async function isIssuerSetUp(issuer: string): Promise<boolean> {
+  if ([...providers.values()].some((provider) => issuerOf(provider.issuerUrl) === issuer)) return true;
+  return (await getAllOAuthProviders()).some((row) => issuerOf(row.issuer_url) === issuer);
+}
+
 export function getConfiguredProviders(): { name: string; displayName: string }[] {
   return Array.from(providers.values()).map((p) => ({
     name: p.name,
