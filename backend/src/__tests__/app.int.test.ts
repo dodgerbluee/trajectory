@@ -14,6 +14,8 @@ beforeAll(() => {
   fs.mkdirSync(path.join(dir, 'assets'));
   fs.writeFileSync(path.join(dir, 'index.html'), '<title>Trajectory</title>');
   fs.writeFileSync(path.join(dir, 'assets', 'app-abc123.js'), '1');
+  fs.writeFileSync(path.join(dir, 'assets', 'index-abc123.js'), '1');
+  fs.writeFileSync(path.join(dir, 'recover.js'), 'recover()');
   vi.stubEnv('FRONTEND_DIR', dir);
   api = request(createApp());
 });
@@ -35,6 +37,15 @@ describe('the web app', () => {
     const res = await api.get('/assets/app-abc123.js').expect(200);
     expect(res.headers['cache-control']).toContain('immutable');
     await api.get('/assets/old-build.js').expect(404);
+  });
+
+  it('repairs a browser that asks for the main script of an older version', async () => {
+    const current = await api.get('/assets/index-abc123.js').expect(200);
+    expect(current.text).toBe('1');
+    const gone = await api.get('/assets/index-Old_1-x.js').expect(200);
+    expect(gone.text).toBe('recover()');
+    expect(gone.headers['content-type']).toContain('javascript');
+    expect(gone.headers['cache-control']).toBe('no-cache');
   });
 
   it('sends security headers', async () => {
