@@ -22,6 +22,10 @@ export default [
     },
   },
   {
+    files: ['public/*.js'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
     // Tests hand a hook's value out to the test around it.
     files: ['**/__tests__/**'],
     rules: { 'react-hooks/globals': 'off' },

@@ -100,11 +100,20 @@ export function createApp(): express.Application {
 }
 
 function serveFrontend(app: express.Application, dir: string): void {
-  // Vite puts a content hash in these names, so a new build never reuses one.
-  app.use('/assets', express.static(path.join(dir, 'assets'), { maxAge: '1y', immutable: true, fallthrough: false }));
-
-  // Everything else keeps its name between builds and must be checked for a new version.
+  // Everything outside /assets keeps its name between builds and must be checked for a new version.
   const revalidate = (res: express.Response) => res.setHeader('Cache-Control', 'no-cache');
+
+  // Vite puts a content hash in these names, so a new build never reuses one.
+  const assets = { maxAge: '1y', immutable: true };
+  app.use('/assets', express.static(path.join(dir, 'assets'), assets));
+  // A browser that kept the page of an older version asks for a main script that is gone. This
+  // one makes it load the page again, where a 404 would leave it blank.
+  app.get(/^\/assets\/index-[\w-]+\.js$/, (_req, res) => {
+    revalidate(res);
+    res.sendFile(path.join(dir, 'recover.js'));
+  });
+  app.use('/assets', express.static(path.join(dir, 'assets'), { ...assets, fallthrough: false }));
+
   app.use(express.static(dir, { setHeaders: revalidate }));
   app.get('*', (_req, res) => {
     revalidate(res);
