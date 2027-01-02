@@ -67,10 +67,10 @@ const CHILDREN: Child[] = [
   { name: 'Nora', gender: 'female', ageMonths: 7, build: { weight: 0.1, height: 0.4, head: 0.3 } },
 ];
 
-/** The day `months` and `days` from `date`. */
+/** The day `months` and `days` from `date`. Another month may be shorter, so its days stop at 28. */
 function shift(date: string, months: number, days = 0): string {
   const [year, month, day] = date.split('-').map(Number);
-  return new Date(Date.UTC(year, month - 1 + months, Math.min(day, 28) + days)).toISOString().slice(0, 10);
+  return new Date(Date.UTC(year, month - 1 + months, (months ? Math.min(day, 28) : day) + days)).toISOString().slice(0, 10);
 }
 
 const round = (n: number) => Math.round(n * 10) / 10;
