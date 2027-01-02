@@ -41,6 +41,8 @@ describe('the first account', () => {
     await signup({ registrationCode: 'AAAA-AAAA-AAAA' }).expect(401);
     const res = await signup({ registrationCode: registrationCode.toLowerCase() }).expect(201);
     expect(res.body.data.user.isInstanceAdmin).toBe(true);
+    // Signing up also signs in, so Admin must not say "Never signed in".
+    expect(res.body.data.user.lastLoginAt).not.toBeNull();
     await api.get('/api/auth/me').set('Authorization', `Bearer ${res.body.data.accessToken}`).expect(200);
   });
 

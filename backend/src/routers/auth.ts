@@ -170,8 +170,8 @@ export function createAuthRouter(): express.Router {
 
         await requireUnused(db, { username, email });
         const created = await db.query<{ id: number }>(
-          `INSERT INTO users (email, password_hash, username, is_instance_admin)
-           VALUES ($1, $2, $3, $4) RETURNING id`,
+          `INSERT INTO users (email, password_hash, username, is_instance_admin, last_login_at)
+           VALUES ($1, $2, $3, $4, NOW()) RETURNING id`,
           [email, passwordHash, username, isFirstUser]
         );
         const userId = created.rows[0].id;
